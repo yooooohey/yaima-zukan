@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <linearGradient id="bg-pk" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1d4d3e"/>
+      <stop offset="55%" stop-color="#2c6b54"/>
+      <stop offset="100%" stop-color="#16362d"/>
+    </linearGradient>
+    <radialGradient id="sun-pk" cx="78%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#fff8d6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wing-pk" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="70%" stop-color="#f4f6f4"/>
+      <stop offset="100%" stop-color="#e3e8e5"/>
+    </linearGradient>
+    <linearGradient id="hibiscus" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e84a5f"/>
+      <stop offset="100%" stop-color="#b91c3c"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg-pk)"/>
+  <rect width="800" height="600" fill="url(#sun-pk)"/>
+  <!-- Soft subtropical foliage silhouettes -->
+  <ellipse cx="110" cy="520" rx="180" ry="95" fill="#183f32" opacity="0.7" transform="rotate(-18 110 520)"/>
+  <ellipse cx="700" cy="490" rx="190" ry="100" fill="#183f32" opacity="0.65" transform="rotate(22 700 490)"/>
+  <path d="M50 560 Q240 440 420 430 Q590 420 760 540" fill="none" stroke="#3c7a5f" stroke-width="10" stroke-linecap="round" opacity="0.5"/>
+  <!-- Hibiscus blossom bottom-left -->
+  <g transform="translate(195 455) rotate(-14)">
+    <ellipse cx="0" cy="-42" rx="34" ry="48" fill="url(#hibiscus)"/>
+    <ellipse cx="40" cy="-12" rx="34" ry="48" fill="url(#hibiscus)" transform="rotate(72)"/>
+    <ellipse cx="25" cy="36" rx="34" ry="48" fill="url(#hibiscus)" transform="rotate(144)"/>
+    <ellipse cx="-25" cy="36" rx="34" ry="48" fill="url(#hibiscus)" transform="rotate(216)"/>
+    <ellipse cx="-40" cy="-12" rx="34" ry="48" fill="url(#hibiscus)" transform="rotate(288)"/>
+    <circle cx="0" cy="0" r="14" fill="#881337"/>
+    <path d="M0 0 Q18 -36 32 -62" stroke="#fde047" stroke-width="5" stroke-linecap="round" fill="none"/>
+    <circle cx="33" cy="-64" r="6" fill="#facc15"/>
+  </g>
+  <!-- Green leaf perch -->
+  <path d="M180 410 Q380 355 590 435 Q430 490 180 410 Z" fill="#2f7a53"/>
+  <path d="M195 412 Q390 398 575 433" stroke="#5bb381" stroke-width="3" fill="none"/>
+  <!-- Paper Kite Butterfly (Idea leuconoe) -->
+  <g transform="translate(420 275) rotate(-6)">
+    <!-- Upper Left Forewing -->
+    <path d="M-8 -10 C-75 -135 -235 -150 -255 -55 C-268 8 -180 65 -14 24 Z" fill="url(#wing-pk)" stroke="#1b2226" stroke-width="5"/>
+    <!-- Upper Right Forewing -->
+    <path d="M8 -10 C75 -135 235 -150 255 -55 C268 8 180 65 14 24 Z" fill="url(#wing-pk)" stroke="#1b2226" stroke-width="5"/>
+    <!-- Lower Left Hindwing -->
+    <path d="M-10 18 C-145 32 -205 120 -145 170 C-85 215 -18 148 -6 40 Z" fill="url(#wing-pk)" stroke="#1b2226" stroke-width="5"/>
+    <!-- Lower Right Hindwing -->
+    <path d="M10 18 C145 32 205 120 145 170 C85 215 18 148 6 40 Z" fill="url(#wing-pk)" stroke="#1b2226" stroke-width="5"/>
+    <!-- Wing veins (Left) -->
+    <g stroke="#20292d" stroke-width="2.6" fill="none" opacity="0.88">
+      <path d="M-14 -4 L-190 -96"/><path d="M-14 0 L-236 -56"/><path d="M-14 6 L-218 4"/><path d="M-14 14 L-152 38"/>
+      <path d="M-10 26 L-150 96"/><path d="M-8 30 L-126 154"/><path d="M-6 34 L-66 168"/>
+    </g>
+    <!-- Wing veins (Right) -->
+    <g stroke="#20292d" stroke-width="2.6" fill="none" opacity="0.88">
+      <path d="M14 -4 L190 -96"/><path d="M14 0 L236 -56"/><path d="M14 6 L218 4"/><path d="M14 14 L152 38"/>
+      <path d="M10 26 L150 96"/><path d="M8 30 L126 154"/><path d="M6 34 L66 168"/>
+    </g>
+    <!-- Characteristic black spots & scalloped borders (Left & Right symmetrical) -->
+    <g fill="#1c2428">
+      <!-- Left forewing spots -->
+      <ellipse cx="-105" cy="-64" rx="14" ry="9" transform="rotate(-24 -105 -64)"/>
+      <ellipse cx="-164" cy="-66" rx="15" ry="10" transform="rotate(-12 -164 -66)"/>
+      <ellipse cx="-134" cy="-22" rx="13" ry="9" transform="rotate(8 -134 -22)"/>
+      <ellipse cx="-192" cy="-20" rx="13" ry="8"/>
+      <ellipse cx="-82" cy="-16" rx="10" ry="7"/>
+      <circle cx="-222" cy="-58" r="10"/><circle cx="-218" cy="-24" r="9"/><circle cx="-186" cy="14" r="9"/><circle cx="-132" cy="30" r="8"/>
+      <!-- Right forewing spots -->
+      <ellipse cx="105" cy="-64" rx="14" ry="9" transform="rotate(24 105 -64)"/>
+      <ellipse cx="164" cy="-66" rx="15" ry="10" transform="rotate(12 164 -66)"/>
+      <ellipse cx="134" cy="-22" rx="13" ry="9" transform="rotate(-8 134 -22)"/>
+      <ellipse cx="192" cy="-20" rx="13" ry="8"/>
+      <ellipse cx="82" cy="-16" rx="10" ry="7"/>
+      <circle cx="222" cy="-58" r="10"/><circle cx="218" cy="-24" r="9"/><circle cx="186" cy="14" r="9"/><circle cx="132" cy="30" r="8"/>
+      <!-- Hindwing spots -->
+      <circle cx="-98" cy="86" r="10"/><circle cx="-138" cy="118" r="10"/><circle cx="-116" cy="154" r="9"/><circle cx="-68" cy="148" r="9"/><circle cx="-54" cy="94" r="8"/>
+      <circle cx="98" cy="86" r="10"/><circle cx="138" cy="118" r="10"/><circle cx="116" cy="154" r="9"/><circle cx="68" cy="148" r="9"/><circle cx="54" cy="94" r="8"/>
+    </g>
+    <!-- Body & Antennae -->
+    <ellipse cx="0" cy="-18" rx="9" ry="14" fill="#182024"/>
+    <ellipse cx="0" cy="34" rx="7" ry="44" fill="#1f292e"/>
+    <circle cx="-3" cy="-22" r="2.2" fill="#f8fafc"/><circle cx="3" cy="-22" r="2.2" fill="#f8fafc"/>
+    <path d="M-4 -30 Q-22 -72 -44 -86" stroke="#182024" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M4 -30 Q22 -72 44 -86" stroke="#182024" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <circle cx="-45" cy="-87" r="3.5" fill="#182024"/><circle cx="45" cy="-87" r="3.5" fill="#182024"/>
+  </g>
+</svg>

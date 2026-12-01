@@ -1,0 +1,2522 @@
+/**
+ * 八重山生き物図鑑 v0.2 — アプリケーション本体
+ * - 固定パスワード (8000 / 変更不可 / 端末の初回起動時のみ要求)
+ * - 分類・海洋生活型区分アイコン
+ * - 6段階生物学的グループ（界・門・綱・目・科・属）の検索・絞り込み
+ * - 写真・動画の複数添付 & サムネイル選択（Google Drive保存 / 将来Supabase移行対応）
+ * - AI自動入力（信頼できるソースがない不明項目は空白）
+ * - 詳細モーダルの外国語名タップで音声再生（選択可能・デフォルト Google Cloud TTS）
+ */
+(function () {
+  'use strict';
+
+  const CONFIG = window.YAEYAMA_CONFIG;
+  const TAXONOMY = window.YAEYAMA_TAXONOMY;
+  const ICONS = window.YAEYAMA_ICONS;
+  const SERVICES = window.YAEYAMA_SERVICES;
+
+  const KEYS = {
+    species: CONFIG.storagePrefix + 'species_v2',
+    theme: CONFIG.storagePrefix + 'theme',
+    deviceVerified: CONFIG.storagePrefix + 'device_verified',
+    adminMode: CONFIG.storagePrefix + 'admin_mode',
+    cloudSettings: CONFIG.storagePrefix + 'cloud_settings'
+  };
+
+  // =========================================================================
+  // Application State
+  // =========================================================================
+  const state = {
+    species: [],
+    theme: CONFIG.defaultTheme, // Initial default: 'light'
+    deviceVerified: false,
+    adminMode: false, // Default: Public Read-Only Mode (true only on owner's authorized device)
+    unlocked: true,
+    pinBuffer: '',
+    settings: {
+      ttsEngine: CONFIG.defaultTtsEngine, // Default: 'google-cloud-tts'
+      ttsRate: '1.0',
+      ttsProxyUrl: '',
+      mediaProvider: CONFIG.defaultMediaProvider, // Default: 'google_drive'
+      driveFolderId: CONFIG.defaultDriveFolderId,
+      driveUploadUrl: '',
+      imageSearchUrl: '',
+      supabaseUrl: '',
+      supabaseAnonKey: '',
+      supabaseBucket: 'yaeyama-media',
+      aiEndpointUrl: ''
+    },
+    filters: {
+      search: '',
+      kind: 'all',
+      category: 'all',
+      marineZone: 'all',
+      tag: 'all',
+      bio: {
+        kingdom: 'all',
+        phylum: 'all',
+        class: 'all',
+        order: 'all',
+        family: 'all',
+        genus: 'all'
+      }
+    },
+    bioFilterOpen: false,
+    activeSpeciesId: null,
+    activeMediaIndex: 0,
+    editorMedia: [], // Staging list for multi-photo/video + thumbnail selection in editor
+    deferredInstallPrompt: null
+  };
+
+  // =========================================================================
+  // Storage Helpers
+  // =========================================================================
+  function safeStorageGet(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw === null ? fallback : raw;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function safeStorageSet(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      showToast('端末保存容量の上限のため一部保存できませんでした');
+    }
+  }
+
+  function normalizeSpeciesItem(sp) {
+    const media = Array.isArray(sp.media)
+      ? sp.media.map((m, idx) => ({
+          id: m.id || `m-${sp.id}-${idx}`,
+          type: m.type === 'video' ? 'video' : 'image',
+          src: m.src,
+          caption: m.caption || '',
+          isThumbnail: Boolean(m.isThumbnail),
+          storageProvider: m.storageProvider || 'google_drive',
+          providerFileId: m.providerFileId || ''
+        }))
+      : [];
+
+    // Ensure at least one image is marked as thumbnail if images exist
+    const firstImg = media.find((m) => m.type === 'image');
+    if (firstImg && !media.some((m) => m.type === 'image' && m.isThumbnail)) {
+      firstImg.isThumbnail = true;
+    }
+
+    const tax = sp.taxonomy || {};
+    const foreignNames = Array.isArray(sp.foreignNames)
+      ? sp.foreignNames.map((f) => ({
+          country: f.country || '',
+          language: f.language || '外国語',
+          langCode: f.langCode || SERVICES.inferLangCode(f.language, f.country),
+          name: f.name || ''
+        }))
+      : [];
+
+    return {
+      ...sp,
+      taxonomy: {
+        kingdom: tax.kingdom || '',
+        phylum: tax.phylum || '',
+        class: tax.class || '',
+        order: tax.order || '',
+        family: tax.family || '',
+        genus: tax.genus || ''
+      },
+      foreignNames,
+      media,
+      tags: Array.isArray(sp.tags) ? sp.tags : [],
+      comments: Array.isArray(sp.comments) ? sp.comments : []
+    };
+  }
+
+  function applyDerivedEndpoints() {
+    const base = (state.settings.supabaseUrl || '').replace(/\/+$/, '');
+    if (base) {
+      if (!state.settings.ttsProxyUrl) state.settings.ttsProxyUrl = `${base}/functions/v1/tts`;
+      if (!state.settings.aiEndpointUrl) state.settings.aiEndpointUrl = `${base}/functions/v1/ai-autofill`;
+      if (!state.settings.imageSearchUrl) state.settings.imageSearchUrl = `${base}/functions/v1/image-search`;
+    }
+  }
+
+  function loadState() {
+    const savedTheme = safeStorageGet(KEYS.theme, CONFIG.defaultTheme);
+    state.theme = savedTheme === 'dark' ? 'dark' : 'light';
+
+    // 管理者モード（設定JSON読み込み済み or PIN認証済みの管理者端末のみ有効）
+    state.deviceVerified = safeStorageGet(KEYS.deviceVerified, 'false') === 'true';
+    const savedAdminFlag = safeStorageGet(KEYS.adminMode, null);
+
+    // 1. まず js/config.js の公開初期設定を反映
+    const envCfg = window.YAEYAMA_ENV_CONFIG || {};
+    Object.entries(envCfg).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        state.settings[k] = v;
+      }
+    });
+
+    // 2. 端末内の個別上書き設定があればマージ
+    const savedSettings = safeStorageGet(KEYS.cloudSettings, null);
+    if (savedSettings) {
+      try {
+        const parsed = JSON.parse(savedSettings);
+        Object.entries(parsed).forEach(([k, v]) => {
+          if (
+            k === 'driveUploadUrl' &&
+            typeof v === 'string' &&
+            v.includes('/functions/v1/drive-upload') &&
+            typeof envCfg.driveUploadUrl === 'string' &&
+            envCfg.driveUploadUrl.includes('script.google.com')
+          ) {
+            return;
+          }
+          if (v !== undefined && v !== null && (v !== '' || !envCfg[k])) {
+            state.settings[k] = v;
+          }
+        });
+      } catch {}
+    }
+    applyDerivedEndpoints();
+
+    // 管理者モード判定: 明示フラグ優先、旧バージョンで認証＋DB設定済みの端末は自動引き継ぎ
+    if (savedAdminFlag !== null) {
+      state.adminMode = savedAdminFlag === 'true';
+    } else {
+      state.adminMode = Boolean(state.deviceVerified && (state.settings.supabaseUrl || state.settings.driveUploadUrl));
+    }
+
+    const savedSpecies = safeStorageGet(KEYS.species, null);
+    if (savedSpecies) {
+      try {
+        const parsed = JSON.parse(savedSpecies);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          state.species = parsed.map(normalizeSpeciesItem);
+        } else {
+          state.species = structuredClone(window.YAEYAMA_INITIAL_SPECIES).map(normalizeSpeciesItem);
+        }
+      } catch {
+        state.species = structuredClone(window.YAEYAMA_INITIAL_SPECIES).map(normalizeSpeciesItem);
+      }
+    } else {
+      state.species = structuredClone(window.YAEYAMA_INITIAL_SPECIES).map(normalizeSpeciesItem);
+    }
+  }
+
+  function applyAdminModeUI() {
+    document.body.dataset.admin = state.adminMode ? 'true' : 'false';
+    const badge = document.getElementById('admin-mode-badge');
+    const guestPanel = document.getElementById('admin-guest-panel');
+    const activePanel = document.getElementById('admin-active-panel');
+    if (badge) {
+      badge.textContent = state.adminMode ? '管理者モード（編集・同期ON）' : '閲覧専用モード';
+      badge.classList.toggle('is-admin', state.adminMode);
+    }
+    if (guestPanel) guestPanel.classList.toggle('hidden', state.adminMode);
+    if (activePanel) activePanel.classList.toggle('hidden', !state.adminMode);
+    updateDriveShortcutLinks(state.settings.driveFolderId);
+
+    // 詳細モーダルが開いている場合は表示も即時切り替え
+    if (state.activeSpeciesId && !document.getElementById('detail-modal')?.classList.contains('hidden')) {
+      const sp = state.species.find((s) => s.id === state.activeSpeciesId);
+      if (sp) renderDetailModal(sp);
+    }
+  }
+
+  function setSyncStatus(text, tone = 'idle') {
+    const el = document.getElementById('sync-status-pill');
+    if (!el) return;
+    el.textContent = text;
+    if (tone === 'ok') {
+      el.style.background = 'var(--accent-land-soft)';
+      el.style.color = 'var(--accent-land-text)';
+    } else if (tone === 'warn') {
+      el.style.background = 'var(--accent-warn-soft)';
+      el.style.color = 'var(--accent-warn)';
+    } else if (tone === 'busy') {
+      el.style.background = 'var(--accent-marine-soft)';
+      el.style.color = 'var(--accent-marine-text)';
+    } else {
+      el.style.background = 'var(--bg-subtle)';
+      el.style.color = 'var(--text-secondary)';
+    }
+  }
+
+  function updateDriveShortcutLinks(folderId) {
+    const url = SERVICES.getDriveFolderUrl(folderId || state.settings.driveFolderId);
+    const settingsLink = document.getElementById('open-drive-folder-link');
+    const editorLink = document.getElementById('edit-drive-folder-link');
+    [settingsLink, editorLink].forEach((el) => {
+      if (!el) return;
+      if (url && state.adminMode) {
+        el.href = url;
+        el.classList.remove('hidden');
+      } else {
+        el.href = '#';
+        el.classList.add('hidden');
+      }
+    });
+  }
+
+  function buildMediaItemFromUrl(rawUrl, preferredType = 'video') {
+    const url = (rawUrl || '').trim();
+    const drive = SERVICES.parseGoogleDriveUrl(url);
+    if (drive) {
+      const isVideo = preferredType === 'video';
+      return {
+        id: 'm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+        type: isVideo ? 'video' : 'image',
+        src: isVideo ? drive.videoSrc : drive.imageSrc,
+        providerFileId: drive.fileId,
+        storageProvider: 'google_drive',
+        caption: `Google Drive ${isVideo ? '動画' : '写真'}（${formatNow()}）`,
+        isThumbnail: false
+      };
+    }
+    const isImage = preferredType === 'image' || /\.(jpe?g|png|gif|webp|svg)(\?|$)/i.test(url);
+    return {
+      id: 'm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+      type: isImage ? 'image' : 'video',
+      src: url,
+      providerFileId: '',
+      storageProvider: 'url',
+      caption: `${isImage ? '追加写真' : '追加動画'}（${formatNow()}）`,
+      isThumbnail: false
+    };
+  }
+
+  async function autoSyncSupabase(syncOp) {
+    if (!state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
+      setSyncStatus('ローカル保存', 'idle');
+      return;
+    }
+    setSyncStatus('DB同期中...', 'busy');
+    try {
+      if (syncOp && syncOp.type === 'upsert' && syncOp.species) {
+        await SERVICES.syncSingleSpeciesToSupabase(syncOp.species, state.settings);
+      } else if (syncOp && syncOp.type === 'delete' && syncOp.slug) {
+        await SERVICES.deleteSpeciesFromSupabase(syncOp.slug, state.settings);
+      } else {
+        await SERVICES.syncPushToSupabase(state.species, state.settings);
+      }
+      setSyncStatus('DB自動同期済', 'ok');
+    } catch {
+      setSyncStatus('DB未同期（端末保存済）', 'warn');
+    }
+  }
+
+  function persistSpecies(syncOp = { type: 'all' }) {
+    safeStorageSet(KEYS.species, JSON.stringify(state.species));
+    updateDataSummary();
+    if (syncOp !== null) {
+      autoSyncSupabase(syncOp);
+    }
+  }
+
+  function persistSettings() {
+    safeStorageSet(KEYS.cloudSettings, JSON.stringify(state.settings));
+  }
+
+  // =========================================================================
+  // Utilities
+  // =========================================================================
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatNow() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  function getThumbnailMedia(sp) {
+    const list = sp.media || [];
+    return (
+      list.find((m) => m.type === 'image' && m.isThumbnail) ||
+      list.find((m) => m.type === 'image') ||
+      list[0] ||
+      { type: 'image', src: './assets/icons/icon.svg' }
+    );
+  }
+
+  function providerLabel(provider) {
+    if (provider === 'google_drive') return 'Google Drive';
+    if (provider === 'supabase') return 'Supabase';
+    if (provider === 'url') return '外部URL';
+    return '端末ローカル';
+  }
+
+  function parseVideoEmbed(url) {
+    if (!url) return null;
+    try {
+      const u = new URL(url);
+      if (u.hostname.includes('youtube.com') && u.searchParams.get('v')) {
+        return { kind: 'iframe', src: `https://www.youtube-nocookie.com/embed/${u.searchParams.get('v')}` };
+      }
+      if (u.hostname === 'youtu.be' && u.pathname.length > 1) {
+        return { kind: 'iframe', src: `https://www.youtube-nocookie.com/embed/${u.pathname.slice(1)}` };
+      }
+      if (u.hostname.includes('drive.google.com') && u.pathname.includes('/preview')) {
+        return { kind: 'iframe', src: url };
+      }
+    } catch {}
+    return { kind: 'video', src: url };
+  }
+
+  // =========================================================================
+  // Theme & Version
+  // =========================================================================
+  function applyTheme(theme) {
+    state.theme = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', state.theme);
+    const metaTheme = document.getElementById('meta-theme-color');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', state.theme === 'dark' ? '#0c1619' : '#0e7c7b');
+    }
+    safeStorageSet(KEYS.theme, state.theme);
+    document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.themeChoice === state.theme);
+    });
+  }
+
+  function renderVersionBadges() {
+    const label = `v${CONFIG.version}`;
+    document.querySelectorAll('[data-app-version]').forEach((el) => {
+      el.textContent = label;
+    });
+  }
+
+  // =========================================================================
+  // First-Launch-Only Fixed PIN Lock (Password: 8000 / Non-changeable)
+  // =========================================================================
+  function updatePinDots(isError = false) {
+    document.querySelectorAll('#pin-dots .pin-dot').forEach((dot, idx) => {
+      dot.classList.toggle('filled', idx < state.pinBuffer.length);
+      dot.classList.toggle('error', isError);
+    });
+  }
+
+  function showLockScreen() {
+    state.unlocked = false;
+    state.pinBuffer = '';
+    updatePinDots(false);
+    document.getElementById('lock-error').textContent = '';
+    document.getElementById('lock-screen').classList.remove('hidden');
+  }
+
+  function hideLockScreen() {
+    state.unlocked = true;
+    state.pinBuffer = '';
+    document.getElementById('lock-screen').classList.add('hidden');
+  }
+
+  function handlePinInput(key) {
+    if (state.unlocked) return;
+    const errEl = document.getElementById('lock-error');
+    const dotsEl = document.getElementById('pin-dots');
+
+    if (key === 'clear') {
+      state.pinBuffer = '';
+      errEl.textContent = '';
+      updatePinDots(false);
+      return;
+    }
+    if (key === 'back') {
+      state.pinBuffer = state.pinBuffer.slice(0, -1);
+      errEl.textContent = '';
+      updatePinDots(false);
+      return;
+    }
+    if (!/^\d$/.test(key) || state.pinBuffer.length >= 4) return;
+
+    state.pinBuffer += key;
+    errEl.textContent = '';
+    updatePinDots(false);
+
+    if (state.pinBuffer.length === 4) {
+      if (state.pinBuffer === CONFIG.fixedPassword) {
+        state.deviceVerified = true;
+        state.adminMode = true;
+        safeStorageSet(KEYS.deviceVerified, 'true');
+        safeStorageSet(KEYS.adminMode, 'true');
+        setTimeout(() => {
+          hideLockScreen();
+          applyAdminModeUI();
+          populateSettingsInputs();
+          syncFromSupabaseOnBoot();
+          showToast('管理者モードにログインしました');
+        }, 120);
+      } else {
+        updatePinDots(true);
+        errEl.textContent = 'パスワードが違います。もう一度入力してください。';
+        dotsEl.classList.remove('shake');
+        void dotsEl.offsetWidth;
+        dotsEl.classList.add('shake');
+        setTimeout(() => {
+          state.pinBuffer = '';
+          updatePinDots(false);
+        }, 420);
+      }
+    }
+  }
+
+  function bindLockEvents() {
+    document.querySelectorAll('#lock-screen [data-key]').forEach((btn) => {
+      btn.addEventListener('click', () => handlePinInput(btn.dataset.key));
+    });
+    document.getElementById('lock-cancel-btn')?.addEventListener('click', () => {
+      hideLockScreen();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (state.unlocked) return;
+      if (e.key >= '0' && e.key <= '9') {
+        e.preventDefault();
+        handlePinInput(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handlePinInput('back');
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        hideLockScreen();
+      }
+    });
+  }
+
+  // =========================================================================
+  // Filtering & Taxonomy Helpers
+  // =========================================================================
+  function getAllTags() {
+    const counts = new Map();
+    state.species.forEach((item) => {
+      (item.tags || []).forEach((t) => counts.set(t, (counts.get(t) || 0) + 1));
+    });
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ja'))
+      .map(([tag, count]) => ({ tag, count }));
+  }
+
+  function activeBioFilterCount() {
+    return TAXONOMY.bioRanks.filter((r) => state.filters.bio[r.key] !== 'all').length;
+  }
+
+  function matchesKind(sp, kind) {
+    if (!kind || kind === 'all') return true;
+    if (kind === 'marine') return sp.realm === 'marine';
+    return sp.realm === 'terrestrial' && sp.category === kind;
+  }
+
+  function isMarineKindActive() {
+    return state.filters.kind === 'all' || state.filters.kind === 'marine';
+  }
+
+  function getFilteredSpecies() {
+    const q = state.filters.search.trim().toLowerCase();
+    return state.species.filter((sp) => {
+      if (!matchesKind(sp, state.filters.kind)) return false;
+      if (state.filters.category !== 'all') {
+        if (sp.realm !== 'marine' || sp.category !== state.filters.category) return false;
+      }
+      if (state.filters.marineZone !== 'all') {
+        if (sp.realm !== 'marine' || sp.marineZone !== state.filters.marineZone) return false;
+      }
+      if (state.filters.tag !== 'all' && !(sp.tags || []).includes(state.filters.tag)) return false;
+
+      // 6段階生物学的グループ絞り込み
+      for (const r of TAXONOMY.bioRanks) {
+        const expected = state.filters.bio[r.key];
+        if (expected !== 'all' && (sp.taxonomy?.[r.key] || '') !== expected) {
+          return false;
+        }
+      }
+
+      if (q) {
+        const foreignJoined = (sp.foreignNames || [])
+          .map((f) => `${f.country} ${f.language} ${f.name}`)
+          .join(' ');
+        const taxJoined = TAXONOMY.bioRanks.map((r) => sp.taxonomy?.[r.key] || '').join(' ');
+        const haystack = [
+          sp.name,
+          sp.reading,
+          sp.localName,
+          sp.category,
+          sp.marineZone || '',
+          taxJoined,
+          sp.scientificName,
+          foreignJoined,
+          sp.basicInfo,
+          sp.etymology,
+          sp.habitat,
+          sp.ecology,
+          (sp.tags || []).join(' ')
+        ]
+          .join(' ')
+          .toLowerCase();
+        const terms = q.split(/\s+/).filter(Boolean);
+        return terms.every((term) => haystack.includes(term.replace(/^#/, '')));
+      }
+      return true;
+    });
+  }
+
+  // 各階級の候補を上位階級の選択に応じて絞り込む（カスケード）
+  function getBioRankOptions(rankIndex) {
+    const rankKey = TAXONOMY.bioRanks[rankIndex].key;
+    const pool = state.species.filter((sp) => {
+      if (!matchesKind(sp, state.filters.kind)) return false;
+      for (let i = 0; i < rankIndex; i++) {
+        const upperKey = TAXONOMY.bioRanks[i].key;
+        const upperVal = state.filters.bio[upperKey];
+        if (upperVal !== 'all' && (sp.taxonomy?.[upperKey] || '') !== upperVal) {
+          return false;
+        }
+      }
+      return true;
+    });
+    const set = new Set();
+    pool.forEach((sp) => {
+      const val = sp.taxonomy?.[rankKey];
+      if (val) set.add(val);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ja'));
+  }
+
+  function selectKind(kindId) {
+    state.filters.kind = kindId;
+    state.filters.category = 'all';
+    if (kindId !== 'all' && kindId !== 'marine') {
+      state.filters.marineZone = 'all';
+    }
+    renderAll();
+  }
+
+  function renderKindTabs() {
+    const desktopContainer = document.getElementById('kind-tabs');
+    const mobileNav = document.getElementById('mobile-bottom-nav');
+
+    if (desktopContainer) {
+      desktopContainer.innerHTML = TAXONOMY.kinds
+        .map((k) => {
+          const isActive = state.filters.kind === k.id;
+          const isLand = k.id !== 'all' && k.id !== 'marine';
+          const activeCls = isActive ? (isLand ? 'active-land' : 'active') : '';
+          return `<button type="button" class="kind-tab ${activeCls}" role="tab" aria-selected="${isActive}" data-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(k.label)}</span></button>`;
+        })
+        .join('');
+
+      desktopContainer.querySelectorAll('[data-kind]').forEach((tab) => {
+        tab.addEventListener('click', () => selectKind(tab.dataset.kind));
+      });
+    }
+
+    if (mobileNav) {
+      mobileNav.innerHTML = TAXONOMY.kinds
+        .map((k) => {
+          const isActive = state.filters.kind === k.id;
+          const isLand = k.id !== 'all' && k.id !== 'marine';
+          const activeCls = isActive ? (isLand ? 'active-land' : 'active') : '';
+          return `<button type="button" class="mobile-nav-btn ${activeCls}" aria-current="${isActive ? 'page' : 'false'}" data-mobile-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(k.label)}</span></button>`;
+        })
+        .join('');
+
+      mobileNav.querySelectorAll('[data-mobile-kind]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectKind(btn.dataset.mobileKind);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+    }
+  }
+
+  function renderBioFilters() {
+    const grid = document.getElementById('bio-filter-grid');
+    const toggleBtn = document.getElementById('bio-filter-toggle');
+    const toggleLabel = document.getElementById('bio-filter-toggle-label');
+    const toggleIcon = document.getElementById('bio-filter-toggle-icon');
+
+    toggleIcon.innerHTML = ICONS.get('taxonomy');
+    const activeCount = activeBioFilterCount();
+    toggleBtn.classList.toggle('has-active', activeCount > 0);
+    toggleBtn.setAttribute('aria-expanded', String(state.bioFilterOpen));
+    toggleLabel.textContent = activeCount > 0
+      ? `界・門・綱・目・科・属（${activeCount}件選択中）`
+      : '界・門・綱・目・科・属で絞り込む';
+
+    grid.classList.toggle('hidden', !state.bioFilterOpen);
+
+    grid.innerHTML = TAXONOMY.bioRanks
+      .map((rank, idx) => {
+        const options = getBioRankOptions(idx);
+        const current = state.filters.bio[rank.key];
+        const optHtml = [
+          `<option value="all">すべて</option>`,
+          ...options.map(
+            (val) => `<option value="${escapeHtml(val)}" ${current === val ? 'selected' : ''}>${escapeHtml(val)}</option>`
+          )
+        ].join('');
+        return `
+          <div class="bio-rank-cell">
+            <label class="bio-rank-label" for="bio-select-${rank.key}">${escapeHtml(rank.label)}</label>
+            <select id="bio-select-${rank.key}" class="bio-rank-select ${current !== 'all' ? 'selected' : ''}" data-bio-rank="${rank.key}" data-rank-idx="${idx}">
+              ${optHtml}
+            </select>
+          </div>`;
+      })
+      .join('');
+
+    grid.querySelectorAll('[data-bio-rank]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const key = sel.dataset.bioRank;
+        const idx = Number(sel.dataset.rankIdx);
+        state.filters.bio[key] = sel.value;
+        // 下位階級が現在の候補に存在しなければ自動リセット
+        for (let i = idx + 1; i < TAXONOMY.bioRanks.length; i++) {
+          const lowerKey = TAXONOMY.bioRanks[i].key;
+          const validOpts = getBioRankOptions(i);
+          if (state.filters.bio[lowerKey] !== 'all' && !validOpts.includes(state.filters.bio[lowerKey])) {
+            state.filters.bio[lowerKey] = 'all';
+          }
+        }
+        renderAll();
+      });
+    });
+  }
+
+  function renderFilterChips() {
+    renderKindTabs();
+
+    const marineCatGroup = document.getElementById('marine-category-group');
+    const catContainer = document.getElementById('category-chips');
+    const zoneGroup = document.getElementById('marine-zone-group');
+    const zoneContainer = document.getElementById('zone-chips');
+    const tagContainer = document.getElementById('tag-chips');
+
+    const showMarineSub = isMarineKindActive();
+    marineCatGroup.classList.toggle('hidden', !showMarineSub);
+    if (showMarineSub) {
+      const catButtons = [
+        `<button type="button" class="chip ${state.filters.category === 'all' ? 'active' : ''}" data-cat="all">すべて</button>`,
+        ...TAXONOMY.marineCategories.map((c) => {
+          const isActive = state.filters.category === c.id;
+          return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-cat="${escapeHtml(c.id)}" title="${escapeHtml(c.hint)}">${ICONS.get(c.id)}<span>${escapeHtml(c.label)}</span></button>`;
+        })
+      ];
+      catContainer.innerHTML = catButtons.join('');
+      catContainer.querySelectorAll('[data-cat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.filters.category = btn.dataset.cat;
+          if (state.filters.category !== 'all' && state.filters.kind === 'all') {
+            state.filters.kind = 'marine';
+          }
+          renderAll();
+        });
+      });
+    }
+
+    // Marine ecological zone chips with icons
+    zoneGroup.classList.toggle('hidden', !showMarineSub);
+    if (showMarineSub) {
+      const zoneButtons = [
+        `<button type="button" class="chip ${state.filters.marineZone === 'all' ? 'active-zone' : ''}" data-zone="all">すべて</button>`,
+        ...TAXONOMY.marineZones.map((z) => {
+          const isActive = state.filters.marineZone === z.id;
+          return `<button type="button" class="chip ${isActive ? 'active-zone' : ''}" data-zone="${escapeHtml(z.id)}" title="${escapeHtml(z.desc)}">${ICONS.get(z.id)}<span>${escapeHtml(z.label)}</span></button>`;
+        })
+      ];
+      zoneContainer.innerHTML = zoneButtons.join('');
+      zoneContainer.querySelectorAll('[data-zone]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.filters.marineZone = btn.dataset.zone;
+          if (state.filters.marineZone !== 'all' && state.filters.kind === 'all') {
+            state.filters.kind = 'marine';
+          }
+          renderAll();
+        });
+      });
+    }
+
+    renderBioFilters();
+
+    // Tags
+    const allTags = getAllTags();
+    const tagButtons = [
+      `<button type="button" class="chip ${state.filters.tag === 'all' ? 'active' : ''}" data-tag="all">すべて</button>`,
+      ...allTags.map(({ tag, count }) => {
+        const isActive = state.filters.tag === tag;
+        return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-tag="${escapeHtml(tag)}">#${escapeHtml(tag)} <span class="chip-sub">${count}</span></button>`;
+      })
+    ];
+    tagContainer.innerHTML = tagButtons.join('');
+    tagContainer.querySelectorAll('[data-tag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.filters.tag = state.filters.tag === btn.dataset.tag ? 'all' : btn.dataset.tag;
+        renderAll();
+      });
+    });
+  }
+
+  function renderSpeciesGrid() {
+    const grid = document.getElementById('species-grid');
+    const countEl = document.getElementById('results-count');
+    const resetBtn = document.getElementById('reset-filters-btn');
+    const list = getFilteredSpecies();
+
+    const hasActiveFilters =
+      state.filters.search.trim() !== '' ||
+      state.filters.kind !== 'all' ||
+      state.filters.category !== 'all' ||
+      state.filters.marineZone !== 'all' ||
+      state.filters.tag !== 'all' ||
+      activeBioFilterCount() > 0;
+
+    resetBtn.classList.toggle('hidden', !hasActiveFilters);
+    countEl.innerHTML = `全 <strong>${state.species.length}</strong> 種中 <strong>${list.length}</strong> 種を表示`;
+
+    if (list.length === 0) {
+      grid.innerHTML = `
+        <div class="empty-state" style="grid-column: 1 / -1;">
+          <p style="margin:0 0 10px;font-weight:700;color:var(--text-primary);">条件に一致する生き物が見つかりませんでした</p>
+          <p style="margin:0 0 16px;font-size:0.86rem;">検索語や分類・生物学的グループフィルターを変更するか、新しい生き物を登録できます。</p>
+          <button type="button" class="btn btn-primary btn-sm" id="empty-reset-btn">フィルターをリセット</button>
+        </div>
+      `;
+      document.getElementById('empty-reset-btn')?.addEventListener('click', resetFilters);
+      return;
+    }
+
+    grid.innerHTML = list
+      .map((sp) => {
+        const thumb = getThumbnailMedia(sp);
+        const imgSrc = thumb.type === 'image' ? thumb.src : './assets/icons/icon.svg';
+        const realmLabel = sp.realm === 'marine' ? '海洋' : '陸生';
+        const badgeCls = sp.realm === 'marine' ? 'badge-glass-marine' : 'badge-glass-land';
+        const zoneBadge = sp.marineZone
+          ? `<span class="badge badge-glass-zone">${ICONS.get(sp.marineZone)}<span>${escapeHtml(sp.marineZone)}</span></span>`
+          : '';
+        const tagsHtml = (sp.tags || [])
+          .slice(0, 3)
+          .map((t) => `<span class="tag-pill">#${escapeHtml(t)}</span>`)
+          .join('');
+        const extraTags = (sp.tags || []).length > 3 ? `<span class="tag-pill">+${sp.tags.length - 3}</span>` : '';
+        const commentCount = (sp.comments || []).length;
+        const mediaCount = (sp.media || []).length;
+        const videoCount = (sp.media || []).filter((m) => m.type === 'video').length;
+
+        return `
+          <article class="species-card" tabindex="0" role="button" data-species-id="${escapeHtml(sp.id)}" aria-label="${escapeHtml(sp.name)}の詳細を見る">
+            <div class="card-media">
+              <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(sp.name)}" loading="lazy" />
+              <div class="card-badges">
+                <span class="badge ${badgeCls}">${ICONS.get(sp.category)}<span>${realmLabel}・${escapeHtml(sp.category)}</span></span>
+                ${zoneBadge}
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="card-title-group">
+                <h2 class="card-name">${escapeHtml(sp.name)}</h2>
+                <div class="card-sci">${escapeHtml(sp.scientificName || '学名未登録')}</div>
+              </div>
+              <div class="card-meta">
+                ${sp.size ? `<span>サイズ: ${escapeHtml(sp.size)}</span>` : ''}
+                ${sp.taxonomy?.family ? `<span>${escapeHtml(sp.taxonomy.family)}</span>` : ''}
+              </div>
+              <p class="card-desc">${escapeHtml(sp.basicInfo || '基本情報はまだ登録されていません。')}</p>
+              <div class="card-footer">
+                <div class="card-tags">${tagsHtml}${extraTags}</div>
+                <div class="card-stats">
+                  ${mediaCount > 1 ? `<span title="添付メディア数">🖼 ${mediaCount}</span>` : ''}
+                  ${videoCount > 0 ? `<span title="動画あり">🎬 ${videoCount}</span>` : ''}
+                  <span title="コメント数">💬 ${commentCount}</span>
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+
+    grid.querySelectorAll('[data-species-id]').forEach((card) => {
+      const open = () => openDetailModal(card.dataset.speciesId);
+      card.addEventListener('click', open);
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          open();
+        }
+      });
+    });
+  }
+
+  function renderAll() {
+    renderFilterChips();
+    renderSpeciesGrid();
+  }
+
+  function resetFilters() {
+    state.filters = {
+      search: '',
+      kind: 'all',
+      category: 'all',
+      marineZone: 'all',
+      tag: 'all',
+      bio: { kingdom: 'all', phylum: 'all', class: 'all', order: 'all', family: 'all', genus: 'all' }
+    };
+    const input = document.getElementById('search-input');
+    input.value = '';
+    document.getElementById('search-clear').classList.add('hidden');
+    renderAll();
+  }
+
+  // =========================================================================
+  // Detail Modal (Multi-Media + Thumbnail Picker + 6-Stage Taxonomy + TTS Foreign Names)
+  // =========================================================================
+  function openDetailModal(speciesId) {
+    const sp = state.species.find((s) => s.id === speciesId);
+    if (!sp) return;
+    state.activeSpeciesId = sp.id;
+    // Start on thumbnail media item
+    const thumbIdx = (sp.media || []).findIndex((m) => m.type === 'image' && m.isThumbnail);
+    state.activeMediaIndex = thumbIdx >= 0 ? thumbIdx : 0;
+    renderDetailModal(sp);
+    document.getElementById('detail-modal').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeDetailModal() {
+    SERVICES.stopTts();
+    document.getElementById('detail-modal').classList.add('hidden');
+    document.body.style.overflow = '';
+    state.activeSpeciesId = null;
+  }
+
+  function setSpeciesThumbnail(sp, mediaIndex) {
+    const target = sp.media?.[mediaIndex];
+    if (!target || target.type !== 'image') return;
+    sp.media.forEach((m, i) => {
+      m.isThumbnail = i === mediaIndex;
+    });
+    persistSpecies({ type: 'upsert', species: sp });
+    renderDetailModal(sp);
+    renderSpeciesGrid();
+    showToast('サムネイル画像を変更しました');
+  }
+
+  function renderDetailModal(sp) {
+    const body = document.getElementById('detail-modal-body');
+    const titleEl = document.getElementById('detail-modal-title');
+    titleEl.textContent = sp.name;
+
+    const mediaList = sp.media && sp.media.length > 0
+      ? sp.media
+      : [{ id: 'fallback', type: 'image', src: './assets/icons/icon.svg', caption: '画像未登録', isThumbnail: true, storageProvider: 'local' }];
+    const safeIdx = Math.min(state.activeMediaIndex, mediaList.length - 1);
+    const activeMedia = mediaList[safeIdx];
+
+    let stageHtml = '';
+    if (activeMedia.type === 'video') {
+      const embed = parseVideoEmbed(activeMedia.src);
+      if (embed && embed.kind === 'iframe') {
+        stageHtml = `<iframe src="${escapeHtml(embed.src)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen title="${escapeHtml(activeMedia.caption || sp.name)}"></iframe>`;
+      } else {
+        stageHtml = `<video controls playsinline src="${escapeHtml(activeMedia.src)}"></video>`;
+      }
+    } else {
+      stageHtml = `<img src="${escapeHtml(activeMedia.src)}" alt="${escapeHtml(activeMedia.caption || sp.name)}" />`;
+    }
+
+    const thumbsHtml = mediaList
+      .map((m, i) => {
+        const cls = i === safeIdx ? 'media-thumb active' : 'media-thumb';
+        const thumbMark = m.type === 'image' && m.isThumbnail ? '<span class="media-thumb-badge">★</span>' : '';
+        if (m.type === 'video') {
+          return `<button type="button" class="${cls}" data-media-idx="${i}" title="動画 ${i + 1}"><div class="media-thumb-video">▶ 動画</div></button>`;
+        }
+        return `<button type="button" class="${cls}" data-media-idx="${i}" title="写真 ${i + 1}">${thumbMark}<img src="${escapeHtml(m.src)}" alt="" /></button>`;
+      })
+      .join('');
+
+    const canSetThumb = activeMedia.type === 'image' && activeMedia.id !== 'fallback';
+    const thumbBtnHtml = canSetThumb
+      ? `<button type="button" id="detail-set-thumb-btn" class="thumb-pick-btn ${activeMedia.isThumbnail ? 'active' : ''}">
+          ${activeMedia.isThumbnail ? ICONS.get('starFilled') : ICONS.get('star')}
+          <span>${activeMedia.isThumbnail ? 'サムネイル選択中' : 'サムネイルに設定'}</span>
+        </button>`
+      : '';
+
+    const zoneInfo = TAXONOMY.marineZones.find((z) => z.id === sp.marineZone);
+
+    // 6-stage biological taxonomy chain (clickable to filter)
+    const taxSteps = TAXONOMY.bioRanks
+      .filter((r) => sp.taxonomy?.[r.key])
+      .map(
+        (r) => `
+        <button type="button" class="tax-step" data-jump-bio-rank="${r.key}" data-jump-bio-val="${escapeHtml(sp.taxonomy[r.key])}" title="${escapeHtml(r.label)}「${escapeHtml(sp.taxonomy[r.key])}」で絞り込む">
+          <span class="tax-step-rank">${escapeHtml(r.label)}</span>
+          <span class="tax-step-val">${escapeHtml(sp.taxonomy[r.key])}</span>
+        </button>`
+      )
+      .join('<span class="tax-arrow">›</span>');
+
+    // Clickable Foreign Names for TTS audio playback
+    const ttsModeLabel =
+      state.settings.ttsEngine === 'google-cloud-tts'
+        ? 'Google Cloud TTS'
+        : state.settings.ttsEngine === 'web-speech'
+        ? 'ブラウザ標準音声'
+        : '音声オフ';
+
+    const foreignHtml = (sp.foreignNames || []).length > 0
+      ? sp.foreignNames
+          .map(
+            (f, idx) => `
+            <button type="button" class="foreign-name-btn" data-tts-idx="${idx}" title="タップして音声再生（${escapeHtml(ttsModeLabel)}）">
+              <div class="foreign-name-text">
+                <span class="foreign-country">${escapeHtml(f.language)}${f.country ? `（${escapeHtml(f.country)}）` : ''}</span>
+                <span class="foreign-word">${escapeHtml(f.name)}</span>
+              </div>
+              <span class="foreign-tts-icon">${ICONS.get('speaker')}</span>
+            </button>`
+          )
+          .join('')
+      : '<p class="detail-text">未登録</p>';
+
+    const isAdmin = state.adminMode;
+    const tagsHtml = (sp.tags || [])
+      .map(
+        (t) => `
+        <span class="tag-chip-interactive">
+          <button type="button" class="tag-chip-link" data-jump-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>
+          ${isAdmin ? `<button type="button" class="tag-chip-remove" data-remove-tag="${escapeHtml(t)}" aria-label="タグ ${escapeHtml(t)} を削除">×</button>` : ''}
+        </span>`
+      )
+      .join('');
+
+    const comments = sp.comments || [];
+    const commentsHtml = comments.length > 0
+      ? comments
+          .map(
+            (c) => `
+            <div class="comment-item">
+              <div class="comment-meta">
+                <div>
+                  <span class="comment-author">${escapeHtml(c.author)}</span>
+                  ${c.spot ? ` ・ <span>📍 ${escapeHtml(c.spot)}</span>` : ''}
+                  ・ <span>${escapeHtml(c.createdAt)}</span>
+                </div>
+                ${isAdmin ? `<button type="button" class="btn btn-sm" style="padding:2px 7px;font-size:0.72rem;" data-del-comment="${escapeHtml(c.id)}">削除</button>` : ''}
+              </div>
+              <p class="comment-body">${escapeHtml(c.text)}</p>
+            </div>`
+          )
+          .join('')
+      : '<p class="detail-text" style="font-size:0.84rem;color:var(--text-muted);">まだ観察メモ・コメントはありません。</p>';
+
+    const islandOpts = TAXONOMY.islands
+      .map((isl) => `<option value="${escapeHtml(isl)}">${escapeHtml(isl)}</option>`)
+      .join('');
+
+    const driveOpenUrl = isAdmin
+      ? (activeMedia.providerFileId
+          ? `https://drive.google.com/file/d/${encodeURIComponent(activeMedia.providerFileId)}/view`
+          : SERVICES.getDriveFolderUrl(state.settings.driveFolderId))
+      : '';
+
+    const showMediaBar = mediaList.length > 1 || isAdmin;
+    const showMemoRow = activeMedia.id !== 'fallback' && (isAdmin || Boolean(activeMedia.caption));
+
+    body.innerHTML = `
+      <!-- Multi-Media Stage (Google Drive Managed Photos & Videos + Thumbnail Picker) -->
+      <div class="detail-media-stage">
+        <div class="detail-stage-main">${stageHtml}</div>
+        ${showMediaBar ? `
+        <div class="detail-media-bar">
+          <div class="media-thumbs">${thumbsHtml}</div>
+          ${isAdmin ? `
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <label class="btn btn-sm" style="margin:0;">
+              + 写真・動画追加（複数可）
+              <input type="file" id="detail-add-media-files" accept="image/*,video/*" multiple class="sr-only" />
+            </label>
+            <button type="button" id="detail-add-video-url-btn" class="btn btn-sm">+ Drive/URL</button>
+          </div>` : ''}
+        </div>` : ''}
+        ${isAdmin ? `
+        <form id="detail-video-url-form" class="inline-add-row hidden" style="padding:8px 12px;margin:0;background:var(--bg-page);border-top:1px solid var(--border-hairline);">
+          <select id="detail-media-url-type" class="select" style="width:auto;min-width:74px;" aria-label="メディア種別">
+            <option value="image">写真</option>
+            <option value="video">動画</option>
+          </select>
+          <input type="url" id="detail-video-url-input" class="input" placeholder="Googleドライブ共有リンク / 動画・画像URL..." required />
+          <button type="submit" class="btn btn-primary btn-sm">追加</button>
+          <button type="button" id="detail-video-url-cancel" class="btn btn-sm">閉じる</button>
+        </form>
+        <div class="media-stage-meta">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="provider-pill">${ICONS.get('cloud')} ${escapeHtml(providerLabel(activeMedia.storageProvider))}</span>
+            ${activeMedia.storageProvider === 'google_drive' && driveOpenUrl ? `<a href="${escapeHtml(driveOpenUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem;font-weight:600;color:var(--accent-marine);text-decoration:none;">Driveで開く ↗</a>` : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            ${thumbBtnHtml}
+            ${mediaList.length > 1 && activeMedia.id !== 'fallback' ? `<button type="button" id="detail-remove-media-btn" class="btn btn-danger btn-sm" style="padding:3px 8px;font-size:0.72rem;">このメディアを削除</button>` : ''}
+          </div>
+        </div>` : ''}
+        ${showMemoRow ? `
+        <div class="detail-memo-row">
+          <div class="detail-memo-display ${activeMedia.caption ? '' : 'detail-memo-empty'}">
+            📝 メモ: ${activeMedia.caption ? escapeHtml(activeMedia.caption) : 'まだメモ書きはありません'}
+          </div>
+          ${isAdmin ? `<button type="button" id="detail-edit-memo-btn" class="btn btn-sm" style="padding:3px 9px;font-size:0.74rem;">メモを編集</button>` : ''}
+        </div>
+        ${isAdmin ? `
+        <form id="detail-media-memo-form" class="inline-add-row hidden" style="padding:8px 12px 10px;margin:0;background:var(--bg-page);border-top:1px solid var(--border-hairline);">
+          <input type="text" id="detail-media-memo-input" class="input" placeholder="この写真・動画のメモ（撮影場所・日時・特徴など）" value="${escapeHtml(activeMedia.caption || '')}" />
+          <button type="submit" class="btn btn-primary btn-sm">保存</button>
+          <button type="button" id="detail-media-memo-cancel" class="btn btn-sm">閉じる</button>
+        </form>` : ''}` : ''}
+      </div>
+
+      <!-- Title & Icon Badges -->
+      <div class="detail-head">
+        <div class="detail-badges">
+          <span class="badge ${sp.realm === 'marine' ? 'badge-marine' : 'badge-land'}">
+            ${ICONS.get(sp.category)}
+            <span>${sp.realm === 'marine' ? '海洋生物' : '陸生生物'}・${escapeHtml(sp.category)}</span>
+          </span>
+          ${zoneInfo ? `<span class="badge badge-coral">${ICONS.get(zoneInfo.id)}<span>${escapeHtml(zoneInfo.label)}</span></span>` : ''}
+        </div>
+        <div>
+          <h3 class="detail-name">
+            ${escapeHtml(sp.name)}
+            ${sp.reading ? `<span class="detail-reading">（${escapeHtml(sp.reading)}）</span>` : ''}
+          </h3>
+          <div class="detail-sci">${escapeHtml(sp.scientificName || '学名未登録')}</div>
+          ${sp.localName ? `<div style="font-size:0.82rem;color:var(--text-secondary);margin-top:2px;">八重山・沖縄での呼び名／別名: ${escapeHtml(sp.localName)}</div>` : ''}
+        </div>
+      </div>
+
+      ${sp.caution ? `<div class="badge-warn" style="padding:11px 14px;border-radius:var(--radius-sm);font-size:0.85rem;font-weight:600;line-height:1.55;">⚠️ ${escapeHtml(sp.caution)}</div>` : ''}
+
+      <!-- Quick Specs -->
+      <div class="detail-info-grid">
+        <div class="info-cell">
+          <div class="info-cell-label">サイズ</div>
+          <div class="info-cell-value">${escapeHtml(sp.size || '未登録')}</div>
+        </div>
+        <div class="info-cell">
+          <div class="info-cell-label">学名</div>
+          <div class="info-cell-value" style="font-family:var(--font-serif);font-style:italic;">${escapeHtml(sp.scientificName || '未登録')}</div>
+        </div>
+        ${zoneInfo ? `
+        <div class="info-cell" style="grid-column: 1 / -1;">
+          <div class="info-cell-label">海洋生活型区分</div>
+          <div class="info-cell-value">${ICONS.get(zoneInfo.id)} ${escapeHtml(zoneInfo.label)} — <span style="font-weight:400;color:var(--text-secondary);">${escapeHtml(zoneInfo.desc)}</span></div>
+        </div>` : ''}
+      </div>
+
+      <!-- 6-Stage Biological Taxonomy (Interactive) -->
+      <section class="detail-section">
+        <h4 class="detail-section-title">生物学的なグループ（段階別・タップで同じ分類群を絞り込み）</h4>
+        <div class="tax-chain">${taxSteps || '<span style="font-size:0.84rem;color:var(--text-muted);">未登録</span>'}</div>
+      </section>
+
+      <!-- Basic Info -->
+      <section class="detail-section">
+        <h4 class="detail-section-title">基本情報</h4>
+        <p class="detail-text">${escapeHtml(sp.basicInfo || '未登録')}</p>
+      </section>
+
+      <!-- Foreign Names (Tap to Speak) -->
+      <section class="detail-section">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border-hairline);padding-bottom:6px;">
+          <h4 style="margin:0;font-size:0.92rem;font-weight:700;">外国語名（国名）— タップで音声再生</h4>
+          <span style="font-size:0.72rem;color:var(--text-muted);">${escapeHtml(ttsModeLabel)}</span>
+        </div>
+        <div class="foreign-names-grid">${foreignHtml}</div>
+      </section>
+
+      <!-- Etymology -->
+      <section class="detail-section">
+        <h4 class="detail-section-title">命名由来</h4>
+        <p class="detail-text">${escapeHtml(sp.etymology || '未登録')}</p>
+      </section>
+
+      <!-- Habitat -->
+      <section class="detail-section">
+        <h4 class="detail-section-title">生息域</h4>
+        <p class="detail-text">${escapeHtml(sp.habitat || '未登録')}</p>
+      </section>
+
+      <!-- Ecology -->
+      <section class="detail-section">
+        <h4 class="detail-section-title">生態</h4>
+        <p class="detail-text">${escapeHtml(sp.ecology || '未登録')}</p>
+      </section>
+
+      <!-- Tags -->
+      <section class="detail-section">
+        <h4 class="detail-section-title">${isAdmin ? 'タグ（クリックで絞り込み・自由に追加可能）' : 'タグ（クリックで絞り込み）'}</h4>
+        <div class="tag-editor-list">${tagsHtml || '<span style="font-size:0.82rem;color:var(--text-muted);">タグなし</span>'}</div>
+        ${isAdmin ? `
+        <form id="detail-add-tag-form" class="inline-add-row">
+          <input type="text" id="detail-new-tag-input" class="input" placeholder="新しいタグを入力（例: 川平湾, 固有種）" maxlength="24" />
+          <button type="submit" class="btn btn-sm">タグ追加</button>
+        </form>` : ''}
+      </section>
+
+      <!-- Comments -->
+      <section class="detail-section">
+        <h4 class="detail-section-title">コメント・観察メモ（${comments.length}件）</h4>
+        <div class="comment-list">${commentsHtml}</div>
+        ${isAdmin ? `
+        <form id="detail-comment-form" class="comment-form">
+          <div class="comment-form-row">
+            <input type="text" id="comment-author-input" class="input" placeholder="名前（省略可: 観察者）" maxlength="30" />
+            <select id="comment-spot-select" class="select" aria-label="観察した島・エリア">${islandOpts}</select>
+          </div>
+          <textarea id="comment-text-input" class="textarea" placeholder="見つけた場所・日時・行動などの観察メモやコメントを記入..." required></textarea>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="submit" class="btn btn-primary btn-sm">コメントを投稿</button>
+          </div>
+        </form>` : ''}
+      </section>
+    `;
+
+    // Media switcher
+    body.querySelectorAll('[data-media-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeMediaIndex = Number(btn.dataset.mediaIdx);
+        renderDetailModal(sp);
+      });
+    });
+
+    // Set Thumbnail button
+    body.querySelector('#detail-set-thumb-btn')?.addEventListener('click', () => {
+      setSpeciesThumbnail(sp, safeIdx);
+    });
+
+    // Inline photo/video memo edit
+    const memoForm = body.querySelector('#detail-media-memo-form');
+    const memoInput = body.querySelector('#detail-media-memo-input');
+    body.querySelector('#detail-edit-memo-btn')?.addEventListener('click', () => {
+      memoForm?.classList.toggle('hidden');
+      if (!memoForm?.classList.contains('hidden')) memoInput?.focus();
+    });
+    body.querySelector('#detail-media-memo-cancel')?.addEventListener('click', () => {
+      memoForm?.classList.add('hidden');
+    });
+    memoForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!sp.media?.[safeIdx]) return;
+      sp.media[safeIdx].caption = (memoInput?.value || '').trim();
+      persistSpecies({ type: 'upsert', species: sp });
+      renderDetailModal(sp);
+      showToast('写真・動画のメモを保存しました');
+    });
+
+    // Delete current media item
+    body.querySelector('#detail-remove-media-btn')?.addEventListener('click', () => {
+      const removed = sp.media.splice(safeIdx, 1)[0];
+      if (removed?.isThumbnail) {
+        const nextImg = sp.media.find((m) => m.type === 'image');
+        if (nextImg) nextImg.isThumbnail = true;
+      }
+      state.activeMediaIndex = Math.max(0, safeIdx - 1);
+      persistSpecies({ type: 'upsert', species: sp });
+      renderDetailModal(sp);
+      renderSpeciesGrid();
+      showToast('メディアを削除しました');
+    });
+
+    // Multi-file photo/video upload
+    body.querySelector('#detail-add-media-files')?.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+      showToast(`${files.length}件のメディアを処理中...`);
+      sp.media = sp.media || [];
+      let addedCount = 0;
+      let driveCount = 0;
+      let lastWarn = '';
+      for (const file of files) {
+        try {
+          const item = await SERVICES.uploadMediaFile(file, state.settings, formatNow());
+          if (item.uploadWarning) {
+            lastWarn = item.uploadWarning;
+            delete item.uploadWarning;
+          }
+          if (item.storageProvider === 'google_drive') driveCount++;
+          if (item.type === 'image' && !sp.media.some((m) => m.type === 'image' && m.isThumbnail)) {
+            item.isThumbnail = true;
+          }
+          sp.media.push(item);
+          addedCount++;
+        } catch {}
+      }
+      if (addedCount > 0) {
+        state.activeMediaIndex = sp.media.length - 1;
+        persistSpecies({ type: 'upsert', species: sp });
+        renderDetailModal(sp);
+        renderSpeciesGrid();
+        showToast(
+          lastWarn || (driveCount === addedCount ? `${addedCount}件をGoogleドライブへ保存しました` : `${addedCount}件の写真・動画を追加しました`)
+        );
+      }
+      e.target.value = '';
+    });
+
+    // Google Drive / URL inline form (photo & video)
+    const videoUrlForm = body.querySelector('#detail-video-url-form');
+    const videoUrlInput = body.querySelector('#detail-video-url-input');
+    const mediaUrlType = body.querySelector('#detail-media-url-type');
+    body.querySelector('#detail-add-video-url-btn')?.addEventListener('click', () => {
+      videoUrlForm?.classList.toggle('hidden');
+      if (!videoUrlForm?.classList.contains('hidden')) videoUrlInput?.focus();
+    });
+    body.querySelector('#detail-video-url-cancel')?.addEventListener('click', () => {
+      videoUrlForm?.classList.add('hidden');
+    });
+    videoUrlForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const url = videoUrlInput?.value.trim();
+      if (!url) return;
+      const item = buildMediaItemFromUrl(url, mediaUrlType?.value || 'image');
+      sp.media = sp.media || [];
+      if (item.type === 'image' && !sp.media.some((m) => m.type === 'image' && m.isThumbnail)) {
+        item.isThumbnail = true;
+      }
+      sp.media.push(item);
+      state.activeMediaIndex = sp.media.length - 1;
+      persistSpecies({ type: 'upsert', species: sp });
+      renderDetailModal(sp);
+      renderSpeciesGrid();
+      showToast(item.storageProvider === 'google_drive' ? 'Googleドライブのメディアを追加しました' : 'メディアURLを追加しました');
+    });
+
+    // Interactive 6-stage taxonomy jump
+    body.querySelectorAll('[data-jump-bio-rank]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const rankKey = btn.dataset.jumpBioRank;
+        const val = btn.dataset.jumpBioVal;
+        state.filters.bio = { kingdom: 'all', phylum: 'all', class: 'all', order: 'all', family: 'all', genus: 'all' };
+        state.filters.bio[rankKey] = val;
+        state.bioFilterOpen = true;
+        closeDetailModal();
+        renderAll();
+        showToast(`生物学的グループ「${val}」で絞り込みました`);
+      });
+    });
+
+    // Foreign Name TTS tap playback
+    body.querySelectorAll('[data-tts-idx]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const item = sp.foreignNames[Number(btn.dataset.ttsIdx)];
+        if (!item || !item.name) return;
+        if (state.settings.ttsEngine === 'off') {
+          showToast('音声再生がオフになっています（設定から変更できます）');
+          return;
+        }
+        body.querySelectorAll('.foreign-name-btn.playing').forEach((b) => b.classList.remove('playing'));
+        btn.classList.add('playing');
+        try {
+          const langCode = item.langCode || SERVICES.inferLangCode(item.language, item.country);
+          const result = await SERVICES.speak(item.name, langCode, state.settings);
+          if (result.fallback && result.fallbackReason) {
+            showToast(result.fallbackReason);
+          }
+        } catch (err) {
+          showToast(`音声再生できませんでした: ${err.message}`);
+        } finally {
+          btn.classList.remove('playing');
+        }
+      });
+    });
+
+    // Tag jump / remove / add
+    body.querySelectorAll('[data-jump-tag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.filters.tag = btn.dataset.jumpTag;
+        closeDetailModal();
+        renderAll();
+        showToast(`タグ #${btn.dataset.jumpTag} で絞り込みました`);
+      });
+    });
+    body.querySelectorAll('[data-remove-tag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.removeTag;
+        sp.tags = (sp.tags || []).filter((t) => t !== target);
+        persistSpecies({ type: 'upsert', species: sp });
+        renderDetailModal(sp);
+        renderAll();
+        showToast(`タグ #${target} を削除しました`);
+      });
+    });
+    body.querySelector('#detail-add-tag-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = body.querySelector('#detail-new-tag-input');
+      const raw = input.value.trim().replace(/^#+/, '');
+      if (!raw) return;
+      sp.tags = sp.tags || [];
+      if (!sp.tags.includes(raw)) {
+        sp.tags.push(raw);
+        persistSpecies({ type: 'upsert', species: sp });
+        renderDetailModal(sp);
+        renderAll();
+        showToast(`タグ #${raw} を追加しました`);
+      } else {
+        showToast('そのタグはすでに登録されています');
+      }
+    });
+
+    // Comments post / delete
+    body.querySelector('#detail-comment-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const author = body.querySelector('#comment-author-input').value.trim() || '観察者';
+      const spot = body.querySelector('#comment-spot-select').value;
+      const text = body.querySelector('#comment-text-input').value.trim();
+      if (!text) return;
+      sp.comments = sp.comments || [];
+      sp.comments.unshift({ id: 'c-' + Date.now(), author, spot, createdAt: formatNow(), text });
+      persistSpecies({ type: 'upsert', species: sp });
+      renderDetailModal(sp);
+      renderSpeciesGrid();
+      showToast('コメントを投稿しました');
+    });
+    body.querySelectorAll('[data-del-comment]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cid = btn.dataset.delComment;
+        sp.comments = (sp.comments || []).filter((c) => c.id !== cid);
+        persistSpecies({ type: 'upsert', species: sp });
+        renderDetailModal(sp);
+        renderSpeciesGrid();
+        showToast('コメントを削除しました');
+      });
+    });
+  }
+
+  // =========================================================================
+  // Add / Edit Species Modal (with AI Auto-Fill & Multi-Media Thumbnail Picker)
+  // =========================================================================
+  function populateEditorCategories(realm, selectedCat) {
+    const select = document.getElementById('edit-category');
+    const zoneWrap = document.getElementById('edit-zone-wrap');
+    const cats = realm === 'marine' ? TAXONOMY.marineCategories : TAXONOMY.terrestrialCategories;
+    select.innerHTML = cats
+      .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}（${escapeHtml(c.hint)}）</option>`)
+      .join('');
+    if (selectedCat && cats.some((c) => c.id === selectedCat)) {
+      select.value = selectedCat;
+    }
+    zoneWrap.classList.toggle('hidden', realm !== 'marine');
+  }
+
+  function hasRealImage(mediaList) {
+    return (mediaList || []).some(
+      (m) =>
+        m &&
+        m.type === 'image' &&
+        m.src &&
+        !String(m.src).endsWith('/icon.svg') &&
+        m.caption !== '画像未設定' &&
+        m.caption !== '画像未登録'
+    );
+  }
+
+  function updateGoogleImagesExternalLink(query) {
+    const link = document.getElementById('google-images-external-link');
+    if (link) {
+      link.href = SERVICES.getGoogleImageSearchPageUrl(query || '八重山諸島 生き物');
+    }
+  }
+
+  function buildDefaultImageSearchQuery() {
+    const name = document.getElementById('edit-name')?.value.trim() || '';
+    const sci = document.getElementById('edit-sci-name')?.value.trim() || '';
+    if (name && sci) return `${name} ${sci}`;
+    if (name) return `${name} 八重山`;
+    return '';
+  }
+
+  function openImageSearchPanel(autoRun = true) {
+    const panel = document.getElementById('image-search-panel');
+    const qInput = document.getElementById('image-search-query');
+    if (!panel || !qInput) return;
+    panel.classList.remove('hidden');
+
+    const suggested = buildDefaultImageSearchQuery();
+    if (suggested) {
+      qInput.value = suggested;
+    }
+    updateGoogleImagesExternalLink(qInput.value.trim() || suggested);
+
+    if (autoRun && qInput.value.trim()) {
+      runImageSearch();
+    } else if (!qInput.value.trim()) {
+      const statusEl = document.getElementById('image-search-status');
+      const gridEl = document.getElementById('image-search-grid');
+      if (statusEl) statusEl.textContent = '画像が未登録です。上の「名前」を入力するか、検索欄から Google イメージ検索して画像を選択・登録できます。';
+      if (gridEl) gridEl.innerHTML = '';
+    }
+  }
+
+  async function runImageSearch() {
+    const qInput = document.getElementById('image-search-query');
+    const statusEl = document.getElementById('image-search-status');
+    const gridEl = document.getElementById('image-search-grid');
+    const runBtn = document.getElementById('image-search-run-btn');
+    const query = (qInput?.value || '').trim() || buildDefaultImageSearchQuery();
+
+    if (!query) {
+      if (statusEl) statusEl.textContent = '検索キーワード（生き物の名前や学名）を入力してください。';
+      qInput?.focus();
+      return;
+    }
+    if (qInput) qInput.value = query;
+    updateGoogleImagesExternalLink(query);
+
+    if (runBtn) runBtn.disabled = true;
+    if (statusEl) statusEl.textContent = `「${query}」の画像候補を検索中...`;
+    if (gridEl) gridEl.innerHTML = '';
+
+    const result = await SERVICES.searchImages(query, state.settings);
+    if (runBtn) runBtn.disabled = false;
+
+    if (!result.items || result.items.length === 0) {
+      if (statusEl) {
+        statusEl.textContent =
+          '自動候補を取得できませんでした。「Google画像検索を開く ↗」から画像を探し、URLを下の欄へ貼り付けて追加できます。';
+      }
+      return;
+    }
+
+    const providerText =
+      result.provider === 'google_cse'
+        ? 'Google イメージ検索結果'
+        : '画像候補（Wikimedia Commons / Google CSE未設定時フォールバック）';
+    if (statusEl) {
+      statusEl.textContent = `${providerText}：${result.items.length}件 — 登録したい画像を選択してください`;
+    }
+
+    gridEl.innerHTML = result.items
+      .map(
+        (it, idx) => `
+        <div class="image-search-card">
+          <div class="image-search-thumb">
+            <img src="${escapeHtml(it.thumbnailUrl || it.imageUrl)}" alt="${escapeHtml(it.title)}" loading="lazy" />
+          </div>
+          <div class="image-search-meta">
+            <div class="image-search-title" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
+            <button type="button" class="btn btn-primary btn-sm" style="padding:4px 6px;font-size:0.72rem;width:100%;" data-pick-search-img="${idx}">
+              この画像を登録
+            </button>
+          </div>
+        </div>`
+      )
+      .join('');
+
+    gridEl.querySelectorAll('[data-pick-search-img]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const picked = result.items[Number(btn.dataset.pickSearchImg)];
+        if (!picked || !picked.imageUrl) return;
+        btn.disabled = true;
+        btn.textContent = '保存中...';
+        try {
+          const spName = document.getElementById('edit-name')?.value.trim() || query;
+          const newMedia = await SERVICES.importImageUrlToMedia(picked.imageUrl, spName, state.settings);
+          // Remove default placeholder icon if present
+          state.editorMedia = state.editorMedia.filter(
+            (m) => !(m.caption === '画像未設定' || String(m.src).endsWith('/icon.svg'))
+          );
+          if (!state.editorMedia.some((m) => m.type === 'image' && m.isThumbnail)) {
+            newMedia.isThumbnail = true;
+          }
+          const warn = newMedia.uploadWarning || '';
+          delete newMedia.uploadWarning;
+          state.editorMedia.push(newMedia);
+          renderEditorMediaManager();
+          document.getElementById('image-search-panel')?.classList.add('hidden');
+          showToast(
+            newMedia.storageProvider === 'google_drive'
+              ? '選択した画像をGoogleドライブへ保存・登録しました'
+              : warn || '選択した画像を登録しました（保存ボタンで図鑑に反映されます）'
+          );
+        } catch {
+          btn.disabled = false;
+          btn.textContent = 'この画像を登録';
+          showToast('画像の登録に失敗しました');
+        }
+      });
+    });
+  }
+
+  function renderEditorMediaManager() {
+    const container = document.getElementById('edit-media-manager');
+    if (state.editorMedia.length === 0) {
+      container.innerHTML = '<div style="grid-column:1/-1;font-size:0.78rem;color:var(--text-muted);padding:4px 0;">写真・動画を複数添付できます。各メディアにメモ書きを付けたり、サムネイル画像を選べます。</div>';
+      return;
+    }
+
+    container.innerHTML = state.editorMedia
+      .map((m, idx) => {
+        const isThumb = m.type === 'image' && m.isThumbnail;
+        const preview = m.type === 'video'
+          ? '<div class="media-thumb-video" style="font-size:0.8rem;">▶ 動画</div>'
+          : `<img src="${escapeHtml(m.src)}" alt="" />`;
+        const thumbBtn = m.type === 'image'
+          ? `<button type="button" class="thumb-pick-btn ${isThumb ? 'active' : ''}" data-ed-thumb="${idx}">${isThumb ? ICONS.get('starFilled') : ICONS.get('star')}<span>${isThumb ? 'サムネ' : '選択'}</span></button>`
+          : `<span class="provider-pill">動画</span>`;
+        return `
+          <div class="media-manager-item ${isThumb ? 'is-thumb' : ''}">
+            <div class="media-manager-preview">${preview}</div>
+            <div class="media-manager-actions">
+              ${thumbBtn}
+              <button type="button" class="btn btn-sm" style="padding:2px 6px;font-size:0.7rem;" data-ed-del="${idx}" aria-label="削除">×</button>
+            </div>
+            <div class="media-memo-wrap">
+              <input type="text" class="media-memo-input" data-ed-memo="${idx}" value="${escapeHtml(m.caption || '')}" placeholder="メモ書き（撮影地・特徴など）" aria-label="メディアのメモ" />
+            </div>
+          </div>`;
+      })
+      .join('');
+
+    container.querySelectorAll('[data-ed-thumb]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.edThumb);
+        state.editorMedia.forEach((m, i) => {
+          m.isThumbnail = m.type === 'image' && i === idx;
+        });
+        renderEditorMediaManager();
+      });
+    });
+
+    container.querySelectorAll('[data-ed-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.edDel);
+        const removed = state.editorMedia.splice(idx, 1)[0];
+        if (removed?.isThumbnail) {
+          const firstImg = state.editorMedia.find((m) => m.type === 'image');
+          if (firstImg) firstImg.isThumbnail = true;
+        }
+        renderEditorMediaManager();
+      });
+    });
+
+    container.querySelectorAll('[data-ed-memo]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const idx = Number(inp.dataset.edMemo);
+        if (state.editorMedia[idx]) {
+          state.editorMedia[idx].caption = inp.value;
+        }
+      });
+    });
+  }
+
+  function openEditorModal(speciesToEdit = null, options = {}) {
+    const form = document.getElementById('species-editor-form');
+    form.reset();
+    const aiBanner = document.getElementById('ai-autofill-status');
+    aiBanner.classList.add('hidden');
+    aiBanner.textContent = '';
+
+    const title = document.getElementById('editor-modal-title');
+    if (speciesToEdit) {
+      title.textContent = `「${speciesToEdit.name}」を編集`;
+      document.getElementById('edit-id').value = speciesToEdit.id;
+      document.getElementById('edit-name').value = speciesToEdit.name || '';
+      document.getElementById('edit-reading').value = speciesToEdit.reading || '';
+      document.getElementById('edit-local-name').value = speciesToEdit.localName || '';
+      document.getElementById('edit-size').value = speciesToEdit.size || '';
+      document.getElementById('edit-realm').value = speciesToEdit.realm || 'marine';
+      populateEditorCategories(speciesToEdit.realm || 'marine', speciesToEdit.category);
+      document.getElementById('edit-marine-zone').value = speciesToEdit.marineZone || '';
+      document.getElementById('edit-tax-kingdom').value = speciesToEdit.taxonomy?.kingdom || '';
+      document.getElementById('edit-tax-phylum').value = speciesToEdit.taxonomy?.phylum || '';
+      document.getElementById('edit-tax-class').value = speciesToEdit.taxonomy?.class || '';
+      document.getElementById('edit-tax-order').value = speciesToEdit.taxonomy?.order || '';
+      document.getElementById('edit-tax-family').value = speciesToEdit.taxonomy?.family || '';
+      document.getElementById('edit-tax-genus').value = speciesToEdit.taxonomy?.genus || '';
+      document.getElementById('edit-sci-name').value = speciesToEdit.scientificName || '';
+      document.getElementById('edit-foreign-names').value = (speciesToEdit.foreignNames || [])
+        .map((f) => `${f.country} | ${f.language} | ${f.name}`)
+        .join('\n');
+      document.getElementById('edit-basic-info').value = speciesToEdit.basicInfo || '';
+      document.getElementById('edit-etymology').value = speciesToEdit.etymology || '';
+      document.getElementById('edit-habitat').value = speciesToEdit.habitat || '';
+      document.getElementById('edit-ecology').value = speciesToEdit.ecology || '';
+      document.getElementById('edit-caution').value = speciesToEdit.caution || '';
+      document.getElementById('edit-tags').value = (speciesToEdit.tags || []).join(', ');
+      state.editorMedia = structuredClone(speciesToEdit.media || []);
+    } else {
+      title.textContent = options.title || '新しい生き物を登録';
+      document.getElementById('edit-id').value = '';
+      const isLandTab = state.filters.kind !== 'all' && state.filters.kind !== 'marine';
+      const defaultRealm = isLandTab ? 'terrestrial' : 'marine';
+      document.getElementById('edit-realm').value = defaultRealm;
+      populateEditorCategories(defaultRealm, isLandTab ? state.filters.kind : undefined);
+      document.getElementById('edit-marine-zone').value = '';
+      state.editorMedia = [];
+    }
+
+    renderEditorMediaManager();
+    updateDriveShortcutLinks(state.settings.driveFolderId);
+    document.getElementById('editor-modal').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+
+    // 画像がない場合は自動で Google イメージ検索パネルを開く（撮影から自動入力時は除く）
+    const searchPanel = document.getElementById('image-search-panel');
+    if (!options.skipAutoImageSearch && !hasRealImage(state.editorMedia)) {
+      openImageSearchPanel(Boolean(speciesToEdit && speciesToEdit.name));
+    } else {
+      searchPanel?.classList.add('hidden');
+    }
+  }
+
+  function closeEditorModal() {
+    document.getElementById('editor-modal').classList.add('hidden');
+    if (document.getElementById('detail-modal').classList.contains('hidden')) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function applyAiDataToEditorForm(d, includeName = false) {
+    if (!d) return;
+    if (includeName && d.name) {
+      document.getElementById('edit-name').value = d.name;
+    }
+    // 不明項目は必ず空白に上書き（推測しない）
+    document.getElementById('edit-reading').value = d.reading || '';
+    document.getElementById('edit-local-name').value = d.localName || '';
+    document.getElementById('edit-size').value = d.size || '';
+
+    if (d.realm) {
+      document.getElementById('edit-realm').value = d.realm;
+      populateEditorCategories(d.realm, d.category);
+    }
+    document.getElementById('edit-marine-zone').value = d.realm === 'marine' ? (d.marineZone || '') : '';
+
+    document.getElementById('edit-tax-kingdom').value = d.taxonomy?.kingdom || '';
+    document.getElementById('edit-tax-phylum').value = d.taxonomy?.phylum || '';
+    document.getElementById('edit-tax-class').value = d.taxonomy?.class || '';
+    document.getElementById('edit-tax-order').value = d.taxonomy?.order || '';
+    document.getElementById('edit-tax-family').value = d.taxonomy?.family || '';
+    document.getElementById('edit-tax-genus').value = d.taxonomy?.genus || '';
+
+    document.getElementById('edit-sci-name').value = d.scientificName || '';
+    document.getElementById('edit-foreign-names').value = (d.foreignNames || [])
+      .map((f) => `${f.country} | ${f.language} | ${f.name}`)
+      .join('\n');
+    document.getElementById('edit-basic-info').value = d.basicInfo || '';
+    document.getElementById('edit-etymology').value = d.etymology || '';
+    document.getElementById('edit-habitat').value = d.habitat || '';
+    document.getElementById('edit-ecology').value = d.ecology || '';
+    document.getElementById('edit-caution').value = d.caution || '';
+    document.getElementById('edit-tags').value = (d.tags || []).join(', ');
+  }
+
+  async function handleAiAutofill() {
+    const nameInput = document.getElementById('edit-name');
+    const btn = document.getElementById('ai-autofill-btn');
+    const banner = document.getElementById('ai-autofill-status');
+    const name = nameInput.value.trim();
+
+    if (!name) {
+      banner.className = 'ai-status-banner warn';
+      banner.textContent = '先に「名前（和名）」を入力してから AI自動入力 を押してください。';
+      banner.classList.remove('hidden');
+      nameInput.focus();
+      return;
+    }
+
+    btn.disabled = true;
+    banner.className = 'ai-status-banner';
+    banner.textContent = `「${name}」を信頼できるソースから照会中...`;
+    banner.classList.remove('hidden');
+
+    const res = await SERVICES.autofillSpeciesByName(name, state.settings);
+    btn.disabled = false;
+
+    if (res.data) {
+      applyAiDataToEditorForm(res.data, false);
+    }
+
+    banner.className = `ai-status-banner ${res.found ? 'ok' : 'warn'}`;
+    banner.textContent = res.message;
+
+    if (!hasRealImage(state.editorMedia)) {
+      openImageSearchPanel(true);
+    }
+  }
+
+  async function handleCameraAutofill(file) {
+    if (!file) return;
+    if (!file.type || !file.type.startsWith('image/')) {
+      showToast('画像ファイルを選択または撮影してください');
+      return;
+    }
+
+    updateDriveShortcutLinks(state.settings.driveFolderId);
+    openEditorModal(null, { skipAutoImageSearch: true, title: '撮影から自動入力' });
+
+    const btn = document.getElementById('ai-autofill-btn');
+    const banner = document.getElementById('ai-autofill-status');
+    if (btn) btn.disabled = true;
+    banner.className = 'ai-status-banner';
+    banner.textContent = '撮影した写真をGoogleドライブへ保存し、生き物をAI判定しています...';
+    banner.classList.remove('hidden');
+
+    const [uploadOutcome, aiOutcome] = await Promise.allSettled([
+      SERVICES.uploadMediaFile(file, state.settings, formatNow()),
+      SERVICES.identifySpeciesFromImage(file, state.settings)
+    ]);
+
+    if (btn) btn.disabled = false;
+
+    let uploadNote = '';
+    if (uploadOutcome.status === 'fulfilled' && uploadOutcome.value) {
+      const item = uploadOutcome.value;
+      const warn = item.uploadWarning || '';
+      delete item.uploadWarning;
+      item.isThumbnail = true;
+      state.editorMedia = [item];
+      renderEditorMediaManager();
+      uploadNote = item.storageProvider === 'google_drive'
+        ? '写真をGoogleドライブへ保存しました'
+        : (warn || '写真を添付しました');
+    } else {
+      uploadNote = '写真の読み込みに失敗しました';
+    }
+
+    const aiRes = aiOutcome.status === 'fulfilled'
+      ? aiOutcome.value
+      : { found: false, message: '写真のAI判定に失敗しました。名前を手動入力して「AI自動入力」もお試しください。', data: null };
+
+    if (aiRes.found && aiRes.data) {
+      applyAiDataToEditorForm(aiRes.data, true);
+    }
+
+    banner.className = `ai-status-banner ${aiRes.found ? 'ok' : 'warn'}`;
+    banner.textContent = aiRes.message;
+
+    if (uploadNote) {
+      showToast(uploadNote);
+    }
+    if (!aiRes.found) {
+      document.getElementById('edit-name')?.focus();
+    }
+  }
+
+  function handleEditorSubmit(e) {
+    e.preventDefault();
+    const id = document.getElementById('edit-id').value.trim();
+    const realm = document.getElementById('edit-realm').value;
+    const foreignRaw = document.getElementById('edit-foreign-names').value.trim();
+    const foreignNames = foreignRaw
+      ? foreignRaw
+          .split('\n')
+          .map((line) => line.split('|').map((s) => s.trim()))
+          .filter((parts) => parts.length >= 2 && parts[0])
+          .map((parts) => {
+            const country = parts[0];
+            const language = parts.length >= 3 ? parts[1] : '外国語';
+            const name = parts.length >= 3 ? parts[2] : parts[1];
+            return { country, language, langCode: SERVICES.inferLangCode(language, country), name };
+          })
+      : [];
+
+    const tags = document
+      .getElementById('edit-tags')
+      .value.split(/[,、\s]+/)
+      .map((t) => t.trim().replace(/^#+/, ''))
+      .filter(Boolean);
+
+    const existing = id ? state.species.find((s) => s.id === id) : null;
+    const media = state.editorMedia.length > 0
+      ? structuredClone(state.editorMedia)
+      : [{ id: 'm-' + Date.now(), type: 'image', src: './assets/icons/icon.svg', caption: '画像未設定', isThumbnail: true, storageProvider: 'local' }];
+
+    const payload = normalizeSpeciesItem({
+      id: existing ? existing.id : 'sp-' + Date.now(),
+      name: document.getElementById('edit-name').value.trim(),
+      reading: document.getElementById('edit-reading').value.trim(),
+      localName: document.getElementById('edit-local-name').value.trim(),
+      realm,
+      category: document.getElementById('edit-category').value,
+      marineZone: realm === 'marine' ? (document.getElementById('edit-marine-zone').value || null) : null,
+      size: document.getElementById('edit-size').value.trim(),
+      taxonomy: {
+        kingdom: document.getElementById('edit-tax-kingdom').value.trim(),
+        phylum: document.getElementById('edit-tax-phylum').value.trim(),
+        class: document.getElementById('edit-tax-class').value.trim(),
+        order: document.getElementById('edit-tax-order').value.trim(),
+        family: document.getElementById('edit-tax-family').value.trim(),
+        genus: document.getElementById('edit-tax-genus').value.trim()
+      },
+      scientificName: document.getElementById('edit-sci-name').value.trim(),
+      foreignNames,
+      basicInfo: document.getElementById('edit-basic-info').value.trim(),
+      etymology: document.getElementById('edit-etymology').value.trim(),
+      habitat: document.getElementById('edit-habitat').value.trim(),
+      ecology: document.getElementById('edit-ecology').value.trim(),
+      caution: document.getElementById('edit-caution').value.trim(),
+      media,
+      tags: Array.from(new Set(tags)),
+      comments: existing ? existing.comments || [] : []
+    });
+
+    if (existing) {
+      const idx = state.species.findIndex((s) => s.id === existing.id);
+      state.species[idx] = payload;
+      persistSpecies({ type: 'upsert', species: payload });
+      closeEditorModal();
+      renderAll();
+      if (state.activeSpeciesId === payload.id) renderDetailModal(payload);
+      showToast(`「${payload.name}」を更新しました`);
+    } else {
+      state.species.unshift(payload);
+      persistSpecies({ type: 'upsert', species: payload });
+      closeEditorModal();
+      renderAll();
+      showToast(`「${payload.name}」を図鑑に登録しました`);
+    }
+  }
+
+  // =========================================================================
+  // Hamburger Menu & Settings Drawer
+  // =========================================================================
+  function populateSettingsInputs() {
+    document.getElementById('setting-tts-engine').value = state.settings.ttsEngine;
+    document.getElementById('setting-tts-rate').value = state.settings.ttsRate;
+    document.getElementById('setting-tts-proxy').value = state.settings.ttsProxyUrl || '';
+
+    document.getElementById('setting-media-provider').value = state.settings.mediaProvider;
+    document.getElementById('setting-drive-folder').value = state.settings.driveFolderId;
+    updateDriveShortcutLinks(state.settings.driveFolderId);
+    document.getElementById('setting-drive-upload-url').value = state.settings.driveUploadUrl || '';
+    document.getElementById('setting-image-search-url').value = state.settings.imageSearchUrl || '';
+    document.getElementById('setting-supabase-url').value = state.settings.supabaseUrl || '';
+    document.getElementById('setting-supabase-key').value = state.settings.supabaseAnonKey || '';
+    document.getElementById('setting-supabase-bucket').value = state.settings.supabaseBucket || 'yaeyama-media';
+    document.getElementById('setting-ai-endpoint').value = state.settings.aiEndpointUrl || '';
+    applyAdminModeUI();
+  }
+
+  function readSettingsInputs() {
+    state.settings.ttsEngine = document.getElementById('setting-tts-engine').value;
+    state.settings.ttsRate = document.getElementById('setting-tts-rate').value;
+    state.settings.ttsProxyUrl = document.getElementById('setting-tts-proxy').value.trim();
+    state.settings.mediaProvider = document.getElementById('setting-media-provider').value;
+    state.settings.driveFolderId = document.getElementById('setting-drive-folder').value.trim() || CONFIG.defaultDriveFolderId;
+    updateDriveShortcutLinks(state.settings.driveFolderId);
+    state.settings.driveUploadUrl = document.getElementById('setting-drive-upload-url').value.trim();
+    state.settings.imageSearchUrl = document.getElementById('setting-image-search-url').value.trim();
+    state.settings.supabaseUrl = document.getElementById('setting-supabase-url').value.trim();
+    state.settings.supabaseAnonKey = document.getElementById('setting-supabase-key').value.trim();
+    state.settings.supabaseBucket = document.getElementById('setting-supabase-bucket').value.trim() || 'yaeyama-media';
+    state.settings.aiEndpointUrl = document.getElementById('setting-ai-endpoint').value.trim();
+    applyDerivedEndpoints();
+    persistSettings();
+  }
+
+  function openDrawer() {
+    populateSettingsInputs();
+    updateDataSummary();
+    document.getElementById('drawer-backdrop').classList.add('open');
+    document.getElementById('settings-drawer').classList.add('open');
+    document.getElementById('settings-drawer').setAttribute('aria-hidden', 'false');
+    document.getElementById('hamburger-btn').setAttribute('aria-expanded', 'true');
+  }
+
+  function closeDrawer() {
+    document.getElementById('drawer-backdrop').classList.remove('open');
+    document.getElementById('settings-drawer').classList.remove('open');
+    document.getElementById('settings-drawer').setAttribute('aria-hidden', 'true');
+    document.getElementById('hamburger-btn').setAttribute('aria-expanded', 'false');
+  }
+
+  function updateDataSummary() {
+    const el = document.getElementById('data-summary');
+    if (!el) return;
+    const marine = state.species.filter((s) => s.realm === 'marine').length;
+    const land = state.species.filter((s) => s.realm === 'terrestrial').length;
+    const comments = state.species.reduce((sum, s) => sum + (s.comments || []).length, 0);
+    el.textContent = `登録数: ${state.species.length}種（海洋 ${marine} / 陸生 ${land}）・コメント ${comments}件`;
+  }
+
+  function downloadJsonFile(obj, filename) {
+    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function bindSettingsEvents() {
+    document.getElementById('hamburger-btn').addEventListener('click', openDrawer);
+    document.getElementById('close-drawer-btn').addEventListener('click', closeDrawer);
+    document.getElementById('drawer-backdrop').addEventListener('click', closeDrawer);
+
+    // Admin Mode: Import private admin config JSON (never committed to GitHub)
+    document.getElementById('import-admin-config-input')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const allowedKeys = [
+            'supabaseUrl', 'supabaseAnonKey', 'supabaseBucket',
+            'ttsProxyUrl', 'aiEndpointUrl', 'driveUploadUrl', 'imageSearchUrl',
+            'mediaProvider', 'driveFolderId', 'ttsEngine', 'ttsRate'
+          ];
+          let applied = 0;
+          allowedKeys.forEach((k) => {
+            if (typeof parsed[k] === 'string') {
+              state.settings[k] = parsed[k].trim();
+              applied++;
+            }
+          });
+          if (applied === 0) throw new Error('invalid');
+          applyDerivedEndpoints();
+          persistSettings();
+          state.deviceVerified = true;
+          state.adminMode = true;
+          safeStorageSet(KEYS.deviceVerified, 'true');
+          safeStorageSet(KEYS.adminMode, 'true');
+          populateSettingsInputs();
+          syncFromSupabaseOnBoot();
+          showToast('管理者設定を読み込み、管理者モードを有効化しました');
+        } catch {
+          showToast('管理者設定JSONの形式が正しくありません');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Admin Mode: Open PIN modal
+    document.getElementById('open-admin-pin-btn')?.addEventListener('click', () => {
+      closeDrawer();
+      showLockScreen();
+    });
+
+    // Admin Mode: Export private admin config JSON for another personal device
+    document.getElementById('export-admin-config-btn')?.addEventListener('click', () => {
+      readSettingsInputs();
+      downloadJsonFile(
+        {
+          type: 'yaeyama-zukan-admin-config',
+          version: CONFIG.version,
+          ...state.settings
+        },
+        'yaeyama-admin-config.json'
+      );
+      showToast('管理者設定JSONを書き出しました（GitHubには上げず大切に保管してください）');
+    });
+
+    // Admin Mode: Export sanitized public catalog.json (zero URLs/keys/folder IDs)
+    document.getElementById('export-public-catalog-btn')?.addEventListener('click', () => {
+      downloadJsonFile(
+        {
+          app: CONFIG.appName,
+          version: CONFIG.version,
+          publicCatalog: true,
+          exportedAt: new Date().toISOString(),
+          species: state.species
+        },
+        'catalog.json'
+      );
+      showToast('公開用 catalog.json を書き出しました（data/catalog.json へ配置して公開できます）');
+    });
+
+    // Admin Mode: Switch back to Public Read-Only Mode
+    document.getElementById('admin-logout-btn')?.addEventListener('click', () => {
+      state.adminMode = false;
+      safeStorageSet(KEYS.adminMode, 'false');
+      applyAdminModeUI();
+      showToast('閲覧専用モードに切り替えました');
+    });
+
+    // Admin Mode: Clear saved connection settings from this browser (2-step armed)
+    const clearSettingsBtn = document.getElementById('admin-clear-settings-btn');
+    let clearSettingsTimer = null;
+    clearSettingsBtn?.addEventListener('click', () => {
+      if (clearSettingsBtn.dataset.armed !== 'true') {
+        clearSettingsBtn.dataset.armed = 'true';
+        clearSettingsBtn.textContent = '本当に消去？';
+        clearTimeout(clearSettingsTimer);
+        clearSettingsTimer = setTimeout(() => {
+          clearSettingsBtn.dataset.armed = 'false';
+          clearSettingsBtn.textContent = '端末の接続設定を消去';
+        }, 3500);
+        return;
+      }
+      clearTimeout(clearSettingsTimer);
+      clearSettingsBtn.dataset.armed = 'false';
+      clearSettingsBtn.textContent = '端末の接続設定を消去';
+      try {
+        localStorage.removeItem(KEYS.cloudSettings);
+        localStorage.removeItem(KEYS.adminMode);
+        localStorage.removeItem(KEYS.deviceVerified);
+      } catch {}
+      state.adminMode = false;
+      state.deviceVerified = false;
+      state.settings = {
+        ttsEngine: CONFIG.defaultTtsEngine,
+        ttsRate: '1.0',
+        ttsProxyUrl: '',
+        mediaProvider: CONFIG.defaultMediaProvider,
+        driveFolderId: '',
+        driveUploadUrl: '',
+        imageSearchUrl: '',
+        supabaseUrl: '',
+        supabaseAnonKey: '',
+        supabaseBucket: 'yaeyama-media',
+        aiEndpointUrl: ''
+      };
+      populateSettingsInputs();
+      showToast('この端末の接続設定を消去しました');
+    });
+
+    document.getElementById('setting-drive-folder').addEventListener('input', (e) => {
+      updateDriveShortcutLinks(e.target.value.trim() || CONFIG.defaultDriveFolderId);
+    });
+
+    document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyTheme(btn.dataset.themeChoice);
+        showToast(state.theme === 'dark' ? 'ダークモードに切り替えました' : 'ライトモードに切り替えました');
+      });
+    });
+
+    // Immediate save on TTS dropdown changes
+    ['setting-tts-engine', 'setting-tts-rate', 'setting-media-provider'].forEach((id) => {
+      document.getElementById(id).addEventListener('change', () => {
+        readSettingsInputs();
+        showToast('設定を反映しました');
+      });
+    });
+
+    document.getElementById('save-cloud-settings-btn').addEventListener('click', () => {
+      readSettingsInputs();
+      populateSettingsInputs();
+      showToast('クラウド・Edge Functions設定を保存しました');
+    });
+
+    document.getElementById('test-tts-btn').addEventListener('click', async () => {
+      readSettingsInputs();
+      if (state.settings.ttsEngine === 'off') {
+        showToast('音声再生がオフになっています');
+        return;
+      }
+      try {
+        const r = await SERVICES.speak('Reef Manta Ray', 'en-US', state.settings);
+        showToast(r.fallback ? r.fallbackReason : `音声再生テスト成功（${r.engineUsed}）`);
+      } catch (err) {
+        showToast(`再生テスト失敗: ${err.message}`);
+      }
+    });
+
+    document.getElementById('test-drive-upload-btn').addEventListener('click', async () => {
+      readSettingsInputs();
+      const fb = document.getElementById('drive-upload-feedback');
+      fb.textContent = 'Googleドライブ接続を確認中...';
+      fb.className = 'form-feedback';
+      const r = await SERVICES.testDriveUploadConnection(state.settings);
+      fb.textContent = r.message;
+      fb.className = `form-feedback ${r.ok ? 'ok' : 'err'}`;
+      if (r.ok) showToast('Googleドライブへ正常に接続できました');
+    });
+
+    document.getElementById('test-supabase-btn').addEventListener('click', async () => {
+      readSettingsInputs();
+      const fb = document.getElementById('supabase-feedback');
+      fb.textContent = '接続を確認中...';
+      fb.className = 'form-feedback';
+      const r = await SERVICES.testSupabaseConnection(state.settings);
+      fb.textContent = r.message;
+      fb.className = `form-feedback ${r.ok ? 'ok' : 'err'}`;
+    });
+
+    document.getElementById('sync-supabase-btn').addEventListener('click', async () => {
+      readSettingsInputs();
+      const fb = document.getElementById('supabase-feedback');
+      fb.textContent = 'Supabase DBへ同期中...';
+      fb.className = 'form-feedback';
+      try {
+        const count = await SERVICES.syncPushToSupabase(state.species, state.settings);
+        fb.textContent = `${count}種のデータをSupabaseへ同期しました。`;
+        fb.className = 'form-feedback ok';
+        showToast(`Supabaseへ${count}種を同期しました`);
+      } catch (err) {
+        fb.textContent = err.message;
+        fb.className = 'form-feedback err';
+      }
+    });
+
+    // Export JSON
+    document.getElementById('export-json-btn').addEventListener('click', () => {
+      const payload = {
+        app: CONFIG.appName,
+        version: CONFIG.version,
+        exportedAt: new Date().toISOString(),
+        species: state.species
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `yaeyama-zukan-v${CONFIG.version}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('図鑑データをエクスポートしました');
+    });
+
+    // Import JSON
+    document.getElementById('import-json-input').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const list = Array.isArray(parsed) ? parsed : parsed.species;
+          if (!Array.isArray(list) || list.length === 0) throw new Error('invalid');
+          state.species = list.map(normalizeSpeciesItem);
+          persistSpecies();
+          renderAll();
+          showToast(`${list.length}種のデータをインポートしました`);
+        } catch {
+          showToast('JSONファイルの形式が正しくありません');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Reset data (2-step armed confirmation)
+    const resetDataBtn = document.getElementById('reset-data-btn');
+    let resetArmedTimer = null;
+    resetDataBtn.addEventListener('click', () => {
+      if (resetDataBtn.dataset.armed !== 'true') {
+        resetDataBtn.dataset.armed = 'true';
+        resetDataBtn.textContent = 'もう一度押すと初期データに戻ります';
+        clearTimeout(resetArmedTimer);
+        resetArmedTimer = setTimeout(() => {
+          resetDataBtn.dataset.armed = 'false';
+          resetDataBtn.textContent = '初期データに戻す';
+        }, 3500);
+        return;
+      }
+      clearTimeout(resetArmedTimer);
+      resetDataBtn.dataset.armed = 'false';
+      resetDataBtn.textContent = '初期データに戻す';
+      state.species = structuredClone(window.YAEYAMA_INITIAL_SPECIES).map(normalizeSpeciesItem);
+      persistSpecies();
+      resetFilters();
+      showToast('初期データに戻しました');
+    });
+  }
+
+  // =========================================================================
+  // PWA Setup
+  // =========================================================================
+  function initPWA() {
+    const statusEl = document.getElementById('pwa-status');
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker
+        .register('./sw.js')
+        .then(() => {
+          if (statusEl) statusEl.textContent = 'オフラインキャッシュ対応（PWA稼働中）';
+        })
+        .catch(() => {
+          if (statusEl) statusEl.textContent = 'プレビューモードで動作中';
+        });
+    } else if (statusEl) {
+      statusEl.textContent = 'HTTPS環境またはPWA対応ブラウザでホーム画面に追加できます';
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      state.deferredInstallPrompt = e;
+      document.getElementById('pwa-install-btn')?.classList.remove('hidden');
+    });
+
+    document.getElementById('pwa-install-btn')?.addEventListener('click', async () => {
+      if (!state.deferredInstallPrompt) return;
+      state.deferredInstallPrompt.prompt();
+      const { outcome } = await state.deferredInstallPrompt.userChoice;
+      state.deferredInstallPrompt = null;
+      document.getElementById('pwa-install-btn').classList.add('hidden');
+      if (outcome === 'accepted') showToast('ホーム画面に追加されました');
+    });
+  }
+
+  // =========================================================================
+  // Main Events & Boot
+  // =========================================================================
+  function bindMainEvents() {
+    document.getElementById('ai-autofill-icon').innerHTML = ICONS.get('sparkle');
+
+    const searchInput = document.getElementById('search-input');
+    const searchClear = document.getElementById('search-clear');
+    searchInput.addEventListener('input', () => {
+      state.filters.search = searchInput.value;
+      searchClear.classList.toggle('hidden', searchInput.value === '');
+      renderSpeciesGrid();
+    });
+    searchClear.addEventListener('click', () => {
+      searchInput.value = '';
+      state.filters.search = '';
+      searchClear.classList.add('hidden');
+      renderSpeciesGrid();
+      searchInput.focus();
+    });
+
+    document.getElementById('bio-filter-toggle').addEventListener('click', () => {
+      state.bioFilterOpen = !state.bioFilterOpen;
+      renderBioFilters();
+    });
+
+    document.getElementById('reset-filters-btn').addEventListener('click', resetFilters);
+
+    // Detail modal
+    document.getElementById('close-detail-btn').addEventListener('click', closeDetailModal);
+    document.getElementById('detail-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'detail-modal') closeDetailModal();
+    });
+    document.getElementById('detail-edit-btn').addEventListener('click', () => {
+      const sp = state.species.find((s) => s.id === state.activeSpeciesId);
+      if (sp) openEditorModal(sp);
+    });
+    const detailDeleteBtn = document.getElementById('detail-delete-btn');
+    let deleteArmedTimer = null;
+    detailDeleteBtn.addEventListener('click', () => {
+      const sp = state.species.find((s) => s.id === state.activeSpeciesId);
+      if (!sp) return;
+      if (detailDeleteBtn.dataset.armed !== 'true') {
+        detailDeleteBtn.dataset.armed = 'true';
+        detailDeleteBtn.textContent = '本当に削除？';
+        clearTimeout(deleteArmedTimer);
+        deleteArmedTimer = setTimeout(() => {
+          detailDeleteBtn.dataset.armed = 'false';
+          detailDeleteBtn.textContent = '削除';
+        }, 3500);
+        return;
+      }
+      clearTimeout(deleteArmedTimer);
+      detailDeleteBtn.dataset.armed = 'false';
+      detailDeleteBtn.textContent = '削除';
+      state.species = state.species.filter((s) => s.id !== sp.id);
+      persistSpecies({ type: 'delete', slug: sp.id });
+      closeDetailModal();
+      renderAll();
+      showToast(`「${sp.name}」を削除しました`);
+    });
+
+    // Editor modal
+    document.getElementById('open-add-btn').addEventListener('click', () => {
+      updateDriveShortcutLinks(state.settings.driveFolderId);
+      openEditorModal(null);
+    });
+    const cameraInput = document.getElementById('camera-capture-input');
+    document.getElementById('open-camera-autofill-btn')?.addEventListener('click', () => {
+      if (cameraInput) {
+        cameraInput.value = '';
+        cameraInput.click();
+      }
+    });
+    cameraInput?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) handleCameraAutofill(file);
+      e.target.value = '';
+    });
+    document.getElementById('close-editor-btn').addEventListener('click', closeEditorModal);
+    document.getElementById('cancel-editor-btn').addEventListener('click', closeEditorModal);
+    document.getElementById('editor-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'editor-modal') closeEditorModal();
+    });
+    document.getElementById('edit-realm').addEventListener('change', (e) => {
+      populateEditorCategories(e.target.value);
+    });
+    document.getElementById('ai-autofill-btn').addEventListener('click', handleAiAutofill);
+
+    // Google Image Search panel controls inside editor
+    document.getElementById('toggle-image-search-btn').addEventListener('click', () => {
+      const panel = document.getElementById('image-search-panel');
+      if (panel.classList.contains('hidden')) {
+        openImageSearchPanel(true);
+      } else {
+        panel.classList.add('hidden');
+      }
+    });
+    document.getElementById('close-image-search-btn').addEventListener('click', () => {
+      document.getElementById('image-search-panel').classList.add('hidden');
+    });
+    document.getElementById('image-search-run-btn').addEventListener('click', runImageSearch);
+    document.getElementById('image-search-query').addEventListener('input', (e) => {
+      updateGoogleImagesExternalLink(e.target.value.trim());
+    });
+    document.getElementById('image-search-query').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runImageSearch();
+      }
+    });
+    document.getElementById('edit-name').addEventListener('input', () => {
+      const qInput = document.getElementById('image-search-query');
+      if (qInput && !document.getElementById('image-search-panel').classList.contains('hidden')) {
+        const q = buildDefaultImageSearchQuery();
+        qInput.value = q;
+        updateGoogleImagesExternalLink(q);
+      }
+    });
+
+    // Multi-file upload inside editor (Google Drive Edge Function -> fallback local)
+    document.getElementById('edit-media-files').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+      showToast(`${files.length}件をGoogleドライブへ処理中...`);
+      let driveCount = 0;
+      let lastWarn = '';
+      for (const file of files) {
+        try {
+          const item = await SERVICES.uploadMediaFile(file, state.settings, formatNow());
+          if (item.uploadWarning) {
+            lastWarn = item.uploadWarning;
+            delete item.uploadWarning;
+          }
+          if (item.storageProvider === 'google_drive') driveCount++;
+          if (item.type === 'image' && !state.editorMedia.some((m) => m.type === 'image' && m.isThumbnail)) {
+            item.isThumbnail = true;
+          }
+          state.editorMedia.push(item);
+        } catch {}
+      }
+      renderEditorMediaManager();
+      if (files.length > 0) {
+        showToast(lastWarn || (driveCount === files.length ? `${driveCount}件をGoogleドライブへ保存しました` : `${files.length}件を追加しました`));
+      }
+      e.target.value = '';
+    });
+
+    // Add Google Drive / Photo / Video URL inside editor
+    document.getElementById('edit-add-video-url-btn').addEventListener('click', () => {
+      const inp = document.getElementById('edit-video-url-add');
+      const typeSel = document.getElementById('edit-media-url-type');
+      const url = inp.value.trim();
+      if (!url) return;
+      const item = buildMediaItemFromUrl(url, typeSel ? typeSel.value : 'image');
+      if (item.type === 'image' && !state.editorMedia.some((m) => m.type === 'image' && m.isThumbnail)) {
+        item.isThumbnail = true;
+      }
+      state.editorMedia.push(item);
+      inp.value = '';
+      renderEditorMediaManager();
+    });
+
+    document.getElementById('species-editor-form').addEventListener('submit', handleEditorSubmit);
+
+    // Escape closes active modal/drawer
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !state.unlocked) return;
+      if (!document.getElementById('editor-modal').classList.contains('hidden')) {
+        closeEditorModal();
+      } else if (!document.getElementById('detail-modal').classList.contains('hidden')) {
+        closeDetailModal();
+      } else if (document.getElementById('settings-drawer').classList.contains('open')) {
+        closeDrawer();
+      }
+    });
+  }
+
+  async function loadPublicCatalogIfAvailable() {
+    // 公開ホスティング（GitHub Pages 等）では data/catalog.json から最新の公開図鑑データを読み込む
+    if (window.location.protocol === 'file:') return;
+    try {
+      const res = await fetch('./data/catalog.json', { cache: 'no-cache' });
+      if (!res.ok) return;
+      const parsed = await res.json();
+      const list = Array.isArray(parsed) ? parsed : parsed?.species;
+      if (Array.isArray(list) && list.length > 0) {
+        state.species = list.map(normalizeSpeciesItem);
+        renderAll();
+        updateDataSummary();
+      }
+    } catch {
+      // オフライン・単体HTML時は初期データへフォールバック
+    }
+  }
+
+  async function syncFromSupabaseOnBoot() {
+    if (!state.adminMode || !state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
+      setSyncStatus('ローカル保存', 'idle');
+      return;
+    }
+    setSyncStatus('DB確認中...', 'busy');
+    try {
+      const remote = await SERVICES.pullAllFromSupabase(state.settings);
+      if (remote === null) {
+        setSyncStatus('DB未接続（端末保存）', 'warn');
+        return;
+      }
+      if (remote.length > 0) {
+        state.species = remote.map(normalizeSpeciesItem);
+        safeStorageSet(KEYS.species, JSON.stringify(state.species));
+        renderAll();
+        updateDataSummary();
+        setSyncStatus('DB自動同期済', 'ok');
+      } else {
+        // DBが空の場合は初期データを自動同期
+        await SERVICES.syncPushToSupabase(state.species, state.settings);
+        setSyncStatus('DB自動同期済', 'ok');
+      }
+    } catch {
+      setSyncStatus('DB未同期（端末保存）', 'warn');
+    }
+  }
+
+  function init() {
+    loadState();
+    renderVersionBadges();
+    applyTheme(state.theme);
+    applyAdminModeUI();
+    bindLockEvents();
+    bindSettingsEvents();
+    bindMainEvents();
+    renderAll();
+    initPWA();
+    hideLockScreen();
+
+    // 管理者端末（設定JSON読込済み）はDB同期、一般訪問者は公開カタログを表示
+    if (state.adminMode && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
+      syncFromSupabaseOnBoot();
+    } else if (!state.adminMode) {
+      loadPublicCatalogIfAvailable();
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

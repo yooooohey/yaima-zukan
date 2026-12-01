@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>八重山生き物図鑑 v1.1 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
+  <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="八重山図鑑" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body data-admin="false">
+  <!-- ======================================================================
+       Admin PIN Login Modal (Fixed Password: 8000 / Admin Mode Only)
+       ====================================================================== -->
+  <div id="lock-screen" class="lock-screen hidden" role="dialog" aria-modal="true" aria-labelledby="lock-title">
+    <div class="lock-card">
+      <div class="lock-emblem">
+        <img src="./assets/icons/icon.svg" alt="八重山生き物図鑑アイコン" width="60" height="60" />
+      </div>
+      <div class="lock-title-row">
+        <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
+        <span class="version-badge" data-app-version>v1.1</span>
+      </div>
+      <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
+
+      <div id="pin-dots" class="pin-dots" aria-live="polite" aria-label="入力済み桁数">
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+      </div>
+      <p id="lock-error" class="lock-error" role="alert"></p>
+
+      <div class="keypad" role="group" aria-label="数字キーパッド">
+        <button type="button" class="key-btn" data-key="1">1</button>
+        <button type="button" class="key-btn" data-key="2">2</button>
+        <button type="button" class="key-btn" data-key="3">3</button>
+        <button type="button" class="key-btn" data-key="4">4</button>
+        <button type="button" class="key-btn" data-key="5">5</button>
+        <button type="button" class="key-btn" data-key="6">6</button>
+        <button type="button" class="key-btn" data-key="7">7</button>
+        <button type="button" class="key-btn" data-key="8">8</button>
+        <button type="button" class="key-btn" data-key="9">9</button>
+        <button type="button" class="key-btn key-muted" data-key="clear">クリア</button>
+        <button type="button" class="key-btn" data-key="0">0</button>
+        <button type="button" class="key-btn key-muted" data-key="back" aria-label="1文字削除">⌫</button>
+      </div>
+      <p class="lock-hint">一度認証すると次回から自動で管理者モードになります（パスワード変更不可）</p>
+      <button type="button" id="lock-cancel-btn" class="btn btn-sm" style="margin-top:8px;width:100%;">キャンセル（閲覧モードに戻る）</button>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       App Shell
+       ====================================================================== -->
+  <div id="app-shell">
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
+          <div class="brand-title-wrap">
+            <h1 class="brand-title">八重山生き物図鑑</h1>
+            <span class="version-badge" data-app-version>v1.1</span>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <span id="sync-status-pill" class="provider-pill hide-xs admin-only" title="Supabase DB 自動同期ステータス">DB待機中</span>
+          <button type="button" id="open-add-btn" class="icon-btn icon-btn-primary admin-only" title="生き物を登録" aria-label="生き物を登録">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <button type="button" id="open-camera-autofill-btn" class="icon-btn icon-btn-camera admin-only" title="撮影から自動入力" aria-label="撮影から自動入力">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2 2 0 0 1 6 6.5h2l1.4-2h5.2l1.4 2h2a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.2"/><path d="M19.5 3.5v2.2m-1.1-1.1h2.2"/></svg>
+          </button>
+          <input type="file" id="camera-capture-input" accept="image/*" capture="environment" class="sr-only" />
+          <button type="button" id="hamburger-btn" class="icon-btn" aria-label="メニューと設定を開く" aria-controls="settings-drawer" aria-expanded="false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M4 7h16M4 12h16M4 17h16"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- Search & Classification Controls -->
+      <section class="controls-panel" aria-label="検索と分類フィルター">
+        <!-- Desktop Kind Navigation (海の生き物 / 動物 / 昆虫 / 植物 / 鳥) — on mobile shown at bottom -->
+        <div class="kind-tabs-wrap">
+          <div id="kind-tabs" class="kind-tabs" role="tablist" aria-label="生き物の種類"></div>
+        </div>
+
+        <div class="controls-top">
+          <div class="search-box">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+            </svg>
+            <input type="search" id="search-input" class="search-input" placeholder="名前・学名・界/門/綱/目/科/属・外国語名・#タグで検索..." autocomplete="off" />
+            <button type="button" id="search-clear" class="search-clear hidden" aria-label="検索語をクリア">×</button>
+          </div>
+        </div>
+
+        <!-- Marine Sub-Category Chips (shown for 海の生き物 / すべて) -->
+        <div class="filter-group" id="marine-category-group">
+          <div class="filter-label-row">
+            <span class="filter-label">海の生き物 分類グループ</span>
+          </div>
+          <div id="category-chips" class="chip-strip"></div>
+        </div>
+
+        <!-- Marine Ecological Zone Chips (with simple icons) -->
+        <div class="filter-group" id="marine-zone-group">
+          <div class="filter-label-row">
+            <span class="filter-label">海洋生活型区分（プランクトン・ネクトン・ベントス）</span>
+          </div>
+          <div id="zone-chips" class="chip-strip"></div>
+        </div>
+
+        <!-- 6-Stage Biological Taxonomy Filter -->
+        <div class="filter-group">
+          <div class="bio-filter-header">
+            <span class="filter-label">生物学的グループ（段階別絞り込み）</span>
+            <button type="button" id="bio-filter-toggle" class="bio-filter-toggle" aria-expanded="false">
+              <span id="bio-filter-toggle-icon"></span>
+              <span id="bio-filter-toggle-label">界・門・綱・目・科・属で絞り込む</span>
+            </button>
+          </div>
+          <div id="bio-filter-grid" class="bio-filter-grid hidden"></div>
+        </div>
+
+        <!-- Tag Chips -->
+        <div class="filter-group">
+          <div class="filter-label-row">
+            <span class="filter-label">タグ絞り込み</span>
+          </div>
+          <div id="tag-chips" class="chip-strip"></div>
+        </div>
+      </section>
+
+      <!-- Results Count -->
+      <div class="results-bar">
+        <div id="results-count" class="results-count"></div>
+        <button type="button" id="reset-filters-btn" class="reset-filters-btn hidden">フィルターをリセット</button>
+      </div>
+
+      <!-- Species Grid -->
+      <section id="species-grid" class="species-grid" aria-label="生き物一覧"></section>
+    </main>
+
+    <!-- Mobile Fixed Bottom Navigation (海の生き物 / 動物 / 昆虫 / 植物 / 鳥) -->
+    <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="生き物の種類ナビゲーション"></nav>
+  </div>
+
+  <!-- ======================================================================
+       Hamburger Menu & Settings Drawer
+       ====================================================================== -->
+  <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+  <aside id="settings-drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true">
+    <div class="drawer-header">
+      <div style="display:flex;align-items:baseline;gap:8px;">
+        <h2 id="drawer-title" class="drawer-title">設定・メニュー</h2>
+        <span class="version-badge" data-app-version>v1.1</span>
+      </div>
+      <button type="button" id="close-drawer-btn" class="icon-btn" aria-label="閉じる">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- Theme Settings -->
+      <section class="settings-section">
+        <h3 class="settings-heading">外観テーマ</h3>
+        <div class="settings-card">
+          <div class="theme-selector" role="radiogroup" aria-label="カラーモード選択">
+            <button type="button" id="theme-light-btn" class="theme-opt active" data-theme-choice="light">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+              ライトモード
+            </button>
+            <button type="button" id="theme-dark-btn" class="theme-opt" data-theme-choice="dark">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              ダークモード
+            </button>
+          </div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">初期設定はライトモードです。</div>
+        </div>
+      </section>
+
+      <!-- Voice / TTS Settings (Default: Google Cloud TTS) -->
+      <section class="settings-section">
+        <h3 class="settings-heading">外国語名の音声再生設定</h3>
+        <div class="settings-card">
+          <div class="field-stack">
+            <label class="field-label" for="setting-tts-engine">音声エンジン（デフォルト: Google Cloud TTS）</label>
+            <select id="setting-tts-engine" class="select">
+              <option value="google-cloud-tts">Google Cloud TTS（デフォルト）</option>
+              <option value="web-speech">ブラウザ標準音声（Web Speech API）</option>
+              <option value="off">音声再生オフ</option>
+            </select>
+          </div>
+
+          <div class="field-stack">
+            <label class="field-label" for="setting-tts-rate">再生速度</label>
+            <select id="setting-tts-rate" class="select">
+              <option value="0.8">ゆっくり（0.8x）</option>
+              <option value="1.0" selected>標準（1.0x）</option>
+              <option value="1.2">やや速め（1.2x）</option>
+            </select>
+          </div>
+
+          <div style="font-size:0.74rem;color:var(--text-muted);">
+            Google Cloud TTS はサーバー側 Edge Function（<code>tts</code>）経由で安全に実行します。未接続時は自動でブラウザ標準音声にフォールバックします。
+          </div>
+
+          <button type="button" id="test-tts-btn" class="btn btn-sm">テスト再生（Reef Manta Ray）</button>
+        </div>
+      </section>
+
+      <!-- Admin Mode (Owner Only — Config JSON Import/Export) -->
+      <section class="settings-section">
+        <h3 class="settings-heading">管理者モード（登録・編集・DB同期）</h3>
+        <div class="settings-card" style="gap:8px;font-size:0.82rem;color:var(--text-secondary);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span>現在のモード</span>
+            <span id="admin-mode-badge" class="mode-badge">閲覧専用モード</span>
+          </div>
+
+          <div id="admin-guest-panel" style="display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:0.74rem;color:var(--text-muted);line-height:1.5;">
+              一般公開モードでは図鑑の閲覧のみ利用できます。管理者は手元の設定 JSON（<code>yaeyama-admin-config.json</code>）を読み込むことで、登録・編集・DB自動同期・Googleドライブ保存が有効になります。
+            </div>
+            <label class="btn btn-primary btn-sm" style="margin:0;text-align:center;">
+              管理者設定JSONを読み込む
+              <input type="file" id="import-admin-config-input" accept="application/json,.json" class="sr-only" />
+            </label>
+            <button type="button" id="open-admin-pin-btn" class="btn btn-sm">パスワードで管理者ログイン</button>
+          </div>
+
+          <div id="admin-active-panel" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:0.74rem;color:var(--text-muted);line-height:1.5;">
+              この端末は管理者モードです。接続設定はこの端末のブラウザ内にのみ保存され、GitHub や他ユーザーには公開されません。
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <button type="button" id="export-admin-config-btn" class="btn btn-sm" style="flex:1;">設定JSONを書き出す</button>
+              <button type="button" id="export-public-catalog-btn" class="btn btn-sm" style="flex:1;">公開用catalog.json出力</button>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <button type="button" id="admin-logout-btn" class="btn btn-sm" style="flex:1;">閲覧専用モードへ戻る</button>
+              <button type="button" id="admin-clear-settings-btn" class="btn btn-danger btn-sm" style="flex:1;">端末の接続設定を消去</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Cloud Storage (Google Drive / GAS -> Future Supabase) & Supabase DB & AI (Admin Only) -->
+      <section class="settings-section admin-only">
+        <h3 class="settings-heading">クラウド・DB・Edge Functions連携</h3>
+        <div class="settings-card">
+          <div style="font-size:0.75rem;color:var(--accent-marine-text);background:var(--accent-marine-soft);padding:8px 10px;border-radius:var(--radius-sm);line-height:1.5;">
+            🔒 接続URL・キーはこの端末のローカル保存（または管理者設定JSON）のみに保持され、公開リポジトリには含まれません。
+          </div>
+
+          <div class="field-stack">
+            <label class="field-label" for="setting-media-provider">写真・動画の保存先</label>
+            <select id="setting-media-provider" class="select">
+              <option value="google_drive">Google ドライブ（GAS / Edge Function経由・現行）</option>
+              <option value="supabase">Supabase Storage（将来移行用）</option>
+            </select>
+          </div>
+
+          <details class="details-accordion" open>
+            <summary>Supabase プロジェクト接続設定（DB / Edge Functions）</summary>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <div class="field-stack">
+                <label class="field-label" for="setting-supabase-url">Supabase Project URL</label>
+                <input type="url" id="setting-supabase-url" class="input" placeholder="https://<project>.supabase.co" />
+              </div>
+              <div class="field-stack">
+                <label class="field-label" for="setting-supabase-key">Supabase Anon Key（公開キー）</label>
+                <input type="password" id="setting-supabase-key" class="input" placeholder="eyJ..." />
+              </div>
+              <div class="field-stack">
+                <label class="field-label" for="setting-drive-folder">Google ドライブ保存先フォルダID</label>
+                <div style="display:flex;gap:6px;align-items:stretch;">
+                  <input type="text" id="setting-drive-folder" class="input" style="flex:1;min-width:0;" placeholder="フォルダIDを入力" />
+                  <a id="open-drive-folder-link" class="btn btn-sm hidden" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none;white-space:nowrap;" title="Googleドライブの保存先フォルダを開く">
+                    Driveを開く ↗
+                  </a>
+                </div>
+              </div>
+              <div class="field-stack">
+                <label class="field-label" for="setting-drive-upload-url">Google Drive アップロード URL（GASウェブアプリURL）</label>
+                <input type="url" id="setting-drive-upload-url" class="input" placeholder="https://script.google.com/macros/s/.../exec" />
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" id="test-drive-upload-btn" class="btn btn-sm" style="flex:1;">Drive接続テスト</button>
+              </div>
+              <div id="drive-upload-feedback" class="form-feedback"></div>
+              <div class="field-stack">
+                <label class="field-label" for="setting-supabase-bucket">Supabase Storage バケット名（将来移行時）</label>
+                <input type="text" id="setting-supabase-bucket" class="input" placeholder="yaeyama-media" />
+              </div>
+              <div style="font-size:0.74rem;color:var(--text-muted);">
+                登録・編集・タグ変更・コメント投稿・削除のたびに Supabase DB へ<strong>自動同期</strong>されます。
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" id="test-supabase-btn" class="btn btn-sm" style="flex:1;">DB接続テスト</button>
+                <button type="button" id="sync-supabase-btn" class="btn btn-primary btn-sm" style="flex:1;">今すぐ全件同期</button>
+              </div>
+              <div id="supabase-feedback" class="form-feedback"></div>
+            </div>
+          </details>
+
+          <details class="details-accordion">
+            <summary>Edge Function URL 個別指定（通常は自動補完）</summary>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <div class="field-stack">
+                <label class="field-label" for="setting-tts-proxy">TTS URL（Google Cloud TTS）</label>
+                <input type="url" id="setting-tts-proxy" class="input" placeholder="https://<project>.supabase.co/functions/v1/tts" />
+              </div>
+              <div class="field-stack">
+                <label class="field-label" for="setting-ai-endpoint">AI自動入力 URL（Gemini）</label>
+                <input type="url" id="setting-ai-endpoint" class="input" placeholder="https://<project>.supabase.co/functions/v1/ai-autofill" />
+              </div>
+              <div class="field-stack">
+                <label class="field-label" for="setting-image-search-url">画像検索 URL（Google イメージ検索）</label>
+                <input type="url" id="setting-image-search-url" class="input" placeholder="https://<project>.supabase.co/functions/v1/image-search" />
+              </div>
+              <div style="font-size:0.73rem;color:var(--text-muted);">
+                上の Supabase Project URL を入力すると自動設定されます。
+              </div>
+            </div>
+          </details>
+
+          <button type="button" id="save-cloud-settings-btn" class="btn btn-primary btn-sm">連携設定を保存</button>
+        </div>
+      </section>
+
+      <!-- Data Management (Admin Only) -->
+      <section class="settings-section admin-only">
+        <h3 class="settings-heading">図鑑データ管理</h3>
+        <div class="settings-card">
+          <div id="data-summary" style="font-size:0.84rem;color:var(--text-secondary);"></div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" id="export-json-btn" class="btn btn-sm" style="flex:1;">JSONエクスポート</button>
+            <label class="btn btn-sm" style="flex:1;margin:0;">
+              JSONインポート
+              <input type="file" id="import-json-input" accept="application/json,.json" class="sr-only" />
+            </label>
+          </div>
+          <button type="button" id="reset-data-btn" class="btn btn-danger btn-sm">初期データに戻す</button>
+        </div>
+      </section>
+
+      <!-- PWA & Version Info -->
+      <section class="settings-section">
+        <h3 class="settings-heading">アプリ情報（PWA）</h3>
+        <div class="settings-card" style="gap:8px;font-size:0.82rem;color:var(--text-secondary);">
+          <div style="display:flex;justify-content:space-between;">
+            <span>アプリ名</span><strong style="color:var(--text-primary);">八重山生き物図鑑</strong>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v1.1</strong>
+          </div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">
+            アップデートごとに0.1刻み（v0.1 → v0.2 → …）でカウントアップします。
+          </div>
+          <button type="button" id="pwa-install-btn" class="btn btn-primary btn-sm hidden">ホーム画面に追加（PWAインストール）</button>
+          <div id="pwa-status" style="font-size:0.75rem;color:var(--text-muted);"></div>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- ======================================================================
+       Detail Modal
+       ====================================================================== -->
+  <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="detail-modal-title" style="margin:0;font-size:1rem;font-weight:700;">図鑑詳細</h2>
+        <div class="modal-header-actions">
+          <button type="button" id="detail-edit-btn" class="btn btn-sm admin-only">編集</button>
+          <button type="button" id="detail-delete-btn" class="btn btn-danger btn-sm admin-only">削除</button>
+          <button type="button" id="close-detail-btn" class="icon-btn" aria-label="詳細を閉じる">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="detail-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Add / Edit Species Modal (with AI Auto-Fill & Multi-Media Thumbnail Picker)
+       ====================================================================== -->
+  <div id="editor-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editor-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="editor-modal-title" style="margin:0;font-size:1rem;font-weight:700;">新しい生き物を登録</h2>
+        <button type="button" id="close-editor-btn" class="icon-btn" aria-label="登録フォームを閉じる">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="species-editor-form" class="modal-body">
+        <input type="hidden" id="edit-id" />
+
+        <!-- Name + AI Auto-Fill -->
+        <div class="field-stack">
+          <label class="field-label" for="edit-name">名前（和名）* — 名前を入力して「AI自動入力」で他の項目を自動補完できます</label>
+          <div class="ai-name-row">
+            <input type="text" id="edit-name" class="input" required placeholder="例: ヤシガニ / コブシメ / ヤエヤマヒメボタル" style="flex:1;" />
+            <button type="button" id="ai-autofill-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;">
+              <span id="ai-autofill-icon"></span>
+              <span>AI自動入力</span>
+            </button>
+          </div>
+          <div id="ai-autofill-status" class="ai-status-banner hidden" role="status"></div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field-stack">
+            <label class="field-label" for="edit-reading">読み仮名</label>
+            <input type="text" id="edit-reading" class="input" placeholder="例: やしがに" />
+          </div>
+          <div class="field-stack">
+            <label class="field-label" for="edit-local-name">方言名・別名</label>
+            <input type="text" id="edit-local-name" class="input" placeholder="例: マッカン" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field-stack">
+            <label class="field-label" for="edit-realm">大区分 *</label>
+            <select id="edit-realm" class="select" required>
+              <option value="marine">海洋生物</option>
+              <option value="terrestrial">陸生生物</option>
+            </select>
+          </div>
+          <div class="field-stack">
+            <label class="field-label" for="edit-category">分類グループ *</label>
+            <select id="edit-category" class="select" required></select>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field-stack" id="edit-zone-wrap">
+            <label class="field-label" for="edit-marine-zone">海洋生活型区分</label>
+            <select id="edit-marine-zone" class="select">
+              <option value="">未設定</option>
+              <option value="プランクトン">プランクトン（浮遊生物）</option>
+              <option value="ネクトン">ネクトン（遊泳生物）</option>
+              <option value="ベントス">ベントス（底生生物）</option>
+            </select>
+          </div>
+          <div class="field-stack">
+            <label class="field-label" for="edit-size">サイズ</label>
+            <input type="text" id="edit-size" class="input" placeholder="例: 全長 10〜15cm" />
+          </div>
+        </div>
+
+        <!-- 6-Stage Biological Taxonomy Inputs -->
+        <div class="field-stack">
+          <span class="field-label">生物学的なグループ（段階別：検索・絞り込み対象）</span>
+          <div class="form-grid-3">
+            <input type="text" id="edit-tax-kingdom" class="input" placeholder="界（例: 動物界）" aria-label="界" />
+            <input type="text" id="edit-tax-phylum" class="input" placeholder="門（例: 脊索動物門）" aria-label="門" />
+            <input type="text" id="edit-tax-class" class="input" placeholder="綱（例: 軟骨魚綱）" aria-label="綱" />
+            <input type="text" id="edit-tax-order" class="input" placeholder="目（例: トビエイ目）" aria-label="目" />
+            <input type="text" id="edit-tax-family" class="input" placeholder="科（例: トビエイ科）" aria-label="科" />
+            <input type="text" id="edit-tax-genus" class="input" placeholder="属（例: オニイトマキエイ属）" aria-label="属" />
+          </div>
+        </div>
+
+        <div class="field-stack">
+          <label class="field-label" for="edit-sci-name">学名</label>
+          <input type="text" id="edit-sci-name" class="input" placeholder="例: Birgus latro" />
+        </div>
+
+        <div class="field-stack">
+          <label class="field-label" for="edit-foreign-names">外国語名（国名）※1行につき「国名 | 言語 | 名称」</label>
+          <textarea id="edit-foreign-names" class="textarea" placeholder="アメリカ・イギリス | 英語 | Coconut Crab&#10;台湾・中国 | 中国語 | 椰子蟹"></textarea>
+        </div>
+
+        <div class="field-stack">
+          <label class="field-label" for="edit-basic-info">基本情報</label>
+          <textarea id="edit-basic-info" class="textarea" placeholder="特徴や見分け方などの基本情報（不明時は空白可）"></textarea>
+        </div>
+
+        <div class="field-stack">
+          <label class="field-label" for="edit-etymology">命名由来</label>
+          <textarea id="edit-etymology" class="textarea" placeholder="和名や学名の由来"></textarea>
+        </div>
+
+        <div class="field-stack">
+          <label class="field-label" for="edit-habitat">生息域</label>
+          <textarea id="edit-habitat" class="textarea" placeholder="八重山諸島での主な生息エリア・環境"></textarea>
+        </div>
+
+        <div class="field-stack">
+          <label class="field-label" for="edit-ecology">生態</label>
+          <textarea id="edit-ecology" class="textarea" placeholder="食性、行動、繁殖期など"></textarea>
+        </div>
+
+        <div class="field-stack">
+          <label class="field-label" for="edit-caution">保護状況・観察時の注意（任意）</label>
+          <input type="text" id="edit-caution" class="input" placeholder="例: 絶滅危惧種・危険生物の注意点など" />
+        </div>
+
+        <div class="field-stack">
+          <label class="field-label" for="edit-tags">タグ（カンマまたはスペース区切り）</label>
+          <input type="text" id="edit-tags" class="input" placeholder="例: 石垣島, サンゴ礁, 夜行性" />
+        </div>
+
+        <!-- Multi-Media Attachment, Memo & Google Image Search (Google Drive Managed) -->
+        <div class="field-stack">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <label class="field-label" style="margin:0;">写真・動画（Google ドライブ保存・複数添付・メモ書き・サムネイル選択）</label>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" id="toggle-image-search-btn" class="btn btn-sm" style="padding:3px 9px;font-size:0.74rem;">
+                🔍 Googleイメージ検索
+              </button>
+              <a id="edit-drive-folder-link" class="btn btn-sm hidden" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:3px 9px;font-size:0.74rem;">
+                Googleドライブを開く ↗
+              </a>
+            </div>
+          </div>
+
+          <!-- Inline Google Image Search Panel (auto-opens when editing without an image) -->
+          <div id="image-search-panel" class="image-search-panel hidden">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:0.82rem;">Google イメージ検索（画像を選択して登録・保存）</strong>
+              <button type="button" id="close-image-search-btn" class="btn btn-sm" style="padding:2px 8px;font-size:0.72rem;">閉じる</button>
+            </div>
+            <div class="image-search-bar">
+              <input type="search" id="image-search-query" class="input" style="flex:1;min-width:170px;" placeholder="生き物名や学名で画像検索..." />
+              <button type="button" id="image-search-run-btn" class="btn btn-primary btn-sm">検索</button>
+              <a id="google-images-external-link" class="btn btn-sm" href="https://www.google.com/search?tbm=isch&q=%E5%85%AB%E9%87%8D%E5%B1%B1%E8%AB%B8%E5%B3%B6" target="_blank" rel="noopener noreferrer" style="text-decoration:none;white-space:nowrap;">
+                Google画像検索を開く ↗
+              </a>
+            </div>
+            <div id="image-search-status" style="font-size:0.76rem;color:var(--text-muted);"></div>
+            <div id="image-search-grid" class="image-search-grid"></div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <label class="btn btn-sm" style="margin:0;">
+              + 写真・動画をアップロード（複数可）
+              <input type="file" id="edit-media-files" accept="image/*,video/*" multiple class="sr-only" />
+            </label>
+            <div style="display:flex;gap:6px;flex:1;min-width:240px;">
+              <select id="edit-media-url-type" class="select" style="width:auto;min-width:78px;" aria-label="URLのメディア種別">
+                <option value="image">写真</option>
+                <option value="video">動画</option>
+              </select>
+              <input type="url" id="edit-video-url-add" class="input" placeholder="Googleドライブ共有リンク / 画像・動画URLを貼付..." />
+              <button type="button" id="edit-add-video-url-btn" class="btn btn-sm">追加</button>
+            </div>
+          </div>
+          <div id="edit-media-manager" class="media-manager-grid"></div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:8px;border-top:1px solid var(--border-hairline);">
+          <button type="button" id="cancel-editor-btn" class="btn">キャンセル</button>
+          <button type="submit" class="btn btn-primary">保存する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./js/config.js"></script>
+  <script src="./js/icons.js"></script>
+  <script src="./js/data.js"></script>
+  <script src="./js/services.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

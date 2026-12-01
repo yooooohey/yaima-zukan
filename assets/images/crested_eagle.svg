@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <linearGradient id="sky-ce" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c9e4ec"/>
+      <stop offset="55%" stop-color="#e9f2ec"/>
+      <stop offset="100%" stop-color="#b4cfb8"/>
+    </linearGradient>
+    <linearGradient id="hill-ce" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3c6e57"/>
+      <stop offset="100%" stop-color="#224637"/>
+    </linearGradient>
+    <linearGradient id="plumage" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4e382b"/>
+      <stop offset="55%" stop-color="#3a281e"/>
+      <stop offset="100%" stop-color="#271a13"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#sky-ce)"/>
+  <!-- Distant Yaeyama subtropical mountain ridges -->
+  <path d="M0 440 Q170 340 350 390 T720 350 L800 375 L800 600 L0 600 Z" fill="#6b9681" opacity="0.55"/>
+  <path d="M0 485 Q220 400 440 455 T800 430 L800 600 L0 600 Z" fill="url(#hill-ce)" opacity="0.72"/>
+  <!-- Weathered branch -->
+  <path d="M40 535 Q250 470 485 458 Q630 452 770 478" stroke="#5b4636" stroke-width="26" stroke-linecap="round" fill="none"/>
+  <path d="M40 535 Q250 470 485 458 Q630 452 770 478" stroke="#7c624e" stroke-width="8" stroke-linecap="round" fill="none" opacity="0.6"/>
+  <!-- Crested Serpent Eagle perched -->
+  <g transform="translate(405 290)">
+    <!-- Tail feathers with white band -->
+    <path d="M-24 120 L-62 245 L-18 252 L14 130 Z" fill="#231914"/>
+    <path d="M-47 195 L-13 202 L-18 220 L-52 213 Z" fill="#f3f0e8"/>
+    <!-- Body / Wing -->
+    <path d="M-56 -32 C-86 35 -72 135 -8 160 C60 180 105 95 78 -10 C62 -68 4 -85 -56 -32 Z" fill="url(#plumage)"/>
+    <!-- Breast warm brown with subtle white spots -->
+    <path d="M12 -45 C65 -25 82 65 44 136 C8 158 -24 128 -18 55 C-14 5 -8 -25 12 -45 Z" fill="#684a36"/>
+    <!-- Characteristic white speckles on lower belly/wing coverts -->
+    <g fill="#f5f1e6" opacity="0.82">
+      <circle cx="-38" cy="48" r="3.6"/><circle cx="-22" cy="64" r="3.6"/><circle cx="-44" cy="76" r="3.4"/>
+      <circle cx="-12" cy="88" r="3.6"/><circle cx="-30" cy="102" r="3.4"/><circle cx="14" cy="96" r="3.8"/>
+      <circle cx="32" cy="84" r="3.5"/><circle cx="24" cy="114" r="3.6"/><circle cx="4" cy="122" r="3.5"/>
+      <circle cx="44" cy="62" r="3.2"/><circle cx="26" cy="54" r="3.2"/><circle cx="-20" cy="36" r="3"/>
+    </g>
+    <!-- Head & iconic black-and-white crown crest -->
+    <g transform="translate(4 -95)">
+      <!-- Fanned crest feathers -->
+      <path d="M-46 -12 L-82 -34 L-40 -26 Z" fill="#221915"/>
+      <path d="M-42 -22 L-76 -52 L-30 -36 Z" fill="#221915"/>
+      <path d="M-32 -30 L-58 -64 L-16 -42 Z" fill="#221915"/>
+      <path d="M-44 -18 L-66 -38 L-34 -26 Z" fill="#f5f2ea" opacity="0.9"/>
+      <path d="M-34 -28 L-50 -52 L-22 -36 Z" fill="#f5f2ea" opacity="0.9"/>
+      <!-- Head shape -->
+      <ellipse cx="0" cy="0" rx="46" ry="38" fill="#2b2019"/>
+      <!-- Bright yellow cere & lores -->
+      <path d="M26 -14 Q52 -16 56 2 Q48 16 24 14 Z" fill="#facc15"/>
+      <!-- Hooked raptor beak -->
+      <path d="M46 -8 C78 -6 86 14 78 30 C72 18 60 12 44 12 Z" fill="#374151"/>
+      <path d="M44 10 Q60 10 66 20" stroke="#1f2937" stroke-width="2.5" fill="none"/>
+      <!-- Piercing yellow eye -->
+      <circle cx="18" cy="-6" r="10.5" fill="#fde047"/>
+      <circle cx="20" cy="-6" r="5.5" fill="#111827"/>
+      <circle cx="17.5" cy="-8.5" r="2" fill="#ffffff"/>
+    </g>
+    <!-- Strong yellow talons gripping branch -->
+    <g stroke="#eab308" stroke-width="8" stroke-linecap="round" fill="none">
+      <path d="M-8 145 L-18 178"/><path d="M24 145 L32 176"/>
+      <path d="M-32 178 Q-18 168 -4 180"/><path d="M18 176 Q32 166 46 178"/>
+    </g>
+  </g>
+</svg>
