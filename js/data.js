@@ -5,9 +5,10 @@
 
 window.YAEYAMA_CONFIG = {
   appName: '八重山生き物図鑑',
-  version: '1.1',
-  fixedPassword: '8000', // 変更不可・端末の初回起動時のみ要求
+  version: '1.2',
+  fixedPassword: '8800', // 変更不可・端末の初回起動時のみ要求
   defaultTheme: 'light',
+  defaultFontSize: 'medium',
   defaultTtsEngine: 'google-cloud-tts',
   defaultMediaProvider: 'google_drive',
   defaultDriveFolderId: '',

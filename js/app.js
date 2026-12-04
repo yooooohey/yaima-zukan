@@ -1,7 +1,7 @@
 /**
  * 八重山生き物図鑑 v0.2 — アプリケーション本体
- * - 固定パスワード (8000 / 変更不可 / 端末の初回起動時のみ要求)
- * - 分類・海洋生活型区分アイコン
+ * - 固定パスワード (8800 / 変更不可 / 端末の初回起動時のみ要求)
+ * - 分類アイコン
  * - 6段階生物学的グループ（界・門・綱・目・科・属）の検索・絞り込み
  * - 写真・動画の複数添付 & サムネイル選択（Google Drive保存 / 将来Supabase移行対応）
  * - AI自動入力（信頼できるソースがない不明項目は空白）
@@ -18,6 +18,7 @@
   const KEYS = {
     species: CONFIG.storagePrefix + 'species_v2',
     theme: CONFIG.storagePrefix + 'theme',
+    fontSize: CONFIG.storagePrefix + 'font_size',
     deviceVerified: CONFIG.storagePrefix + 'device_verified',
     adminMode: CONFIG.storagePrefix + 'admin_mode',
     cloudSettings: CONFIG.storagePrefix + 'cloud_settings'
@@ -29,6 +30,7 @@
   const state = {
     species: [],
     theme: CONFIG.defaultTheme, // Initial default: 'light'
+    fontSize: CONFIG.defaultFontSize || 'medium', // 'small' | 'medium' | 'large'
     deviceVerified: false,
     adminMode: false, // Default: Public Read-Only Mode (true only on owner's authorized device)
     unlocked: true,
@@ -50,7 +52,6 @@
       search: '',
       kind: 'all',
       category: 'all',
-      marineZone: 'all',
       tag: 'all',
       bio: {
         kingdom: 'all',
@@ -146,6 +147,9 @@
   function loadState() {
     const savedTheme = safeStorageGet(KEYS.theme, CONFIG.defaultTheme);
     state.theme = savedTheme === 'dark' ? 'dark' : 'light';
+
+    const savedFontSize = safeStorageGet(KEYS.fontSize, CONFIG.defaultFontSize || 'medium');
+    state.fontSize = savedFontSize === 'small' || savedFontSize === 'large' ? savedFontSize : 'medium';
 
     // 管理者モード（設定JSON読み込み済み or PIN認証済みの管理者端末のみ有効）
     state.deviceVerified = safeStorageGet(KEYS.deviceVerified, 'false') === 'true';
@@ -398,6 +402,21 @@
     });
   }
 
+  function normalizeFontSize(size) {
+    return size === 'small' || size === 'large' ? size : 'medium';
+  }
+
+  function applyFontSize(size) {
+    state.fontSize = normalizeFontSize(size);
+    document.documentElement.setAttribute('data-font-size', state.fontSize);
+    safeStorageSet(KEYS.fontSize, state.fontSize);
+    document.querySelectorAll('[data-font-size-choice]').forEach((btn) => {
+      const isActive = btn.dataset.fontSizeChoice === state.fontSize;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+  }
+
   function renderVersionBadges() {
     const label = `v${CONFIG.version}`;
     document.querySelectorAll('[data-app-version]').forEach((el) => {
@@ -406,7 +425,7 @@
   }
 
   // =========================================================================
-  // First-Launch-Only Fixed PIN Lock (Password: 8000 / Non-changeable)
+  // First-Launch-Only Fixed PIN Lock (Password: 8800 / Non-changeable)
   // =========================================================================
   function updatePinDots(isError = false) {
     document.querySelectorAll('#pin-dots .pin-dot').forEach((dot, idx) => {
@@ -536,9 +555,6 @@
       if (state.filters.category !== 'all') {
         if (sp.realm !== 'marine' || sp.category !== state.filters.category) return false;
       }
-      if (state.filters.marineZone !== 'all') {
-        if (sp.realm !== 'marine' || sp.marineZone !== state.filters.marineZone) return false;
-      }
       if (state.filters.tag !== 'all' && !(sp.tags || []).includes(state.filters.tag)) return false;
 
       // 6段階生物学的グループ絞り込み
@@ -559,7 +575,6 @@
           sp.reading,
           sp.localName,
           sp.category,
-          sp.marineZone || '',
           taxJoined,
           sp.scientificName,
           foreignJoined,
@@ -603,9 +618,6 @@
   function selectKind(kindId) {
     state.filters.kind = kindId;
     state.filters.category = 'all';
-    if (kindId !== 'all' && kindId !== 'marine') {
-      state.filters.marineZone = 'all';
-    }
     renderAll();
   }
 
@@ -706,8 +718,6 @@
 
     const marineCatGroup = document.getElementById('marine-category-group');
     const catContainer = document.getElementById('category-chips');
-    const zoneGroup = document.getElementById('marine-zone-group');
-    const zoneContainer = document.getElementById('zone-chips');
     const tagContainer = document.getElementById('tag-chips');
 
     const showMarineSub = isMarineKindActive();
@@ -725,28 +735,6 @@
         btn.addEventListener('click', () => {
           state.filters.category = btn.dataset.cat;
           if (state.filters.category !== 'all' && state.filters.kind === 'all') {
-            state.filters.kind = 'marine';
-          }
-          renderAll();
-        });
-      });
-    }
-
-    // Marine ecological zone chips with icons
-    zoneGroup.classList.toggle('hidden', !showMarineSub);
-    if (showMarineSub) {
-      const zoneButtons = [
-        `<button type="button" class="chip ${state.filters.marineZone === 'all' ? 'active-zone' : ''}" data-zone="all">すべて</button>`,
-        ...TAXONOMY.marineZones.map((z) => {
-          const isActive = state.filters.marineZone === z.id;
-          return `<button type="button" class="chip ${isActive ? 'active-zone' : ''}" data-zone="${escapeHtml(z.id)}" title="${escapeHtml(z.desc)}">${ICONS.get(z.id)}<span>${escapeHtml(z.label)}</span></button>`;
-        })
-      ];
-      zoneContainer.innerHTML = zoneButtons.join('');
-      zoneContainer.querySelectorAll('[data-zone]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.filters.marineZone = btn.dataset.zone;
-          if (state.filters.marineZone !== 'all' && state.filters.kind === 'all') {
             state.filters.kind = 'marine';
           }
           renderAll();
@@ -784,7 +772,6 @@
       state.filters.search.trim() !== '' ||
       state.filters.kind !== 'all' ||
       state.filters.category !== 'all' ||
-      state.filters.marineZone !== 'all' ||
       state.filters.tag !== 'all' ||
       activeBioFilterCount() > 0;
 
@@ -809,9 +796,6 @@
         const imgSrc = thumb.type === 'image' ? thumb.src : './assets/icons/icon.svg';
         const realmLabel = sp.realm === 'marine' ? '海洋' : '陸生';
         const badgeCls = sp.realm === 'marine' ? 'badge-glass-marine' : 'badge-glass-land';
-        const zoneBadge = sp.marineZone
-          ? `<span class="badge badge-glass-zone">${ICONS.get(sp.marineZone)}<span>${escapeHtml(sp.marineZone)}</span></span>`
-          : '';
         const tagsHtml = (sp.tags || [])
           .slice(0, 3)
           .map((t) => `<span class="tag-pill">#${escapeHtml(t)}</span>`)
@@ -827,7 +811,6 @@
               <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(sp.name)}" loading="lazy" />
               <div class="card-badges">
                 <span class="badge ${badgeCls}">${ICONS.get(sp.category)}<span>${realmLabel}・${escapeHtml(sp.category)}</span></span>
-                ${zoneBadge}
               </div>
             </div>
             <div class="card-body">
@@ -876,7 +859,6 @@
       search: '',
       kind: 'all',
       category: 'all',
-      marineZone: 'all',
       tag: 'all',
       bio: { kingdom: 'all', phylum: 'all', class: 'all', order: 'all', family: 'all', genus: 'all' }
     };
@@ -961,8 +943,6 @@
           <span>${activeMedia.isThumbnail ? 'サムネイル選択中' : 'サムネイルに設定'}</span>
         </button>`
       : '';
-
-    const zoneInfo = TAXONOMY.marineZones.find((z) => z.id === sp.marineZone);
 
     // 6-stage biological taxonomy chain (clickable to filter)
     const taxSteps = TAXONOMY.bioRanks
@@ -1101,7 +1081,6 @@
             ${ICONS.get(sp.category)}
             <span>${sp.realm === 'marine' ? '海洋生物' : '陸生生物'}・${escapeHtml(sp.category)}</span>
           </span>
-          ${zoneInfo ? `<span class="badge badge-coral">${ICONS.get(zoneInfo.id)}<span>${escapeHtml(zoneInfo.label)}</span></span>` : ''}
         </div>
         <div>
           <h3 class="detail-name">
@@ -1416,7 +1395,6 @@
   // =========================================================================
   function populateEditorCategories(realm, selectedCat) {
     const select = document.getElementById('edit-category');
-    const zoneWrap = document.getElementById('edit-zone-wrap');
     const cats = realm === 'marine' ? TAXONOMY.marineCategories : TAXONOMY.terrestrialCategories;
     select.innerHTML = cats
       .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}（${escapeHtml(c.hint)}）</option>`)
@@ -1424,7 +1402,6 @@
     if (selectedCat && cats.some((c) => c.id === selectedCat)) {
       select.value = selectedCat;
     }
-    zoneWrap.classList.toggle('hidden', realm !== 'marine');
   }
 
   function hasRealImage(mediaList) {
@@ -1645,7 +1622,6 @@
       document.getElementById('edit-size').value = speciesToEdit.size || '';
       document.getElementById('edit-realm').value = speciesToEdit.realm || 'marine';
       populateEditorCategories(speciesToEdit.realm || 'marine', speciesToEdit.category);
-      document.getElementById('edit-marine-zone').value = speciesToEdit.marineZone || '';
       document.getElementById('edit-tax-kingdom').value = speciesToEdit.taxonomy?.kingdom || '';
       document.getElementById('edit-tax-phylum').value = speciesToEdit.taxonomy?.phylum || '';
       document.getElementById('edit-tax-class').value = speciesToEdit.taxonomy?.class || '';
@@ -1670,7 +1646,6 @@
       const defaultRealm = isLandTab ? 'terrestrial' : 'marine';
       document.getElementById('edit-realm').value = defaultRealm;
       populateEditorCategories(defaultRealm, isLandTab ? state.filters.kind : undefined);
-      document.getElementById('edit-marine-zone').value = '';
       state.editorMedia = [];
     }
 
@@ -1709,7 +1684,6 @@
       document.getElementById('edit-realm').value = d.realm;
       populateEditorCategories(d.realm, d.category);
     }
-    document.getElementById('edit-marine-zone').value = d.realm === 'marine' ? (d.marineZone || '') : '';
 
     document.getElementById('edit-tax-kingdom').value = d.taxonomy?.kingdom || '';
     document.getElementById('edit-tax-phylum').value = d.taxonomy?.phylum || '';
@@ -1858,7 +1832,7 @@
       localName: document.getElementById('edit-local-name').value.trim(),
       realm,
       category: document.getElementById('edit-category').value,
-      marineZone: realm === 'marine' ? (document.getElementById('edit-marine-zone').value || null) : null,
+      marineZone: null,
       size: document.getElementById('edit-size').value.trim(),
       taxonomy: {
         kingdom: document.getElementById('edit-tax-kingdom').value.trim(),
@@ -2104,6 +2078,14 @@
       btn.addEventListener('click', () => {
         applyTheme(btn.dataset.themeChoice);
         showToast(state.theme === 'dark' ? 'ダークモードに切り替えました' : 'ライトモードに切り替えました');
+      });
+    });
+
+    const FONT_SIZE_LABELS = { small: '小', medium: '中', large: '大' };
+    document.querySelectorAll('[data-font-size-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyFontSize(btn.dataset.fontSizeChoice);
+        showToast(`文字の大きさを「${FONT_SIZE_LABELS[state.fontSize]}」に変更しました`);
       });
     });
 
@@ -2498,6 +2480,7 @@
     loadState();
     renderVersionBadges();
     applyTheme(state.theme);
+    applyFontSize(state.fontSize);
     applyAdminModeUI();
     bindLockEvents();
     bindSettingsEvents();

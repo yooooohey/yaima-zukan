@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ja" data-theme="light">
+<html lang="ja" data-theme="light" data-font-size="medium">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v1.1 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v1.2 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -16,7 +16,7 @@
 </head>
 <body data-admin="false">
   <!-- ======================================================================
-       Admin PIN Login Modal (Fixed Password: 8000 / Admin Mode Only)
+       Admin PIN Login Modal (Fixed Password: 8800 / Admin Mode Only)
        ====================================================================== -->
   <div id="lock-screen" class="lock-screen hidden" role="dialog" aria-modal="true" aria-labelledby="lock-title">
     <div class="lock-card">
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v1.1</span>
+        <span class="version-badge" data-app-version>v1.2</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -66,7 +66,7 @@
           <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
           <div class="brand-title-wrap">
             <h1 class="brand-title">八重山生き物図鑑</h1>
-            <span class="version-badge" data-app-version>v1.1</span>
+            <span class="version-badge" data-app-version>v1.2</span>
           </div>
         </div>
 
@@ -114,14 +114,6 @@
           <div id="category-chips" class="chip-strip"></div>
         </div>
 
-        <!-- Marine Ecological Zone Chips (with simple icons) -->
-        <div class="filter-group" id="marine-zone-group">
-          <div class="filter-label-row">
-            <span class="filter-label">海洋生活型区分（プランクトン・ネクトン・ベントス）</span>
-          </div>
-          <div id="zone-chips" class="chip-strip"></div>
-        </div>
-
         <!-- 6-Stage Biological Taxonomy Filter -->
         <div class="filter-group">
           <div class="bio-filter-header">
@@ -165,7 +157,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:baseline;gap:8px;">
         <h2 id="drawer-title" class="drawer-title">設定・メニュー</h2>
-        <span class="version-badge" data-app-version>v1.1</span>
+        <span class="version-badge" data-app-version>v1.2</span>
       </div>
       <button type="button" id="close-drawer-btn" class="icon-btn" aria-label="閉じる">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -188,6 +180,28 @@
             </button>
           </div>
           <div style="font-size:0.75rem;color:var(--text-muted);">初期設定はライトモードです。</div>
+        </div>
+      </section>
+
+      <!-- Font Size Settings -->
+      <section class="settings-section">
+        <h3 class="settings-heading">文字の大きさ</h3>
+        <div class="settings-card">
+          <div class="font-size-selector" role="radiogroup" aria-label="文字の大きさ選択">
+            <button type="button" id="font-size-small-btn" class="theme-opt font-size-opt" data-font-size-choice="small" aria-pressed="false">
+              <span class="font-size-sample font-size-sample-sm" aria-hidden="true">あ</span>
+              <span>小</span>
+            </button>
+            <button type="button" id="font-size-medium-btn" class="theme-opt font-size-opt active" data-font-size-choice="medium" aria-pressed="true">
+              <span class="font-size-sample font-size-sample-md" aria-hidden="true">あ</span>
+              <span>中</span>
+            </button>
+            <button type="button" id="font-size-large-btn" class="theme-opt font-size-opt" data-font-size-choice="large" aria-pressed="false">
+              <span class="font-size-sample font-size-sample-lg" aria-hidden="true">あ</span>
+              <span>大</span>
+            </button>
+          </div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">初期設定は「中」です。選択した文字サイズはこの端末に保存されます。</div>
         </div>
       </section>
 
@@ -365,7 +379,7 @@
             <span>アプリ名</span><strong style="color:var(--text-primary);">八重山生き物図鑑</strong>
           </div>
           <div style="display:flex;justify-content:space-between;">
-            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v1.1</strong>
+            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v1.2</strong>
           </div>
           <div style="font-size:0.75rem;color:var(--text-muted);">
             アップデートごとに0.1刻み（v0.1 → v0.2 → …）でカウントアップします。
@@ -423,6 +437,54 @@
           <div id="ai-autofill-status" class="ai-status-banner hidden" role="status"></div>
         </div>
 
+        <!-- Multi-Media Attachment, Memo & Google Image Search (Google Drive Managed) -->
+        <div class="field-stack">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <label class="field-label" style="margin:0;">写真・動画（Google ドライブ保存・複数添付・メモ書き・サムネイル選択）</label>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" id="toggle-image-search-btn" class="btn btn-sm" style="padding:3px 9px;font-size:0.74rem;">
+                🔍 Googleイメージ検索
+              </button>
+              <a id="edit-drive-folder-link" class="btn btn-sm hidden" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:3px 9px;font-size:0.74rem;">
+                Googleドライブを開く ↗
+              </a>
+            </div>
+          </div>
+
+          <!-- Inline Google Image Search Panel (auto-opens when editing without an image) -->
+          <div id="image-search-panel" class="image-search-panel hidden">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:0.82rem;">Google イメージ検索（画像を選択して登録・保存）</strong>
+              <button type="button" id="close-image-search-btn" class="btn btn-sm" style="padding:2px 8px;font-size:0.72rem;">閉じる</button>
+            </div>
+            <div class="image-search-bar">
+              <input type="search" id="image-search-query" class="input" style="flex:1;min-width:170px;" placeholder="生き物名や学名で画像検索..." />
+              <button type="button" id="image-search-run-btn" class="btn btn-primary btn-sm">検索</button>
+              <a id="google-images-external-link" class="btn btn-sm" href="https://www.google.com/search?tbm=isch&q=%E5%85%AB%E9%87%8D%E5%B1%B1%E8%AB%B8%E5%B3%B6" target="_blank" rel="noopener noreferrer" style="text-decoration:none;white-space:nowrap;">
+                Google画像検索を開く ↗
+              </a>
+            </div>
+            <div id="image-search-status" style="font-size:0.76rem;color:var(--text-muted);"></div>
+            <div id="image-search-grid" class="image-search-grid"></div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <label class="btn btn-sm" style="margin:0;">
+              + 写真・動画をアップロード（複数可）
+              <input type="file" id="edit-media-files" accept="image/*,video/*" multiple class="sr-only" />
+            </label>
+            <div style="display:flex;gap:6px;flex:1;min-width:240px;">
+              <select id="edit-media-url-type" class="select" style="width:auto;min-width:78px;" aria-label="URLのメディア種別">
+                <option value="image">写真</option>
+                <option value="video">動画</option>
+              </select>
+              <input type="url" id="edit-video-url-add" class="input" placeholder="Googleドライブ共有リンク / 画像・動画URLを貼付..." />
+              <button type="button" id="edit-add-video-url-btn" class="btn btn-sm">追加</button>
+            </div>
+          </div>
+          <div id="edit-media-manager" class="media-manager-grid"></div>
+        </div>
+
         <div class="form-grid-2">
           <div class="field-stack">
             <label class="field-label" for="edit-reading">読み仮名</label>
@@ -448,20 +510,9 @@
           </div>
         </div>
 
-        <div class="form-grid-2">
-          <div class="field-stack" id="edit-zone-wrap">
-            <label class="field-label" for="edit-marine-zone">海洋生活型区分</label>
-            <select id="edit-marine-zone" class="select">
-              <option value="">未設定</option>
-              <option value="プランクトン">プランクトン（浮遊生物）</option>
-              <option value="ネクトン">ネクトン（遊泳生物）</option>
-              <option value="ベントス">ベントス（底生生物）</option>
-            </select>
-          </div>
-          <div class="field-stack">
-            <label class="field-label" for="edit-size">サイズ</label>
-            <input type="text" id="edit-size" class="input" placeholder="例: 全長 10〜15cm" />
-          </div>
+        <div class="field-stack">
+          <label class="field-label" for="edit-size">サイズ</label>
+          <input type="text" id="edit-size" class="input" placeholder="例: 全長 10〜15cm" />
         </div>
 
         <!-- 6-Stage Biological Taxonomy Inputs -->
@@ -515,54 +566,6 @@
         <div class="field-stack">
           <label class="field-label" for="edit-tags">タグ（カンマまたはスペース区切り）</label>
           <input type="text" id="edit-tags" class="input" placeholder="例: 石垣島, サンゴ礁, 夜行性" />
-        </div>
-
-        <!-- Multi-Media Attachment, Memo & Google Image Search (Google Drive Managed) -->
-        <div class="field-stack">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <label class="field-label" style="margin:0;">写真・動画（Google ドライブ保存・複数添付・メモ書き・サムネイル選択）</label>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" id="toggle-image-search-btn" class="btn btn-sm" style="padding:3px 9px;font-size:0.74rem;">
-                🔍 Googleイメージ検索
-              </button>
-              <a id="edit-drive-folder-link" class="btn btn-sm hidden" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:3px 9px;font-size:0.74rem;">
-                Googleドライブを開く ↗
-              </a>
-            </div>
-          </div>
-
-          <!-- Inline Google Image Search Panel (auto-opens when editing without an image) -->
-          <div id="image-search-panel" class="image-search-panel hidden">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <strong style="font-size:0.82rem;">Google イメージ検索（画像を選択して登録・保存）</strong>
-              <button type="button" id="close-image-search-btn" class="btn btn-sm" style="padding:2px 8px;font-size:0.72rem;">閉じる</button>
-            </div>
-            <div class="image-search-bar">
-              <input type="search" id="image-search-query" class="input" style="flex:1;min-width:170px;" placeholder="生き物名や学名で画像検索..." />
-              <button type="button" id="image-search-run-btn" class="btn btn-primary btn-sm">検索</button>
-              <a id="google-images-external-link" class="btn btn-sm" href="https://www.google.com/search?tbm=isch&q=%E5%85%AB%E9%87%8D%E5%B1%B1%E8%AB%B8%E5%B3%B6" target="_blank" rel="noopener noreferrer" style="text-decoration:none;white-space:nowrap;">
-                Google画像検索を開く ↗
-              </a>
-            </div>
-            <div id="image-search-status" style="font-size:0.76rem;color:var(--text-muted);"></div>
-            <div id="image-search-grid" class="image-search-grid"></div>
-          </div>
-
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <label class="btn btn-sm" style="margin:0;">
-              + 写真・動画をアップロード（複数可）
-              <input type="file" id="edit-media-files" accept="image/*,video/*" multiple class="sr-only" />
-            </label>
-            <div style="display:flex;gap:6px;flex:1;min-width:240px;">
-              <select id="edit-media-url-type" class="select" style="width:auto;min-width:78px;" aria-label="URLのメディア種別">
-                <option value="image">写真</option>
-                <option value="video">動画</option>
-              </select>
-              <input type="url" id="edit-video-url-add" class="input" placeholder="Googleドライブ共有リンク / 画像・動画URLを貼付..." />
-              <button type="button" id="edit-add-video-url-btn" class="btn btn-sm">追加</button>
-            </div>
-          </div>
-          <div id="edit-media-manager" class="media-manager-grid"></div>
         </div>
 
         <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:8px;border-top:1px solid var(--border-hairline);">

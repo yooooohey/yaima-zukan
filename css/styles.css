@@ -93,8 +93,21 @@
 }
 
 html {
+  font-size: 16px;
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
+}
+
+html[data-font-size="small"] {
+  font-size: 14px;
+}
+
+html[data-font-size="medium"] {
+  font-size: 16px;
+}
+
+html[data-font-size="large"] {
+  font-size: 18.5px;
 }
 
 body {
@@ -103,7 +116,7 @@ body {
   background: var(--bg-page);
   color: var(--text-primary);
   line-height: 1.6;
-  font-size: 15px;
+  font-size: 0.9375rem;
   -webkit-font-smoothing: antialiased;
   transition: background var(--transition-base), color var(--transition-base);
 }
@@ -953,6 +966,33 @@ img {
   border-color: var(--accent-marine);
   background: var(--accent-marine-soft);
   color: var(--accent-marine-text);
+}
+
+.font-size-selector {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.font-size-opt {
+  padding: 10px 8px;
+}
+
+.font-size-sample {
+  font-weight: 700;
+  line-height: 1;
+}
+
+.font-size-sample-sm {
+  font-size: 12px;
+}
+
+.font-size-sample-md {
+  font-size: 15px;
+}
+
+.font-size-sample-lg {
+  font-size: 18px;
 }
 
 .toggle-row {
