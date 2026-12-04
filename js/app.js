@@ -2252,11 +2252,26 @@
   // =========================================================================
   function initPWA() {
     const statusEl = document.getElementById('pwa-status');
+    const hadController = Boolean('serviceWorker' in navigator && navigator.serviceWorker.controller);
+    let swReloading = false;
+
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || swReloading) return;
+        swReloading = true;
+        window.location.reload();
+      });
+
       navigator.serviceWorker
-        .register('./sw.js')
-        .then(() => {
+        .register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => {
           if (statusEl) statusEl.textContent = 'オフラインキャッシュ対応（PWA稼働中）';
+          reg.update().catch(() => {});
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              reg.update().catch(() => {});
+            }
+          });
         })
         .catch(() => {
           if (statusEl) statusEl.textContent = 'プレビューモードで動作中';
@@ -2264,6 +2279,23 @@
     } else if (statusEl) {
       statusEl.textContent = 'HTTPS環境またはPWA対応ブラウザでホーム画面に追加できます';
     }
+
+    document.getElementById('pwa-force-update-btn')?.addEventListener('click', async () => {
+      showToast('最新バージョンを確認しています...');
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.filter((k) => k.startsWith('yaeyama-zukan-')).map((k) => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+      } catch {}
+      const url = new URL(window.location.href);
+      url.searchParams.set('_v', String(Date.now()));
+      window.location.replace(url.toString());
+    });
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();

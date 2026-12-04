@@ -1,4 +1,4 @@
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 const CACHE_NAME = `yaeyama-zukan-v${APP_VERSION}`;
 
 const CORE_ASSETS = [
@@ -32,7 +32,15 @@ const CORE_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        CORE_ASSETS.map((asset) =>
+          fetch(new Request(asset, { cache: 'reload' }))
+            .then((res) => (res && res.ok ? cache.put(asset, res) : null))
+            .catch(() => null)
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -50,25 +58,37 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+function isAppShellRequest(request) {
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return false;
+  if (request.mode === 'navigate') return true;
+  return /\.(html|css|js|json|webmanifest)$/.test(url.pathname) || url.pathname.endsWith('/');
+}
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
-  // 公開カタログJSONは常に最新を優先取得（オフライン時のみキャッシュへフォールバック）
-  if (event.request.url.includes('/data/catalog.json')) {
+  // HTML / CSS / JS / manifest / catalog.json は常に最新をネットワーク優先取得（オフライン時のみキャッシュ利用）
+  if (isAppShellRequest(event.request)) {
     event.respondWith(
-      fetch(event.request)
+      fetch(new Request(event.request, { cache: 'no-cache' }))
         .then((response) => {
-          if (response && response.status === 200) {
+          if (response && response.status === 200 && response.type === 'basic') {
             const clone = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
           }
           return response;
         })
-        .catch(() => caches.match(event.request))
+        .catch(() =>
+          caches.match(event.request).then((cached) =>
+            cached || (event.request.mode === 'navigate' ? caches.match('./index.html') : undefined)
+          )
+        )
     );
     return;
   }
 
+  // 画像・アイコン等の静的アセットはキャッシュ優先
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;
