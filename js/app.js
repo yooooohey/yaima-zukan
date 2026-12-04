@@ -1740,54 +1740,70 @@
       return;
     }
 
-    updateDriveShortcutLinks(state.settings.driveFolderId);
-    openEditorModal(null, { skipAutoImageSearch: true, title: '撮影から自動入力' });
+    const modalEl = document.getElementById('editor-modal');
+    if (modalEl?.classList.contains('hidden')) {
+      updateDriveShortcutLinks(state.settings.driveFolderId);
+      openEditorModal(null, { skipAutoImageSearch: true });
+    }
 
+    const nameInput = document.getElementById('edit-name');
+    const shouldAiIdentify = !nameInput?.value.trim();
     const btn = document.getElementById('ai-autofill-btn');
     const banner = document.getElementById('ai-autofill-status');
-    if (btn) btn.disabled = true;
-    banner.className = 'ai-status-banner';
-    banner.textContent = '撮影した写真をGoogleドライブへ保存し、生き物をAI判定しています...';
-    banner.classList.remove('hidden');
 
-    const [uploadOutcome, aiOutcome] = await Promise.allSettled([
-      SERVICES.uploadMediaFile(file, state.settings, formatNow()),
-      SERVICES.identifySpeciesFromImage(file, state.settings)
-    ]);
+    if (shouldAiIdentify) {
+      if (btn) btn.disabled = true;
+      banner.className = 'ai-status-banner';
+      banner.textContent = '撮影した写真をGoogleドライブへ保存し、生き物をAI判定しています...';
+      banner.classList.remove('hidden');
+    } else {
+      showToast('撮影した写真をGoogleドライブへ保存しています...');
+    }
 
-    if (btn) btn.disabled = false;
+    const tasks = [SERVICES.uploadMediaFile(file, state.settings, formatNow())];
+    if (shouldAiIdentify) {
+      tasks.push(SERVICES.identifySpeciesFromImage(file, state.settings));
+    }
+    const [uploadOutcome, aiOutcome] = await Promise.allSettled(tasks);
+
+    if (shouldAiIdentify && btn) btn.disabled = false;
 
     let uploadNote = '';
     if (uploadOutcome.status === 'fulfilled' && uploadOutcome.value) {
       const item = uploadOutcome.value;
       const warn = item.uploadWarning || '';
       delete item.uploadWarning;
-      item.isThumbnail = true;
-      state.editorMedia = [item];
+      const hasThumb = state.editorMedia.some((m) => m.type === 'image' && m.isThumbnail);
+      item.isThumbnail = !hasThumb;
+      state.editorMedia.push(item);
       renderEditorMediaManager();
+      document.getElementById('image-search-panel')?.classList.add('hidden');
       uploadNote = item.storageProvider === 'google_drive'
-        ? '写真をGoogleドライブへ保存しました'
-        : (warn || '写真を添付しました');
+        ? '撮影した写真をGoogleドライブへ保存しました'
+        : (warn || '撮影した写真を添付しました');
     } else {
       uploadNote = '写真の読み込みに失敗しました';
     }
 
-    const aiRes = aiOutcome.status === 'fulfilled'
-      ? aiOutcome.value
-      : { found: false, message: '写真のAI判定に失敗しました。名前を手動入力して「AI自動入力」もお試しください。', data: null };
+    if (shouldAiIdentify) {
+      const aiRes = aiOutcome && aiOutcome.status === 'fulfilled'
+        ? aiOutcome.value
+        : { found: false, message: '写真のAI判定に失敗しました。名前を手動入力して「AI自動入力」もお試しください。', data: null };
 
-    if (aiRes.found && aiRes.data) {
-      applyAiDataToEditorForm(aiRes.data, true);
+      if (aiRes.found && aiRes.data) {
+        applyAiDataToEditorForm(aiRes.data, true);
+      }
+
+      banner.className = `ai-status-banner ${aiRes.found ? 'ok' : 'warn'}`;
+      banner.textContent = aiRes.message;
+
+      if (!aiRes.found) {
+        nameInput?.focus();
+      }
     }
-
-    banner.className = `ai-status-banner ${aiRes.found ? 'ok' : 'warn'}`;
-    banner.textContent = aiRes.message;
 
     if (uploadNote) {
       showToast(uploadNote);
-    }
-    if (!aiRes.found) {
-      document.getElementById('edit-name')?.focus();
     }
   }
 
@@ -2380,14 +2396,7 @@
       updateDriveShortcutLinks(state.settings.driveFolderId);
       openEditorModal(null);
     });
-    const cameraInput = document.getElementById('camera-capture-input');
-    document.getElementById('open-camera-autofill-btn')?.addEventListener('click', () => {
-      if (cameraInput) {
-        cameraInput.value = '';
-        cameraInput.click();
-      }
-    });
-    cameraInput?.addEventListener('change', (e) => {
+    document.getElementById('edit-camera-capture')?.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
       if (file) handleCameraAutofill(file);
       e.target.value = '';
