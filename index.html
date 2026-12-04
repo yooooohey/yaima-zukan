@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v1.2 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v1.3 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v1.2</span>
+        <span class="version-badge" data-app-version>v1.3</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -66,7 +66,7 @@
           <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
           <div class="brand-title-wrap">
             <h1 class="brand-title">八重山生き物図鑑</h1>
-            <span class="version-badge" data-app-version>v1.2</span>
+            <span class="version-badge" data-app-version>v1.3</span>
           </div>
         </div>
 
@@ -157,7 +157,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:baseline;gap:8px;">
         <h2 id="drawer-title" class="drawer-title">設定・メニュー</h2>
-        <span class="version-badge" data-app-version>v1.2</span>
+        <span class="version-badge" data-app-version>v1.3</span>
       </div>
       <button type="button" id="close-drawer-btn" class="icon-btn" aria-label="閉じる">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -257,7 +257,20 @@
 
           <div id="admin-active-panel" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
             <div style="font-size:0.74rem;color:var(--text-muted);line-height:1.5;">
-              この端末は管理者モードです。接続設定はこの端末のブラウザ内にのみ保存され、GitHub や他ユーザーには公開されません。
+              この端末は管理者モードです。接続設定は管理者設定 JSON（<code>yaeyama-admin-config.json</code>）から読み込み、この端末のブラウザ内にのみ保存されます。
+            </div>
+            <div id="admin-connection-summary" style="font-size:0.75rem;color:var(--accent-marine-text);background:var(--accent-marine-soft);padding:7px 10px;border-radius:var(--radius-sm);line-height:1.5;">
+              接続設定を確認中...
+            </div>
+            <label class="btn btn-primary btn-sm" style="margin:0;text-align:center;">
+              管理者設定JSONを読み込む（更新）
+              <input type="file" id="reimport-admin-config-input" accept="application/json,.json" class="sr-only" />
+            </label>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <button type="button" id="admin-quick-sync-btn" class="btn btn-sm" style="flex:1;">今すぐDB同期</button>
+              <a id="open-drive-folder-link" class="btn btn-sm hidden" href="#" target="_blank" rel="noopener noreferrer" style="flex:1;text-decoration:none;text-align:center;" title="Googleドライブの保存先フォルダを開く">
+                Driveを開く ↗
+              </a>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
               <button type="button" id="export-admin-config-btn" class="btn btn-sm" style="flex:1;">設定JSONを書き出す</button>
@@ -271,14 +284,10 @@
         </div>
       </section>
 
-      <!-- Cloud Storage (Google Drive / GAS -> Future Supabase) & Supabase DB & AI (Admin Only) -->
-      <section class="settings-section admin-only">
+      <!-- Cloud Storage / Supabase Manual Inputs (Hidden: Managed via yaeyama-admin-config.json) -->
+      <section id="cloud-settings-section" class="settings-section admin-only hidden" aria-hidden="true">
         <h3 class="settings-heading">クラウド・DB・Edge Functions連携</h3>
         <div class="settings-card">
-          <div style="font-size:0.75rem;color:var(--accent-marine-text);background:var(--accent-marine-soft);padding:8px 10px;border-radius:var(--radius-sm);line-height:1.5;">
-            🔒 接続URL・キーはこの端末のローカル保存（または管理者設定JSON）のみに保持され、公開リポジトリには含まれません。
-          </div>
-
           <div class="field-stack">
             <label class="field-label" for="setting-media-provider">写真・動画の保存先</label>
             <select id="setting-media-provider" class="select">
@@ -287,7 +296,7 @@
             </select>
           </div>
 
-          <details class="details-accordion" open>
+          <details class="details-accordion">
             <summary>Supabase プロジェクト接続設定（DB / Edge Functions）</summary>
             <div style="display:flex;flex-direction:column;gap:8px;">
               <div class="field-stack">
@@ -300,12 +309,7 @@
               </div>
               <div class="field-stack">
                 <label class="field-label" for="setting-drive-folder">Google ドライブ保存先フォルダID</label>
-                <div style="display:flex;gap:6px;align-items:stretch;">
-                  <input type="text" id="setting-drive-folder" class="input" style="flex:1;min-width:0;" placeholder="フォルダIDを入力" />
-                  <a id="open-drive-folder-link" class="btn btn-sm hidden" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none;white-space:nowrap;" title="Googleドライブの保存先フォルダを開く">
-                    Driveを開く ↗
-                  </a>
-                </div>
+                <input type="text" id="setting-drive-folder" class="input" placeholder="フォルダIDを入力" />
               </div>
               <div class="field-stack">
                 <label class="field-label" for="setting-drive-upload-url">Google Drive アップロード URL（GASウェブアプリURL）</label>
@@ -379,7 +383,7 @@
             <span>アプリ名</span><strong style="color:var(--text-primary);">八重山生き物図鑑</strong>
           </div>
           <div style="display:flex;justify-content:space-between;">
-            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v1.2</strong>
+            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v1.3</strong>
           </div>
           <div style="font-size:0.75rem;color:var(--text-muted);">
             アップデートごとに0.1刻み（v0.1 → v0.2 → …）でカウントアップします。

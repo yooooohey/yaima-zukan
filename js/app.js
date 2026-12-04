@@ -1874,6 +1874,21 @@
   // =========================================================================
   // Hamburger Menu & Settings Drawer
   // =========================================================================
+  function updateAdminConnectionSummary() {
+    const el = document.getElementById('admin-connection-summary');
+    if (!el) return;
+    const hasDb = Boolean(state.settings.supabaseUrl && state.settings.supabaseAnonKey);
+    const hasDrive = Boolean(state.settings.driveUploadUrl && state.settings.driveFolderId);
+    if (hasDb || hasDrive) {
+      const parts = [];
+      if (hasDb) parts.push('Supabase DB');
+      if (hasDrive) parts.push('Google ドライブ');
+      el.textContent = `✅ JSON読込済（${parts.join(' / ')} 連携有効）`;
+    } else {
+      el.textContent = '⚠ 接続設定JSONが未読込です。下のボタンから yaeyama-admin-config.json を読み込んでください。';
+    }
+  }
+
   function populateSettingsInputs() {
     document.getElementById('setting-tts-engine').value = state.settings.ttsEngine;
     document.getElementById('setting-tts-rate').value = state.settings.ttsRate;
@@ -1888,6 +1903,7 @@
     document.getElementById('setting-supabase-key').value = state.settings.supabaseAnonKey || '';
     document.getElementById('setting-supabase-bucket').value = state.settings.supabaseBucket || 'yaeyama-media';
     document.getElementById('setting-ai-endpoint').value = state.settings.aiEndpointUrl || '';
+    updateAdminConnectionSummary();
     applyAdminModeUI();
   }
 
@@ -1949,7 +1965,7 @@
     document.getElementById('drawer-backdrop').addEventListener('click', closeDrawer);
 
     // Admin Mode: Import private admin config JSON (never committed to GitHub)
-    document.getElementById('import-admin-config-input')?.addEventListener('change', (e) => {
+    const handleAdminConfigImport = (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
@@ -1977,13 +1993,26 @@
           safeStorageSet(KEYS.adminMode, 'true');
           populateSettingsInputs();
           syncFromSupabaseOnBoot();
-          showToast('管理者設定を読み込み、管理者モードを有効化しました');
+          showToast('管理者設定JSONを読み込みました');
         } catch {
           showToast('管理者設定JSONの形式が正しくありません');
         }
       };
       reader.readAsText(file);
       e.target.value = '';
+    };
+    document.getElementById('import-admin-config-input')?.addEventListener('change', handleAdminConfigImport);
+    document.getElementById('reimport-admin-config-input')?.addEventListener('change', handleAdminConfigImport);
+
+    document.getElementById('admin-quick-sync-btn')?.addEventListener('click', async () => {
+      if (!state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
+        showToast('先に yaeyama-admin-config.json を読み込んでください');
+        return;
+      }
+      setSyncStatus('DB同期中...', 'busy');
+      const r = await SERVICES.syncPushToSupabase(state.species, state.settings);
+      setSyncStatus(r.ok ? 'DB自動同期済' : 'DB未同期', r.ok ? 'ok' : 'warn');
+      showToast(r.ok ? 'Supabase DB へ全件同期しました' : `同期失敗: ${r.message}`);
     });
 
     // Admin Mode: Open PIN modal
