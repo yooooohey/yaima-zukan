@@ -879,6 +879,8 @@
     const thumbIdx = (sp.media || []).findIndex((m) => m.type === 'image' && m.isThumbnail);
     state.activeMediaIndex = thumbIdx >= 0 ? thumbIdx : 0;
     renderDetailModal(sp);
+    const bodyEl = document.getElementById('detail-modal-body');
+    if (bodyEl) bodyEl.scrollTop = 0;
     document.getElementById('detail-modal').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
   }
