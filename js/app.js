@@ -1104,11 +1104,6 @@
           <div class="info-cell-label">学名</div>
           <div class="info-cell-value" style="font-family:var(--font-serif);font-style:italic;">${escapeHtml(sp.scientificName || '未登録')}</div>
         </div>
-        ${zoneInfo ? `
-        <div class="info-cell" style="grid-column: 1 / -1;">
-          <div class="info-cell-label">海洋生活型区分</div>
-          <div class="info-cell-value">${ICONS.get(zoneInfo.id)} ${escapeHtml(zoneInfo.label)} — <span style="font-weight:400;color:var(--text-secondary);">${escapeHtml(zoneInfo.desc)}</span></div>
-        </div>` : ''}
       </div>
 
       <!-- 6-Stage Biological Taxonomy (Interactive) -->
