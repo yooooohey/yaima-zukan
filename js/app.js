@@ -2010,9 +2010,14 @@
         return;
       }
       setSyncStatus('DB同期中...', 'busy');
-      const r = await SERVICES.syncPushToSupabase(state.species, state.settings);
-      setSyncStatus(r.ok ? 'DB自動同期済' : 'DB未同期', r.ok ? 'ok' : 'warn');
-      showToast(r.ok ? 'Supabase DB へ全件同期しました' : `同期失敗: ${r.message}`);
+      try {
+        const count = await SERVICES.syncPushToSupabase(state.species, state.settings);
+        setSyncStatus('DB自動同期済', 'ok');
+        showToast(`Supabase DB へ ${count} 種を同期しました`);
+      } catch (err) {
+        setSyncStatus('DB未同期', 'warn');
+        showToast(`同期失敗: ${err?.message || '接続エラー'}`);
+      }
     });
 
     // Admin Mode: Open PIN modal
