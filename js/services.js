@@ -42,14 +42,54 @@ window.YAEYAMA_SERVICES = (function () {
   // =========================================================================
   const ttsCache = new Map();
   let currentAudio = null;
+  let currentAudioUrl = null;
+  let audioCtx = null;
+  let currentSource = null;
+
+  function unlockAudioContext() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  function base64ToArrayBuffer(b64) {
+    const binary = atob(b64);
+    const len = binary.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes.buffer;
+  }
 
   function stopTts() {
+    if (currentSource) {
+      try {
+        currentSource.onended = null;
+        currentSource.stop();
+      } catch {}
+      currentSource = null;
+    }
     if (currentAudio) {
       try {
         currentAudio.pause();
         currentAudio.currentTime = 0;
       } catch {}
       currentAudio = null;
+    }
+    if (currentAudioUrl) {
+      try {
+        URL.revokeObjectURL(currentAudioUrl);
+      } catch {}
+      currentAudioUrl = null;
     }
     if ('speechSynthesis' in window) {
       try {
@@ -80,7 +120,55 @@ window.YAEYAMA_SERVICES = (function () {
     });
   }
 
-  async function speakGoogleCloudTts(text, langCode, rate, settings) {
+  async function playMp3Base64(base64Str, ctx) {
+    // 1. iOS Safari 対策：タップ時に同期アンロックした AudioContext でデコード再生
+    if (ctx) {
+      try {
+        if (ctx.state === 'suspended') {
+          await ctx.resume();
+        }
+        const buf = base64ToArrayBuffer(base64Str);
+        const decoded = await ctx.decodeAudioData(buf.slice(0));
+        return await new Promise((resolve) => {
+          const source = ctx.createBufferSource();
+          source.buffer = decoded;
+          source.connect(ctx.destination);
+          currentSource = source;
+          source.onended = () => {
+            if (currentSource === source) currentSource = null;
+            resolve({ engineUsed: 'google-cloud-tts', fallback: false });
+          };
+          source.start(0);
+        });
+      } catch {
+        // AudioContext デコード不可時は HTMLAudioElement へフォールバック
+      }
+    }
+
+    // 2. HTMLAudioElement（audio/mpeg Blob URL）
+    const blob = new Blob([base64ToArrayBuffer(base64Str)], { type: 'audio/mpeg' });
+    const blobUrl = URL.createObjectURL(blob);
+    currentAudioUrl = blobUrl;
+    return new Promise((resolve, reject) => {
+      const audio = new Audio(blobUrl);
+      currentAudio = audio;
+      audio.onended = () => {
+        currentAudio = null;
+        if (currentAudioUrl === blobUrl) {
+          URL.revokeObjectURL(blobUrl);
+          currentAudioUrl = null;
+        }
+        resolve({ engineUsed: 'google-cloud-tts', fallback: false });
+      };
+      audio.onerror = () => {
+        currentAudio = null;
+        reject(new Error('音声ファイルの再生に失敗しました'));
+      };
+      audio.play().catch(reject);
+    });
+  }
+
+  async function speakGoogleCloudTts(text, langCode, rate, settings, ctx) {
     if (!settings.ttsProxyUrl) {
       throw new Error('NO_TTS_ENDPOINT');
     }
@@ -94,29 +182,22 @@ window.YAEYAMA_SERVICES = (function () {
         body: JSON.stringify({ text, languageCode: langCode, speakingRate: Number(rate) || 1.0 })
       });
       if (!res.ok) {
-        throw new Error(`Google Cloud TTS Edge Function HTTP ${res.status}`);
+        let serverErr = '';
+        try {
+          const errBody = await res.json();
+          serverErr = errBody.error || errBody.message || '';
+        } catch {}
+        throw new Error(`HTTP ${res.status}${serverErr ? `: ${serverErr}` : ''}`);
       }
       const data = await res.json();
       if (!data.audioContent) {
-        throw new Error('Google Cloud TTS の音声データが取得できませんでした');
+        throw new Error('音声データ(audioContent)が空でした');
       }
       audioContent = data.audioContent;
       ttsCache.set(cacheKey, audioContent);
     }
 
-    return new Promise((resolve, reject) => {
-      const audio = new Audio(`data:audio/mp3;base64,${audioContent}`);
-      currentAudio = audio;
-      audio.onended = () => {
-        currentAudio = null;
-        resolve({ engineUsed: 'google-cloud-tts', fallback: false });
-      };
-      audio.onerror = () => {
-        currentAudio = null;
-        reject(new Error('音声ファイルの再生に失敗しました'));
-      };
-      audio.play().catch(reject);
-    });
+    return playMp3Base64(audioContent, ctx);
   }
 
   async function speak(text, langCode, settings) {
@@ -129,8 +210,10 @@ window.YAEYAMA_SERVICES = (function () {
     }
 
     if (engine === 'google-cloud-tts') {
+      // iOS Safari で非同期 fetch 後も音声再生できるようタップ直後に同期アンロック
+      const ctx = unlockAudioContext();
       try {
-        return await speakGoogleCloudTts(text, langCode, rate, settings);
+        return await speakGoogleCloudTts(text, langCode, rate, settings, ctx);
       } catch (err) {
         const result = await speakWebSpeech(text, langCode, rate);
         return {
@@ -139,7 +222,7 @@ window.YAEYAMA_SERVICES = (function () {
           fallbackReason:
             err.message === 'NO_TTS_ENDPOINT'
               ? 'TTS Edge Function 未設定のためブラウザ標準音声で再生'
-              : 'Google Cloud TTS に接続できないためブラウザ標準音声で再生'
+              : `Google Cloud TTS 失敗（${err.message}）のためブラウザ標準音声で再生`
         };
       }
     }
