@@ -21,6 +21,9 @@ window.YAEYAMA_SERVICES = (function () {
     if (src.includes('ロシア') || src.includes('russian') || src.includes('русский')) return 'ru-RU';
     if (src.includes('イタリア') || src.includes('italian') || src.includes('italiano')) return 'it-IT';
     if (src.includes('ポルトガル') || src.includes('portuguese') || src.includes('português')) return 'pt-BR';
+    if (src.includes('トルコ') || src.includes('turkish') || src.includes('türkçe')) return 'tr-TR';
+    if (src.includes('アラビア') || src.includes('arabic') || src.includes('العربية')) return 'ar-XA';
+    if (src.includes('ヒンディー') || src.includes('hindi') || src.includes('हिन्दी')) return 'hi-IN';
     if (src.includes('タガログ') || src.includes('フィリピン')) return 'fil-PH';
     if (src.includes('インドネシア')) return 'id-ID';
     if (src.includes('タイ')) return 'th-TH';
