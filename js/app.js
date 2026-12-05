@@ -67,6 +67,12 @@
     activeSpeciesId: null,
     activeMediaIndex: 0,
     editorMedia: [], // Staging list for multi-photo/video + thumbnail selection in editor
+    sheetImport: {
+      tab: 'file',
+      mode: 'merge',
+      parsed: null,
+      sourceLabel: ''
+    },
     deferredInstallPrompt: null
   };
 
@@ -2367,6 +2373,397 @@
       }
     });
 
+    // Export CSV & Download CSV Template
+    function downloadCsvFile(csvText, filename) {
+      const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('export-csv-btn')?.addEventListener('click', () => {
+      const csv = SERVICES.speciesListToCsv(state.species);
+      downloadCsvFile(csv, `yaeyama-zukan-v${CONFIG.version}.csv`);
+      showToast(`${state.species.length}種をCSVエクスポートしました`);
+    });
+
+    const handleDownloadTemplate = () => {
+      const csv = SERVICES.buildCsvTemplate();
+      downloadCsvFile(csv, 'yaeyama-zukan-template.csv');
+      showToast('CSVテンプレートをダウンロードしました');
+    };
+    document.getElementById('download-csv-template-btn')?.addEventListener('click', handleDownloadTemplate);
+    document.getElementById('modal-download-csv-template-btn')?.addEventListener('click', handleDownloadTemplate);
+
+    // =======================================================================
+    // CSV / Google Sheets Import Modal
+    // =======================================================================
+    const sheetModal = document.getElementById('sheet-import-modal');
+    const sheetFeedback = document.getElementById('sheet-import-feedback');
+    const sheetPreviewBox = document.getElementById('sheet-preview-box');
+    const sheetExecuteBtn = document.getElementById('execute-sheet-import-btn');
+
+    function setSheetFeedback(message, level = '') {
+      if (!sheetFeedback) return;
+      sheetFeedback.textContent = message || '';
+      sheetFeedback.className = `form-feedback${level ? ' ' + level : ''}`;
+    }
+
+    function switchSheetImportTab(tab) {
+      state.sheetImport.tab = tab;
+      document.querySelectorAll('.sheet-import-tab').forEach((btn) => {
+        const active = btn.dataset.sheetTab === tab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+      ['file', 'url', 'paste'].forEach((t) => {
+        document.getElementById(`sheet-panel-${t}`)?.classList.toggle('hidden', t !== tab);
+      });
+    }
+
+    function resetSheetImportPreview() {
+      state.sheetImport.parsed = null;
+      state.sheetImport.sourceLabel = '';
+      sheetPreviewBox?.classList.add('hidden');
+      if (sheetExecuteBtn) {
+        sheetExecuteBtn.disabled = true;
+        sheetExecuteBtn.textContent = 'インポート実行';
+      }
+    }
+
+    function openSheetImportModal() {
+      if (!requireAdminAction()) return;
+      closeDrawer();
+      resetSheetImportPreview();
+      setSheetFeedback('');
+      switchSheetImportTab(state.sheetImport.tab || 'file');
+      sheetModal?.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeSheetImportModal() {
+      sheetModal?.classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+
+    function findExistingSpeciesMatch(entry, list) {
+      const incoming = entry.item;
+      if (entry._hasExplicitId && incoming.id) {
+        const byId = list.find((s) => s.id === incoming.id);
+        if (byId) return byId;
+      }
+      const normName = incoming.name.trim().toLowerCase();
+      return list.find((s) => (s.name || '').trim().toLowerCase() === normName) || null;
+    }
+
+    function mergeSpeciesRecord(existing, incoming) {
+      const pick = (nextVal, prevVal) => (nextVal && String(nextVal).trim() !== '' ? nextVal : prevVal || '');
+      const mergedTags =
+        incoming.tags && incoming.tags.length > 0
+          ? Array.from(new Set([...(existing.tags || []), ...incoming.tags]))
+          : existing.tags || [];
+      const mergedForeign =
+        incoming.foreignNames && incoming.foreignNames.length > 0
+          ? incoming.foreignNames
+          : existing.foreignNames || [];
+      const mergedMedia =
+        incoming.media && incoming.media.length > 0
+          ? [
+              ...(existing.media || []),
+              ...incoming.media.filter((m) => !(existing.media || []).some((e) => e.src === m.src))
+            ]
+          : existing.media || [];
+      const mergedRealm = incoming.realm || existing.realm || 'marine';
+      const mergedCommon =
+        mergedRealm === 'marine'
+          ? pick(incoming.commonCategory, existing.commonCategory)
+          : '';
+
+      return normalizeSpeciesItem({
+        ...existing,
+        name: pick(incoming.name, existing.name),
+        reading: pick(incoming.reading, existing.reading),
+        localName: pick(incoming.localName, existing.localName),
+        realm: mergedRealm,
+        category: pick(incoming.category, existing.category),
+        commonCategory: mergedCommon,
+        size: pick(incoming.size, existing.size),
+        scientificName: pick(incoming.scientificName, existing.scientificName),
+        taxonomy: {
+          kingdom: pick(incoming.taxonomy?.kingdom, existing.taxonomy?.kingdom),
+          phylum: pick(incoming.taxonomy?.phylum, existing.taxonomy?.phylum),
+          class: pick(incoming.taxonomy?.class, existing.taxonomy?.class),
+          order: pick(incoming.taxonomy?.order, existing.taxonomy?.order),
+          family: pick(incoming.taxonomy?.family, existing.taxonomy?.family),
+          genus: pick(incoming.taxonomy?.genus, existing.taxonomy?.genus)
+        },
+        foreignNames: mergedForeign,
+        basicInfo: pick(incoming.basicInfo, existing.basicInfo),
+        etymology: pick(incoming.etymology, existing.etymology),
+        habitat: pick(incoming.habitat, existing.habitat),
+        ecology: pick(incoming.ecology, existing.ecology),
+        caution: pick(incoming.caution, existing.caution),
+        tags: mergedTags,
+        media: mergedMedia,
+        comments: existing.comments || []
+      });
+    }
+
+    function computeSheetImportPlan() {
+      const parsed = state.sheetImport.parsed;
+      if (!parsed) return null;
+      const mode = state.sheetImport.mode || 'merge';
+      const existingList = mode === 'replace' ? [] : state.species;
+      const seenNames = new Set();
+      let newCount = 0;
+      let updateCount = 0;
+      let skipCount = 0;
+
+      const plannedRows = parsed.items.map((entry) => {
+        const match = mode === 'replace' ? null : findExistingSpeciesMatch(entry, existingList);
+        const dupInFile = seenNames.has(entry.item.name.trim().toLowerCase());
+        seenNames.add(entry.item.name.trim().toLowerCase());
+
+        let action = 'new';
+        if (mode === 'add' && (match || dupInFile)) {
+          action = 'skip';
+          skipCount++;
+        } else if (match) {
+          action = 'update';
+          updateCount++;
+        } else if (dupInFile && mode === 'merge') {
+          action = 'update';
+          updateCount++;
+        } else {
+          action = 'new';
+          newCount++;
+        }
+        return { entry, action, match };
+      });
+
+      return { mode, newCount, updateCount, skipCount, plannedRows };
+    }
+
+    function renderSheetImportPreview() {
+      const parsed = state.sheetImport.parsed;
+      if (!parsed || !sheetPreviewBox) {
+        resetSheetImportPreview();
+        return;
+      }
+      const plan = computeSheetImportPlan();
+      sheetPreviewBox.classList.remove('hidden');
+
+      const summaryBar = document.getElementById('sheet-summary-bar');
+      if (summaryBar) {
+        const parts = [`<strong>${parsed.items.length}件</strong> 検出`];
+        if (plan.mode === 'replace') {
+          parts.push(`<span class="sheet-status-pill is-new">全置換 ${plan.newCount}件</span>`);
+        } else {
+          if (plan.newCount) parts.push(`<span class="sheet-status-pill is-new">新規 ${plan.newCount}件</span>`);
+          if (plan.updateCount) parts.push(`<span class="sheet-status-pill is-update">更新 ${plan.updateCount}件</span>`);
+          if (plan.skipCount) parts.push(`<span class="sheet-status-pill is-skip">スキップ ${plan.skipCount}件</span>`);
+        }
+        if (state.sheetImport.sourceLabel) {
+          parts.push(`<span style="color:var(--text-muted);font-size:0.74rem;">（${escapeHtml(state.sheetImport.sourceLabel)}）</span>`);
+        }
+        summaryBar.innerHTML = parts.join(' ');
+      }
+
+      const colChips = document.getElementById('sheet-col-chips');
+      if (colChips) {
+        const recognizedHtml = parsed.recognizedColumns
+          .map((c) => `<span class="sheet-col-chip">${escapeHtml(c.header)}</span>`)
+          .join('');
+        const ignoredHtml = parsed.unrecognizedColumns
+          .map((h) => `<span class="sheet-col-chip is-ignored" title="未対応の列（取り込み対象外）">対象外: ${escapeHtml(h)}</span>`)
+          .join('');
+        colChips.innerHTML = recognizedHtml + ignoredHtml;
+      }
+
+      const warnEl = document.getElementById('sheet-warnings');
+      if (warnEl) {
+        if (parsed.warnings.length > 0) {
+          warnEl.textContent = parsed.warnings.slice(0, 3).join(' / ') + (parsed.warnings.length > 3 ? ` 他${parsed.warnings.length - 3}件` : '');
+          warnEl.classList.remove('hidden');
+        } else {
+          warnEl.textContent = '';
+          warnEl.classList.add('hidden');
+        }
+      }
+
+      const tbody = document.getElementById('sheet-preview-tbody');
+      if (tbody) {
+        const maxRows = 30;
+        const rowsHtml = plan.plannedRows
+          .slice(0, maxRows)
+          .map(({ entry, action }) => {
+            const sp = entry.item;
+            const statusLabel = action === 'new' ? '新規' : action === 'update' ? '更新' : 'スキップ';
+            const statusClass = action === 'new' ? 'is-new' : action === 'update' ? 'is-update' : 'is-skip';
+            return `
+              <tr>
+                <td><span class="sheet-status-pill ${statusClass}">${statusLabel}</span></td>
+                <td><strong>${escapeHtml(sp.name)}</strong></td>
+                <td>${sp.realm === 'marine' ? '海' : '陸'}</td>
+                <td>${escapeHtml(sp.category || '')}</td>
+                <td>${escapeHtml(sp.commonCategory || '—')}</td>
+                <td>${escapeHtml(sp.scientificName || '—')}</td>
+              </tr>
+            `;
+          })
+          .join('');
+        const moreRow =
+          plan.plannedRows.length > maxRows
+            ? `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">…他 ${plan.plannedRows.length - maxRows} 件</td></tr>`
+            : '';
+        tbody.innerHTML = rowsHtml + moreRow;
+      }
+
+      const applyCount = plan.newCount + plan.updateCount;
+      if (sheetExecuteBtn) {
+        sheetExecuteBtn.disabled = applyCount === 0;
+        sheetExecuteBtn.textContent =
+          applyCount > 0
+            ? plan.mode === 'replace'
+              ? `${applyCount}件で全置換して取込`
+              : `${applyCount}件を取り込む`
+            : '取り込み対象がありません';
+      }
+    }
+
+    function handleParsedSheetText(text, sourceLabel) {
+      try {
+        const parsed = SERVICES.parseSpeciesFromDelimited(text, TAXONOMY);
+        state.sheetImport.parsed = parsed;
+        state.sheetImport.sourceLabel = sourceLabel;
+        setSheetFeedback(`${parsed.items.length}件のデータを読み込みました。内容を確認して「取り込む」を押してください。`, 'ok');
+        renderSheetImportPreview();
+      } catch (err) {
+        resetSheetImportPreview();
+        setSheetFeedback(err.message || 'データの解析に失敗しました。', 'err');
+      }
+    }
+
+    document.getElementById('open-sheet-import-btn')?.addEventListener('click', openSheetImportModal);
+    document.getElementById('close-sheet-import-btn')?.addEventListener('click', closeSheetImportModal);
+    document.getElementById('cancel-sheet-import-btn')?.addEventListener('click', closeSheetImportModal);
+    sheetModal?.addEventListener('click', (e) => {
+      if (e.target === sheetModal) closeSheetImportModal();
+    });
+
+    document.querySelectorAll('.sheet-import-tab').forEach((btn) => {
+      btn.addEventListener('click', () => switchSheetImportTab(btn.dataset.sheetTab));
+    });
+
+    document.getElementById('sheet-csv-file-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      setSheetFeedback(`「${file.name}」を読み込み中...`);
+      try {
+        const text = await SERVICES.decodeSpreadsheetFile(file);
+        handleParsedSheetText(text, file.name);
+      } catch (err) {
+        resetSheetImportPreview();
+        setSheetFeedback(`ファイルの読み込みに失敗しました: ${err.message}`, 'err');
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    document.getElementById('sheet-url-load-btn')?.addEventListener('click', async () => {
+      const urlInput = document.getElementById('sheet-url-input');
+      const loadBtn = document.getElementById('sheet-url-load-btn');
+      const rawUrl = urlInput?.value.trim() || '';
+      if (!rawUrl) {
+        setSheetFeedback('GoogleスプレッドシートまたはCSVのURLを入力してください。', 'err');
+        return;
+      }
+      setSheetFeedback('スプレッドシートを取得中...');
+      if (loadBtn) loadBtn.disabled = true;
+      try {
+        const text = await SERVICES.fetchGoogleSheetCsv(rawUrl);
+        handleParsedSheetText(text, 'Googleスプレッドシート');
+      } catch (err) {
+        resetSheetImportPreview();
+        setSheetFeedback(err.message, 'err');
+      } finally {
+        if (loadBtn) loadBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('sheet-paste-load-btn')?.addEventListener('click', () => {
+      const pasteEl = document.getElementById('sheet-paste-input');
+      const text = pasteEl?.value || '';
+      if (!text.trim()) {
+        setSheetFeedback('スプレッドシートやExcelからコピーした表を貼り付けてください。', 'err');
+        return;
+      }
+      handleParsedSheetText(text, 'コピー＆貼り付け');
+    });
+
+    document.querySelectorAll('#sheet-mode-group .sheet-mode-option').forEach((label) => {
+      label.addEventListener('click', () => {
+        const mode = label.dataset.sheetMode;
+        state.sheetImport.mode = mode;
+        document.querySelectorAll('#sheet-mode-group .sheet-mode-option').forEach((el) => {
+          el.classList.toggle('active', el.dataset.sheetMode === mode);
+          const radio = el.querySelector('input[type="radio"]');
+          if (radio) radio.checked = el.dataset.sheetMode === mode;
+        });
+        renderSheetImportPreview();
+      });
+    });
+
+    sheetExecuteBtn?.addEventListener('click', () => {
+      const parsed = state.sheetImport.parsed;
+      const plan = computeSheetImportPlan();
+      if (!parsed || !plan) return;
+
+      if (plan.mode === 'replace') {
+        const ok = window.confirm(
+          `現在の図鑑データ（${state.species.length}件）をすべて置き換えて、${parsed.items.length}件を取り込みます。よろしいですか？`
+        );
+        if (!ok) return;
+      }
+
+      let nextList = plan.mode === 'replace' ? [] : state.species.slice();
+      let added = 0;
+      let updated = 0;
+      let skipped = 0;
+
+      parsed.items.forEach((entry) => {
+        const existing = plan.mode === 'replace' ? null : findExistingSpeciesMatch(entry, nextList);
+        if (existing) {
+          if (plan.mode === 'add') {
+            skipped++;
+            return;
+          }
+          const idx = nextList.findIndex((s) => s.id === existing.id);
+          if (idx >= 0) {
+            nextList[idx] = mergeSpeciesRecord(existing, entry.item);
+            updated++;
+          }
+        } else {
+          nextList.push(normalizeSpeciesItem(entry.item));
+          added++;
+        }
+      });
+
+      state.species = nextList;
+      persistSpecies();
+      renderAll();
+      closeSheetImportModal();
+
+      const summary = [];
+      if (added) summary.push(`新規 ${added}件`);
+      if (updated) summary.push(`更新 ${updated}件`);
+      if (skipped) summary.push(`スキップ ${skipped}件`);
+      showToast(`取り込み完了（${summary.join('・')}）`);
+    });
+
     // Export JSON
     document.getElementById('export-json-btn').addEventListener('click', () => {
       const payload = {
@@ -2664,7 +3061,11 @@
     // Escape closes active modal/drawer
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || !state.unlocked) return;
-      if (!document.getElementById('editor-modal').classList.contains('hidden')) {
+      const sheetImportEl = document.getElementById('sheet-import-modal');
+      if (sheetImportEl && !sheetImportEl.classList.contains('hidden')) {
+        sheetImportEl.classList.add('hidden');
+        document.body.style.overflow = '';
+      } else if (!document.getElementById('editor-modal').classList.contains('hidden')) {
         closeEditorModal();
       } else if (!document.getElementById('detail-modal').classList.contains('hidden')) {
         closeDetailModal();

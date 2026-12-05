@@ -2152,5 +2152,209 @@ body:not([data-admin="true"]) .admin-only {
   backdrop-filter: blur(6px);
 }
 
+/* ==========================================================================
+   CSV / Google Sheets Import Modal
+   ========================================================================== */
+.sheet-import-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.sheet-import-tab {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.sheet-import-tab:hover {
+  color: var(--text-primary);
+}
+
+.sheet-import-tab.active {
+  background: var(--bg-surface);
+  color: var(--accent-marine-text);
+  border-color: var(--border-hairline);
+  box-shadow: var(--shadow-sm);
+}
+
+.sheet-import-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  border: 1px solid var(--border-hairline);
+}
+
+.sheet-import-help {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+.sheet-url-row {
+  display: flex;
+  gap: 8px;
+}
+
+.sheet-url-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  border: 1px solid var(--border-hairline);
+}
+
+.sheet-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.sheet-col-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sheet-col-chip {
+  font-size: 0.7rem;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-marine-soft);
+  color: var(--accent-marine-text);
+  font-weight: 600;
+}
+
+.sheet-col-chip.is-ignored {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.sheet-preview-scroll {
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.sheet-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.sheet-preview-table th,
+.sheet-preview-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-hairline);
+  text-align: left;
+}
+
+.sheet-preview-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-weight: 700;
+  z-index: 1;
+}
+
+.sheet-status-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.sheet-status-pill.is-new {
+  background: var(--accent-land-soft);
+  color: var(--accent-land-text);
+}
+
+.sheet-status-pill.is-update {
+  background: var(--accent-marine-soft);
+  color: var(--accent-marine-text);
+}
+
+.sheet-status-pill.is-skip {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.sheet-mode-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.sheet-mode-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.sheet-mode-option input {
+  display: none;
+}
+
+.sheet-mode-option.active {
+  border-color: var(--accent-marine);
+  background: var(--accent-marine-soft);
+}
+
+.sheet-mode-title {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.sheet-mode-desc {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+@media (max-width: 640px) {
+  .sheet-url-row {
+    flex-direction: column;
+  }
+  .sheet-mode-group {
+    grid-template-columns: 1fr;
+  }
+}
+
+
 
 

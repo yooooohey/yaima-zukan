@@ -1086,6 +1086,803 @@ window.YAEYAMA_SERVICES = (function () {
     };
   }
 
+  // =========================================================================
+  // 6. CSV / Googleスプレッドシート インポート・エクスポート
+  // =========================================================================
+  function detectDelimiter(text) {
+    const firstLineEnd = text.search(/\r?\n/);
+    const sample = firstLineEnd >= 0 ? text.slice(0, firstLineEnd) : text;
+    let inQuotes = false;
+    let tabs = 0;
+    let commas = 0;
+    for (let i = 0; i < sample.length; i++) {
+      const ch = sample[i];
+      if (ch === '"') {
+        inQuotes = !inQuotes;
+      } else if (!inQuotes) {
+        if (ch === '\t') tabs++;
+        else if (ch === ',') commas++;
+      }
+    }
+    return tabs > commas ? '\t' : ',';
+  }
+
+  function parseDelimitedText(rawText) {
+    const cleaned = String(rawText || '').replace(/^\uFEFF/, '');
+    if (!cleaned.trim()) return { delimiter: ',', rows: [] };
+    const delimiter = detectDelimiter(cleaned);
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < cleaned.length; i++) {
+      const ch = cleaned[i];
+      const next = cleaned[i + 1];
+      if (inQuotes) {
+        if (ch === '"' && next === '"') {
+          field += '"';
+          i++;
+        } else if (ch === '"') {
+          inQuotes = false;
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"' && field.length === 0) {
+        inQuotes = true;
+      } else if (ch === delimiter) {
+        row.push(field);
+        field = '';
+      } else if (ch === '\r' && next === '\n') {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = '';
+        i++;
+      } else if (ch === '\n' || ch === '\r') {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = '';
+      } else {
+        field += ch;
+      }
+    }
+    if (field.length > 0 || row.length > 0) {
+      row.push(field);
+      rows.push(row);
+    }
+
+    // 完全に空の末尾行などを除外
+    const nonEmptyRows = rows.filter((r) => r.some((cell) => String(cell || '').trim() !== ''));
+    return { delimiter, rows: nonEmptyRows };
+  }
+
+  async function decodeSpreadsheetFile(file) {
+    const buffer = await file.arrayBuffer();
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+    } catch {
+      try {
+        return new TextDecoder('shift_jis').decode(buffer);
+      } catch {
+        return new TextDecoder('utf-8').decode(buffer);
+      }
+    }
+  }
+
+  function buildGoogleSheetCsvUrls(rawUrl) {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) {
+      throw new Error('URLを入力してください。');
+    }
+    let parsed;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      throw new Error('URLの形式が正しくありません。https:// から始まるURLを入力してください。');
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('http:// または https:// のURLのみ対応しています。');
+    }
+
+    // Google スプレッドシートの「ウェブに公開」URL (/d/e/<PUB_ID>/...)
+    const pubMatch = parsed.pathname.match(/\/spreadsheets\/d\/e\/([a-zA-Z0-9_-]+)/);
+    if (parsed.hostname.includes('docs.google.com') && pubMatch) {
+      const pubId = pubMatch[1];
+      const gid = parsed.searchParams.get('gid') || (parsed.hash.match(/gid=(\d+)/) || [])[1] || '';
+      const params = new URLSearchParams({ output: 'csv' });
+      if (gid) {
+        params.set('gid', gid);
+        params.set('single', 'true');
+      }
+      return [`https://docs.google.com/spreadsheets/d/e/${pubId}/pub?${params.toString()}`];
+    }
+
+    // 通常の Google スプレッドシート URL (/d/<SHEET_ID>/...)
+    const sheetMatch = parsed.pathname.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+    if (parsed.hostname.includes('docs.google.com') && sheetMatch) {
+      const sheetId = sheetMatch[1];
+      const gid = parsed.searchParams.get('gid') || (parsed.hash.match(/gid=(\d+)/) || [])[1] || '';
+      const gidParam = gid ? `&gid=${encodeURIComponent(gid)}` : '';
+      return [
+        `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv${gidParam}`,
+        `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv${gidParam}`
+      ];
+    }
+
+    // その他の直接 CSV URL
+    return [trimmed];
+  }
+
+  async function fetchGoogleSheetCsv(rawUrl) {
+    const urls = buildGoogleSheetCsvUrls(rawUrl);
+    let lastError = null;
+
+    for (const url of urls) {
+      try {
+        const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
+        if (!res.ok) {
+          lastError = new Error(`HTTP ${res.status}`);
+          continue;
+        }
+        const text = await res.text();
+        const head = text.trimStart().slice(0, 200).toLowerCase();
+        if (head.startsWith('<!doctype html') || head.startsWith('<html') || head.includes('accounts.google.com')) {
+          lastError = new Error('スプレッドシートが非公開のためログイン画面が返されました。');
+          continue;
+        }
+        return text;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    throw new Error(
+      `スプレッドシートを読み込めませんでした（${lastError?.message || '接続エラー'}）。` +
+      '共有設定を「リンクを知っている全員（閲覧者）」にするか、「ファイル → 共有 → ウェブに公開（CSV）」のURLを使用してください。非公開のまま取り込む場合は「貼り付け」タブからコピー＆ペーストできます。'
+    );
+  }
+
+  function normalizeHeaderKey(rawHeader) {
+    return String(rawHeader || '')
+      .replace(/^\uFEFF/, '')
+      .replace(/[＊*]/g, '')
+      .replace(/[（(][^）)]*[）)]/g, '')
+      .replace(/[\s　_-]+/g, '')
+      .trim()
+      .toLowerCase();
+  }
+
+  const CSV_HEADER_MAP = {
+    // ID
+    id: 'id',
+    slug: 'id',
+    識別子: 'id',
+    // 名前
+    名前: 'name',
+    和名: 'name',
+    種名: 'name',
+    生物名: 'name',
+    生き物名: 'name',
+    名称: 'name',
+    name: 'name',
+    species: 'name',
+    // 読み
+    読み: 'reading',
+    よみ: 'reading',
+    よみがな: 'reading',
+    読み仮名: 'reading',
+    ふりがな: 'reading',
+    フリガナ: 'reading',
+    カナ: 'reading',
+    reading: 'reading',
+    kana: 'reading',
+    // 方言名
+    方言名: 'localName',
+    八重山方言: 'localName',
+    沖縄方言: 'localName',
+    方言: 'localName',
+    地方名: 'localName',
+    localname: 'localName',
+    dialect: 'localName',
+    // 大区分 / 種類
+    大区分: 'realm',
+    区分: 'realm',
+    種類: 'realm',
+    海陸: 'realm',
+    '海・陸': 'realm',
+    realm: 'realm',
+    // 分類グループ
+    分類: 'category',
+    分類グループ: 'category',
+    生物分類: 'category',
+    カテゴリ: 'category',
+    カテゴリー: 'category',
+    category: 'category',
+    // 一般的な分類
+    一般的な分類: 'commonCategory',
+    一般分類: 'commonCategory',
+    通称分類: 'commonCategory',
+    グループ: 'commonCategory',
+    ぼうず分類: 'commonCategory',
+    commoncategory: 'commonCategory',
+    commongroup: 'commonCategory',
+    // サイズ
+    サイズ: 'size',
+    大きさ: 'size',
+    体長: 'size',
+    全長: 'size',
+    size: 'size',
+    // 学名
+    学名: 'scientificName',
+    scientificname: 'scientificName',
+    scientific: 'scientificName',
+    // 6段階分類
+    界: 'taxKingdom',
+    kingdom: 'taxKingdom',
+    taxkingdom: 'taxKingdom',
+    門: 'taxPhylum',
+    phylum: 'taxPhylum',
+    taxphylum: 'taxPhylum',
+    綱: 'taxClass',
+    class: 'taxClass',
+    taxclass: 'taxClass',
+    目: 'taxOrder',
+    order: 'taxOrder',
+    taxorder: 'taxOrder',
+    科: 'taxFamily',
+    family: 'taxFamily',
+    taxfamily: 'taxFamily',
+    属: 'taxGenus',
+    genus: 'taxGenus',
+    taxgenus: 'taxGenus',
+    // 外国語名
+    外国語名: 'foreignNames',
+    外国語: 'foreignNames',
+    foreignnames: 'foreignNames',
+    英語名: 'englishName',
+    英名: 'englishName',
+    英語: 'englishName',
+    english: 'englishName',
+    englishname: 'englishName',
+    en: 'englishName',
+    中国語名: 'chineseName',
+    中国名: 'chineseName',
+    中国語: 'chineseName',
+    chinese: 'chineseName',
+    chinesename: 'chineseName',
+    zh: 'chineseName',
+    韓国語名: 'koreanName',
+    韓国名: 'koreanName',
+    韓国語: 'koreanName',
+    korean: 'koreanName',
+    koreanname: 'koreanName',
+    ko: 'koreanName',
+    // 本文系
+    基本情報: 'basicInfo',
+    特徴: 'basicInfo',
+    説明: 'basicInfo',
+    解説: 'basicInfo',
+    概要: 'basicInfo',
+    basicinfo: 'basicInfo',
+    description: 'basicInfo',
+    命名由来: 'etymology',
+    名前の由来: 'etymology',
+    由来: 'etymology',
+    語源: 'etymology',
+    etymology: 'etymology',
+    生息域: 'habitat',
+    生息場所: 'habitat',
+    生息地: 'habitat',
+    分布: 'habitat',
+    環境: 'habitat',
+    habitat: 'habitat',
+    生態: 'ecology',
+    行動: 'ecology',
+    習性: 'ecology',
+    食性: 'ecology',
+    ecology: 'ecology',
+    注意点: 'caution',
+    保護状況: 'caution',
+    '保護状況・観察時の注意': 'caution',
+    観察時の注意: 'caution',
+    危険: 'caution',
+    毒: 'caution',
+    備考: 'caution',
+    caution: 'caution',
+    // タグ
+    タグ: 'tags',
+    tags: 'tags',
+    tag: 'tags',
+    // 画像URL
+    画像url: 'imageUrl',
+    写真url: 'imageUrl',
+    サムネイルurl: 'imageUrl',
+    画像: 'imageUrl',
+    写真: 'imageUrl',
+    メディア: 'imageUrl',
+    imageurl: 'imageUrl',
+    photo: 'imageUrl',
+    photourl: 'imageUrl',
+    media: 'imageUrl'
+  };
+
+  const CATEGORY_ALIASES = {
+    魚: '魚類',
+    魚類: '魚類',
+    さかな: '魚類',
+    fish: '魚類',
+    哺乳類: '哺乳類',
+    イルカ: '哺乳類',
+    クジラ: '哺乳類',
+    mammal: '哺乳類',
+    爬虫類: '爬虫類',
+    ウミガメ: '爬虫類',
+    カメ: '爬虫類',
+    ウミヘビ: '爬虫類',
+    reptile: '爬虫類',
+    甲殻類: '甲殻類',
+    エビ: '甲殻類',
+    カニ: '甲殻類',
+    ヤドカリ: '甲殻類',
+    crustacean: '甲殻類',
+    軟体動物: '軟体動物',
+    貝: '軟体動物',
+    貝類: '軟体動物',
+    イカ: '軟体動物',
+    タコ: '軟体動物',
+    ウミウシ: '軟体動物',
+    mollusk: '軟体動物',
+    棘皮動物: '棘皮動物',
+    ウニ: '棘皮動物',
+    ヒトデ: '棘皮動物',
+    ナマコ: '棘皮動物',
+    echinoderm: '棘皮動物',
+    刺胞動物: '刺胞動物',
+    サンゴ: '刺胞動物',
+    クラゲ: '刺胞動物',
+    イソギンチャク: '刺胞動物',
+    cnidarian: '刺胞動物',
+    '海藻・海草': '海藻・海草',
+    海藻: '海藻・海草',
+    海草: '海藻・海草',
+    seaweed: '海藻・海草',
+    動物: '動物',
+    陸生動物: '動物',
+    animal: '動物',
+    昆虫: '昆虫',
+    虫: '昆虫',
+    insect: '昆虫',
+    植物: '植物',
+    花: '植物',
+    木: '植物',
+    草: '植物',
+    plant: '植物',
+    鳥: '鳥',
+    鳥類: '鳥',
+    野鳥: '鳥',
+    bird: '鳥'
+  };
+
+  function parseForeignNamesCell(rawCell, englishName, chineseName, koreanName) {
+    const list = [];
+    const text = String(rawCell || '').trim();
+    if (text) {
+      if (text.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(text);
+          if (Array.isArray(parsed)) {
+            parsed.forEach((f) => {
+              if (f && f.name) {
+                list.push({
+                  country: String(f.country || '').trim(),
+                  language: String(f.language || '外国語').trim(),
+                  langCode: f.langCode || inferLangCode(f.language, f.country),
+                  name: String(f.name).trim()
+                });
+              }
+            });
+          }
+        } catch {
+          // fall through to line parser
+        }
+      }
+      if (list.length === 0) {
+        text
+          .split(/\r?\n|；|;/)
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .forEach((line) => {
+            const pipeParts = line.split(/\s*[|｜]\s*/).filter(Boolean);
+            if (pipeParts.length >= 3) {
+              list.push({
+                country: pipeParts[0],
+                language: pipeParts[1],
+                langCode: inferLangCode(pipeParts[1], pipeParts[0]),
+                name: pipeParts.slice(2).join(' ')
+              });
+            } else if (pipeParts.length === 2) {
+              list.push({
+                country: '',
+                language: pipeParts[0],
+                langCode: inferLangCode(pipeParts[0], ''),
+                name: pipeParts[1]
+              });
+            } else {
+              const colonMatch = line.match(/^([^:：]+)[:：]\s*(.+)$/);
+              if (colonMatch) {
+                const lang = colonMatch[1].trim();
+                list.push({
+                  country: '',
+                  language: lang,
+                  langCode: inferLangCode(lang, ''),
+                  name: colonMatch[2].trim()
+                });
+              } else {
+                list.push({
+                  country: 'アメリカ・イギリス',
+                  language: '英語',
+                  langCode: 'en-US',
+                  name: line
+                });
+              }
+            }
+          });
+      }
+    }
+
+    const pushIfMissing = (nameVal, country, language, langCode) => {
+      const clean = String(nameVal || '').trim();
+      if (!clean) return;
+      if (list.some((f) => f.name.toLowerCase() === clean.toLowerCase())) return;
+      list.push({ country, language, langCode, name: clean });
+    };
+
+    pushIfMissing(englishName, 'アメリカ・イギリス', '英語', 'en-US');
+    pushIfMissing(chineseName, '台湾・中国', '中国語', 'zh-TW');
+    pushIfMissing(koreanName, '韓国', '韓国語', 'ko-KR');
+    return list;
+  }
+
+  function parseMediaCell(rawCell, idPrefix) {
+    const text = String(rawCell || '').trim();
+    if (!text) return [];
+    const urls = text
+      .split(/\r?\n|\s*[|｜]\s*/)
+      .map((u) => u.trim())
+      .filter((u) => /^https?:\/\//i.test(u));
+
+    return urls.map((url, idx) => {
+      const drive = parseGoogleDriveUrl(url);
+      if (drive) {
+        return {
+          id: `m-csv-${idPrefix}-${idx}`,
+          type: 'image',
+          src: drive.imageSrc,
+          caption: '',
+          isThumbnail: idx === 0,
+          storageProvider: 'google_drive',
+          providerFileId: drive.fileId
+        };
+      }
+      const isVideo = /\.(mp4|webm|mov)(\?|$)/i.test(url);
+      return {
+        id: `m-csv-${idPrefix}-${idx}`,
+        type: isVideo ? 'video' : 'image',
+        src: url,
+        caption: '',
+        isThumbnail: !isVideo && idx === 0,
+        storageProvider: 'url',
+        providerFileId: ''
+      };
+    });
+  }
+
+  function parseSpeciesFromDelimited(rawText, taxonomy) {
+    const { delimiter, rows } = parseDelimitedText(rawText);
+    if (rows.length < 2) {
+      throw new Error('1行目にヘッダー（列名）、2行目以降にデータが必要です。');
+    }
+
+    const headerRow = rows[0];
+    const colFieldByIndex = [];
+    const recognizedColumns = [];
+    const unrecognizedColumns = [];
+
+    headerRow.forEach((rawHeader, idx) => {
+      const key = normalizeHeaderKey(rawHeader);
+      const field = CSV_HEADER_MAP[key] || null;
+      colFieldByIndex[idx] = field;
+      if (field) {
+        recognizedColumns.push({ index: idx, header: String(rawHeader || '').trim(), field });
+      } else if (String(rawHeader || '').trim()) {
+        unrecognizedColumns.push(String(rawHeader || '').trim());
+      }
+    });
+
+    if (!colFieldByIndex.includes('name')) {
+      throw new Error('「名前」（または 和名 / name）の列が見つかりません。1行目に列名を入れてください。');
+    }
+
+    const marineCategories = (taxonomy?.marineCategories || []).map((c) => c.id);
+    const terrestrialCategories = (taxonomy?.terrestrialCategories || []).map((c) => c.id);
+    const commonPresets = taxonomy?.marineCommonCategories || [];
+
+    const parsedItems = [];
+    const warnings = [];
+    const now = Date.now();
+
+    for (let r = 1; r < rows.length; r++) {
+      const row = rows[r];
+      const rec = {};
+      colFieldByIndex.forEach((field, idx) => {
+        if (!field) return;
+        const val = row[idx] !== undefined ? String(row[idx]).trim() : '';
+        if (val !== '' && !rec[field]) {
+          rec[field] = val;
+        }
+      });
+
+      if (!rec.name) {
+        warnings.push(`${r + 1}行目: 「名前」が空欄のためスキップしました。`);
+        continue;
+      }
+
+      // 区分・分類・一般的な分類の自動推論
+      const rawRealm = (rec.realm || '').trim();
+      const rawCat = (rec.category || '').trim();
+      const rawCommon = (rec.commonCategory || '').trim();
+
+      let realm = '';
+      let category = CATEGORY_ALIASES[rawCat] || CATEGORY_ALIASES[rawCat.toLowerCase()] || rawCat;
+      const matchedPreset = commonPresets.find(
+        (p) => p.id === rawCommon || p.label === rawCommon
+      );
+
+      if (/^(marine|海|海洋|海洋生物|海の生き物)$/i.test(rawRealm)) {
+        realm = 'marine';
+      } else if (/^(terrestrial|陸|陸生|陸生生物|陸の生き物)$/i.test(rawRealm)) {
+        realm = 'terrestrial';
+      } else if (terrestrialCategories.includes(CATEGORY_ALIASES[rawRealm] || rawRealm)) {
+        realm = 'terrestrial';
+        if (!category) category = CATEGORY_ALIASES[rawRealm] || rawRealm;
+      } else if (marineCategories.includes(CATEGORY_ALIASES[rawRealm] || rawRealm)) {
+        realm = 'marine';
+        if (!category) category = CATEGORY_ALIASES[rawRealm] || rawRealm;
+      }
+
+      if (!realm) {
+        if (terrestrialCategories.includes(category)) {
+          realm = 'terrestrial';
+        } else if (marineCategories.includes(category) || matchedPreset || rawCommon) {
+          realm = 'marine';
+        } else {
+          realm = 'marine';
+        }
+      }
+
+      if (realm === 'marine') {
+        if (!marineCategories.includes(category)) {
+          if (matchedPreset && matchedPreset.parentCategory) {
+            category = matchedPreset.parentCategory;
+          } else {
+            category = '魚類';
+          }
+        }
+      } else {
+        if (!terrestrialCategories.includes(category)) {
+          category = '動物';
+        }
+      }
+
+      const commonCategory = realm === 'marine' ? rawCommon : '';
+      const idBase = rec.id || `sp-csv-${now}-${r}`;
+      const tags = rec.tags
+        ? Array.from(
+            new Set(
+              rec.tags
+                .split(/[,、;；|｜\s]+/)
+                .map((t) => t.trim())
+                .filter(Boolean)
+            )
+          )
+        : [];
+      const foreignNames = parseForeignNamesCell(
+        rec.foreignNames,
+        rec.englishName,
+        rec.chineseName,
+        rec.koreanName
+      );
+      const media = parseMediaCell(rec.imageUrl, `${now}-${r}`);
+
+      parsedItems.push({
+        _rowNumber: r + 1,
+        _hasExplicitId: Boolean(rec.id),
+        item: {
+          id: idBase,
+          name: rec.name,
+          reading: rec.reading || '',
+          localName: rec.localName || '',
+          realm,
+          category,
+          commonCategory,
+          marineZone: null,
+          size: rec.size || '',
+          taxonomy: {
+            kingdom: rec.taxKingdom || '',
+            phylum: rec.taxPhylum || '',
+            class: rec.taxClass || '',
+            order: rec.taxOrder || '',
+            family: rec.taxFamily || '',
+            genus: rec.taxGenus || ''
+          },
+          scientificName: rec.scientificName || '',
+          foreignNames,
+          basicInfo: rec.basicInfo || '',
+          etymology: rec.etymology || '',
+          habitat: rec.habitat || '',
+          ecology: rec.ecology || '',
+          caution: rec.caution || '',
+          tags,
+          media,
+          comments: []
+        }
+      });
+    }
+
+    if (parsedItems.length === 0) {
+      throw new Error('取り込み可能なデータ行がありませんでした。');
+    }
+
+    return {
+      delimiter,
+      items: parsedItems,
+      recognizedColumns,
+      unrecognizedColumns,
+      warnings
+    };
+  }
+
+  function escapeCsvCell(val) {
+    const str = String(val === undefined || val === null ? '' : val);
+    if (/[",\r\n]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
+  const CSV_EXPORT_HEADERS = [
+    'ID',
+    '名前',
+    '読み',
+    '方言名',
+    '大区分',
+    '分類',
+    '一般的な分類',
+    'サイズ',
+    '学名',
+    '界',
+    '門',
+    '綱',
+    '目',
+    '科',
+    '属',
+    '外国語名',
+    '基本情報',
+    '命名由来',
+    '生息域',
+    '生態',
+    '注意点',
+    'タグ',
+    '画像URL'
+  ];
+
+  function speciesListToCsv(speciesList) {
+    const lines = [CSV_EXPORT_HEADERS.map(escapeCsvCell).join(',')];
+    (speciesList || []).forEach((sp) => {
+      const tax = sp.taxonomy || {};
+      const foreignText = (sp.foreignNames || [])
+        .map((f) => [f.country || '', f.language || '外国語', f.name || ''].join(' | '))
+        .join('\n');
+      const mediaText = (sp.media || [])
+        .map((m) => m.src || '')
+        .filter((u) => /^https?:\/\//i.test(u))
+        .join('\n');
+      const row = [
+        sp.id || '',
+        sp.name || '',
+        sp.reading || '',
+        sp.localName || '',
+        sp.realm === 'terrestrial' ? '陸生生物' : '海洋生物',
+        sp.category || '',
+        sp.realm === 'marine' ? (sp.commonCategory || '') : '',
+        sp.size || '',
+        sp.scientificName || '',
+        tax.kingdom || '',
+        tax.phylum || '',
+        tax.class || '',
+        tax.order || '',
+        tax.family || '',
+        tax.genus || '',
+        foreignText,
+        sp.basicInfo || '',
+        sp.etymology || '',
+        sp.habitat || '',
+        sp.ecology || '',
+        sp.caution || '',
+        (sp.tags || []).join(', '),
+        mediaText
+      ];
+      lines.push(row.map(escapeCsvCell).join(','));
+    });
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
+  function buildCsvTemplate() {
+    const samples = [
+      {
+        id: 'debasuzumedai',
+        name: 'デバスズメダイ',
+        reading: 'でばすずめだい',
+        localName: 'アオビチャー',
+        realm: 'marine',
+        category: '魚類',
+        commonCategory: 'スズメダイ・熱帯魚',
+        size: '全長 約8cm',
+        scientificName: 'Chromis viridis',
+        taxonomy: {
+          kingdom: '動物界',
+          phylum: '脊索動物門',
+          class: '条鰭綱',
+          order: 'スズキ目',
+          family: 'スズメダイ科',
+          genus: 'スズメダイ属'
+        },
+        foreignNames: [
+          { country: 'アメリカ・イギリス', language: '英語', name: 'Blue-green Chromis' }
+        ],
+        basicInfo: '淡い青緑色に輝く小型の熱帯魚。枝サンゴの上で大きな群れをつくる。',
+        etymology: '口先の歯がわずかに突き出して見えることに由来。',
+        habitat: '石垣島・竹富島周辺の浅いサンゴ礁（礁池・礁原）',
+        ecology: '動物プランクトンを食べ、危険が迫ると一斉に枝サンゴの隙間へ隠れる。',
+        caution: '',
+        tags: ['石垣島', 'サンゴ礁', '群れ'],
+        media: []
+      },
+      {
+        id: 'ryukyu-akashobin',
+        name: 'リュウキュウアカショウビン',
+        reading: 'りゅうきゅうあかしょうびん',
+        localName: 'クカル',
+        realm: 'terrestrial',
+        category: '鳥',
+        commonCategory: '',
+        size: '全長 約27cm',
+        scientificName: 'Halcyon coromanda bangsi',
+        taxonomy: {
+          kingdom: '動物界',
+          phylum: '脊索動物門',
+          class: '鳥綱',
+          order: 'ブッポウソウ目',
+          family: 'カワセミ科',
+          genus: 'ショウビン属'
+        },
+        foreignNames: [
+          { country: 'アメリカ・イギリス', language: '英語', name: 'Ruddy Kingfisher' }
+        ],
+        basicInfo: '全身が燃えるような赤橙色の夏鳥。「キョロロロー」という特徴的な声で鳴く。',
+        etymology: '赤い体色と、カワセミ類の古名「ショウビン」に由来。',
+        habitat: '石垣島・西表島の亜熱帯林・渓流沿い',
+        ecology: '春〜夏に渡来して繁殖し、カニ・カエル・トカゲ・昆虫などを捕食する。',
+        caution: '',
+        tags: ['石垣島', '西表島', '夏鳥', '森'],
+        media: []
+      }
+    ];
+    return speciesListToCsv(samples);
+  }
+
   return {
     inferLangCode,
     speak,
@@ -1103,6 +1900,13 @@ window.YAEYAMA_SERVICES = (function () {
     syncPushToSupabase,
     pullAllFromSupabase,
     autofillSpeciesByName,
-    identifySpeciesFromImage
+    identifySpeciesFromImage,
+    parseDelimitedText,
+    decodeSpreadsheetFile,
+    buildGoogleSheetCsvUrls,
+    fetchGoogleSheetCsv,
+    parseSpeciesFromDelimited,
+    speciesListToCsv,
+    buildCsvTemplate
   };
 })();
