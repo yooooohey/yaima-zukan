@@ -898,68 +898,355 @@ window.YAEYAMA_SERVICES = (function () {
     return `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`;
   }
 
-  async function searchImages(query, settings) {
+  function isValidPhotoUrl(url) {
+    if (!url || !/^https?:\/\//i.test(url)) return false;
+    if (/\.(svg|ogv|ogg|webm|pdf|tif|tiff)(\?|$)/i.test(url)) return false;
+    if (/flag_of_|_map\.|range_map|distribution_map|commons-logo|wikipedia-logo|ambox/i.test(url)) return false;
+    return true;
+  }
+
+  function upgradeInatPhotoUrl(url, size = 'large') {
+    if (!url) return '';
+    return String(url).replace(/\/(square|small|medium|thumb)\./i, `/${size}.`);
+  }
+
+  async function fetchINaturalistPhotos(scientificName, fallbackName) {
+    const sci = String(scientificName || '').trim();
+    const fallback = String(fallbackName || '').trim();
+    const q = sci || fallback;
+    if (!q) return [];
+
+    try {
+      const searchUrl =
+        `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(q)}` +
+        `&rank=species,subspecies,variety,genus&per_page=5&locale=ja`;
+      const res = await fetch(searchUrl, { mode: 'cors', credentials: 'omit' });
+      if (!res.ok) return [];
+      const data = await res.json();
+      const results = Array.isArray(data?.results) ? data.results : [];
+      if (results.length === 0) return [];
+
+      // 学名の完全一致を最優先
+      let taxon =
+        (sci && results.find((r) => String(r.name || '').trim().toLowerCase() === sci.toLowerCase())) ||
+        results[0];
+
+      // 詳細APIから taxon_photos（厳選された複数写真）を取得
+      let photoList = [];
+      if (taxon.id) {
+        try {
+          const detailRes = await fetch(`https://api.inaturalist.org/v1/taxa/${taxon.id}`, {
+            mode: 'cors',
+            credentials: 'omit'
+          });
+          if (detailRes.ok) {
+            const detailData = await detailRes.json();
+            const fullTaxon = detailData?.results?.[0];
+            if (fullTaxon) {
+              taxon = fullTaxon;
+              if (Array.isArray(fullTaxon.taxon_photos)) {
+                photoList = fullTaxon.taxon_photos.map((tp) => tp?.photo).filter(Boolean);
+              }
+            }
+          }
+        } catch {
+          // fallback to default_photo
+        }
+      }
+
+      if (photoList.length === 0 && taxon.default_photo) {
+        photoList = [taxon.default_photo];
+      }
+
+      const seen = new Set();
+      const items = [];
+      for (const photo of photoList) {
+        const rawUrl = photo.large_url || photo.medium_url || photo.url || '';
+        const imageUrl = upgradeInatPhotoUrl(rawUrl, 'large');
+        const thumbUrl = upgradeInatPhotoUrl(photo.medium_url || rawUrl, 'medium');
+        if (!isValidPhotoUrl(imageUrl) || seen.has(imageUrl)) continue;
+        seen.add(imageUrl);
+        items.push({
+          title: `${taxon.preferred_common_name || taxon.name || q} (${taxon.name || ''})`.replace(/\s*\(\)$/, ''),
+          imageUrl,
+          thumbnailUrl: thumbUrl || imageUrl,
+          contextLink: taxon.id ? `https://www.inaturalist.org/taxa/${taxon.id}` : 'https://www.inaturalist.org/',
+          source: 'iNaturalist',
+          attribution: photo.attribution || ''
+        });
+        if (items.length >= 6) break;
+      }
+      return items;
+    } catch {
+      return [];
+    }
+  }
+
+  async function fetchWikipediaSummaryPhoto(langSubdomain, title, sourceLabel) {
+    const clean = String(title || '').trim();
+    if (!clean) return null;
+    try {
+      const apiUrl = `https://${langSubdomain}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(clean.replace(/\s+/g, '_'))}`;
+      const res = await fetch(apiUrl, { mode: 'cors', credentials: 'omit' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const imageUrl = data?.originalimage?.source || data?.thumbnail?.source || '';
+      const thumbUrl = data?.thumbnail?.source || imageUrl;
+      if (!isValidPhotoUrl(imageUrl)) return null;
+      return {
+        title: data.title || clean,
+        imageUrl,
+        thumbnailUrl: thumbUrl,
+        contextLink: data?.content_urls?.desktop?.page || `https://${langSubdomain}.wikipedia.org/wiki/${encodeURIComponent(clean)}`,
+        source: sourceLabel,
+        attribution: `${sourceLabel} (${data.title || clean})`
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchWikipediaSearchPhotos(langSubdomain, query, sourceLabel) {
+    const clean = String(query || '').trim();
+    if (!clean) return [];
+    try {
+      const apiUrl =
+        `https://${langSubdomain}.wikipedia.org/w/api.php?action=query&generator=search` +
+        `&gsrsearch=${encodeURIComponent(clean)}&gsrlimit=3&prop=pageimages|info` +
+        `&piprop=original|thumbnail&pithumbsize=800&inprop=url&format=json&origin=*`;
+      const res = await fetch(apiUrl, { mode: 'cors', credentials: 'omit' });
+      if (!res.ok) return [];
+      const data = await res.json();
+      const pages = Object.values(data?.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+      return pages
+        .map((p) => {
+          const imageUrl = p.original?.source || p.thumbnail?.source || '';
+          const thumbUrl = p.thumbnail?.source || imageUrl;
+          if (!isValidPhotoUrl(imageUrl)) return null;
+          return {
+            title: p.title || clean,
+            imageUrl,
+            thumbnailUrl: thumbUrl,
+            contextLink: p.fullurl || '',
+            source: sourceLabel,
+            attribution: `${sourceLabel} (${p.title || clean})`
+          };
+        })
+        .filter(Boolean);
+    } catch {
+      return [];
+    }
+  }
+
+  async function fetchWikipediaPhotos(scientificName, japaneseName) {
+    const sci = String(scientificName || '').trim();
+    const jp = String(japaneseName || '').trim();
+    if (!sci && !jp) return [];
+
+    const tasks = [];
+    if (sci) tasks.push(fetchWikipediaSummaryPhoto('en', sci, 'Wikipedia (EN)'));
+    if (jp) tasks.push(fetchWikipediaSummaryPhoto('ja', jp, 'Wikipedia (JA)'));
+    if (sci && !jp) tasks.push(fetchWikipediaSummaryPhoto('ja', sci, 'Wikipedia (JA)'));
+
+    const settled = await Promise.allSettled(tasks);
+    const items = [];
+    const seen = new Set();
+    settled.forEach((r) => {
+      if (r.status === 'fulfilled' && r.value && !seen.has(r.value.imageUrl)) {
+        seen.add(r.value.imageUrl);
+        items.push(r.value);
+      }
+    });
+
+    // 要約で取得できなかった場合は検索APIで補完
+    if (items.length === 0) {
+      const fallbackTasks = [];
+      if (sci) fallbackTasks.push(fetchWikipediaSearchPhotos('en', sci, 'Wikipedia (EN)'));
+      if (jp) fallbackTasks.push(fetchWikipediaSearchPhotos('ja', jp, 'Wikipedia (JA)'));
+      const fbSettled = await Promise.allSettled(fallbackTasks);
+      fbSettled.forEach((r) => {
+        if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+          r.value.forEach((it) => {
+            if (!seen.has(it.imageUrl)) {
+              seen.add(it.imageUrl);
+              items.push(it);
+            }
+          });
+        }
+      });
+    }
+
+    return items.slice(0, 4);
+  }
+
+  async function searchBioDatabasePhotos({ scientificName = '', name = '', query = '' } = {}) {
+    const sci = String(scientificName || '').trim();
+    const jp = String(name || '').trim();
+    const q = String(query || '').trim();
+    const inatQuerySci = sci || (/^[A-Za-z][a-z]+(?:\s+[a-z-]+){1,2}$/.test(q) ? q : '');
+    const inatFallback = jp || q;
+
+    const [inatRes, wikiRes] = await Promise.allSettled([
+      fetchINaturalistPhotos(inatQuerySci, inatFallback),
+      fetchWikipediaPhotos(inatQuerySci || q, jp || (!inatQuerySci ? q : ''))
+    ]);
+
+    const combined = [];
+    const seen = new Set();
+    const sources = [];
+
+    if (inatRes.status === 'fulfilled' && inatRes.value.length > 0) {
+      sources.push('iNaturalist');
+      inatRes.value.forEach((it) => {
+        if (!seen.has(it.imageUrl)) {
+          seen.add(it.imageUrl);
+          combined.push(it);
+        }
+      });
+    }
+    if (wikiRes.status === 'fulfilled' && wikiRes.value.length > 0) {
+      sources.push('Wikipedia');
+      wikiRes.value.forEach((it) => {
+        if (!seen.has(it.imageUrl)) {
+          seen.add(it.imageUrl);
+          combined.push(it);
+        }
+      });
+    }
+
+    return { items: combined, sources };
+  }
+
+  async function autoFetchSpeciesPhoto(species, settings) {
+    const sci = String(species?.scientificName || '').trim();
+    const jp = String(species?.name || '').trim();
+    if (!sci && !jp) {
+      return { ok: false, message: '学名または名前を入力してください。', media: null, candidates: [] };
+    }
+
+    const bio = await searchBioDatabasePhotos({ scientificName: sci, name: jp });
+    if (!bio.items || bio.items.length === 0) {
+      return {
+        ok: false,
+        message: `iNaturalist / Wikipedia から「${sci || jp}」の写真が見つかりませんでした。`,
+        media: null,
+        candidates: []
+      };
+    }
+
+    const best = bio.items[0];
+    const media = await importImageUrlToMedia(best.imageUrl, jp || sci, settings);
+    if (!media.caption) {
+      media.caption = best.attribution
+        ? `出典: ${best.source} / ${best.attribution}`
+        : `出典: ${best.source}`;
+    }
+
+    return {
+      ok: true,
+      media,
+      picked: best,
+      candidates: bio.items,
+      sources: bio.sources,
+      warning: media.uploadWarning || ''
+    };
+  }
+
+  async function searchImages(query, settings, options = {}) {
     const q = (query || '').trim();
-    const googleImagesUrl = getGoogleImageSearchPageUrl(q);
-    if (!q) {
+    const sci = String(options.scientificName || '').trim();
+    const jp = String(options.name || '').trim();
+    const mode = options.source || 'all'; // 'all' | 'biodb' | 'google'
+    const googleImagesUrl = getGoogleImageSearchPageUrl(q || sci || jp);
+    if (!q && !sci && !jp) {
       return { provider: 'none', googleImagesUrl, items: [] };
     }
 
-    // 1. サーバー側 Edge Function (image-search -> Google Custom Search API)
-    if (settings.imageSearchUrl) {
+    const items = [];
+    const seen = new Set();
+    const providersUsed = [];
+    const pushUnique = (list) => {
+      (list || []).forEach((it) => {
+        if (it && it.imageUrl && !seen.has(it.imageUrl)) {
+          seen.add(it.imageUrl);
+          items.push(it);
+        }
+      });
+    };
+
+    // 1. iNaturalist + Wikipedia 公開API（学名・和名から高精度取得）
+    if (mode === 'all' || mode === 'biodb') {
+      const bio = await searchBioDatabasePhotos({ scientificName: sci, name: jp, query: q });
+      if (bio.items.length > 0) {
+        pushUnique(bio.items);
+        providersUsed.push(...bio.sources);
+      }
+    }
+
+    // 2. サーバー側 Edge Function (image-search -> Google Custom Search API)
+    if ((mode === 'all' || mode === 'google') && settings.imageSearchUrl) {
       try {
         const res = await fetch(settings.imageSearchUrl, {
           method: 'POST',
           headers: buildEdgeHeaders(settings, true),
-          body: JSON.stringify({ query: q })
+          body: JSON.stringify({ query: q || sci || jp })
         });
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.items) && data.items.length > 0) {
-            return {
-              provider: data.provider || 'google_cse',
-              googleImagesUrl,
-              items: data.items
-            };
+            pushUnique(
+              data.items.map((it) => ({
+                ...it,
+                source: it.source || 'Google'
+              }))
+            );
+            providersUsed.push('Google');
           }
         }
       } catch {
-        // fall through to public Wikimedia search
+        // fall through
       }
     }
 
-    // 2. フォールバック: Wikimedia Commons 公開画像検索API（CORS対応）
-    try {
-      const apiUrl =
-        `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6` +
-        `&gsrsearch=${encodeURIComponent(q)}&gsrlimit=8&prop=imageinfo&iiprop=url|mime` +
-        `&iiurlwidth=640&format=json&origin=*`;
-      const res = await fetch(apiUrl);
-      if (res.ok) {
-        const data = await res.json();
-        const pages = Object.values(data?.query?.pages || {});
-        const items = pages
-          .map((p) => {
-            const info = p.imageinfo?.[0];
-            if (!info || !info.mime?.startsWith('image/')) return null;
-            return {
-              title: String(p.title || '').replace(/^File:/, ''),
-              imageUrl: info.thumburl || info.url,
-              thumbnailUrl: info.thumburl || info.url,
-              contextLink: info.descriptionurl || '',
-              source: 'Wikimedia Commons'
-            };
-          })
-          .filter(Boolean);
-        if (items.length > 0) {
-          return { provider: 'wikimedia', googleImagesUrl, items };
+    // 3. フォールバック: Wikimedia Commons 公開画像検索API（候補が少ない場合のみ補完）
+    if (items.length < 4 && (mode === 'all' || mode === 'google')) {
+      try {
+        const apiUrl =
+          `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6` +
+          `&gsrsearch=${encodeURIComponent(sci || q || jp)}&gsrlimit=6&prop=imageinfo&iiprop=url|mime` +
+          `&iiurlwidth=640&format=json&origin=*`;
+        const res = await fetch(apiUrl);
+        if (res.ok) {
+          const data = await res.json();
+          const pages = Object.values(data?.query?.pages || {});
+          const wikiCommons = pages
+            .map((p) => {
+              const info = p.imageinfo?.[0];
+              if (!info || !info.mime?.startsWith('image/') || !isValidPhotoUrl(info.thumburl || info.url)) return null;
+              return {
+                title: String(p.title || '').replace(/^File:/, ''),
+                imageUrl: info.thumburl || info.url,
+                thumbnailUrl: info.thumburl || info.url,
+                contextLink: info.descriptionurl || '',
+                source: 'Wikimedia Commons'
+              };
+            })
+            .filter(Boolean);
+          if (wikiCommons.length > 0) {
+            pushUnique(wikiCommons);
+            providersUsed.push('Wikimedia Commons');
+          }
         }
+      } catch {
+        // offline or blocked
       }
-    } catch {
-      // offline or blocked
     }
 
-    return { provider: 'web_link', googleImagesUrl, items: [] };
+    return {
+      provider: providersUsed.length > 0 ? providersUsed.join(' + ') : 'web_link',
+      googleImagesUrl,
+      items
+    };
   }
 
   async function importImageUrlToMedia(imageUrl, label, settings) {
@@ -1896,6 +2183,8 @@ window.YAEYAMA_SERVICES = (function () {
     getDriveFolderUrl,
     parseGoogleDriveUrl,
     getGoogleImageSearchPageUrl,
+    searchBioDatabasePhotos,
+    autoFetchSpeciesPhoto,
     searchImages,
     importImageUrlToMedia,
     testSupabaseConnection,

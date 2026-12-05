@@ -79,6 +79,12 @@
       parsed: null,
       sourceLabel: ''
     },
+    syncStatus: {
+      text: 'ローカル保存',
+      tone: 'idle',
+      updatedAt: ''
+    },
+    imageSearchSource: 'all',
     deferredInstallPrompt: null
   };
 
@@ -262,22 +268,28 @@
     }
   }
 
+  const SYNC_STATUS_ICONS = {
+    ok: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="m9.5 14 2 2 4-4"/></svg>',
+    busy: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
+    warn: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 11v3"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>',
+    idle: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>'
+  };
+
   function setSyncStatus(text, tone = 'idle') {
-    const el = document.getElementById('sync-status-pill');
-    if (!el) return;
-    el.textContent = text;
-    if (tone === 'ok') {
-      el.style.background = 'var(--accent-land-soft)';
-      el.style.color = 'var(--accent-land-text)';
-    } else if (tone === 'warn') {
-      el.style.background = 'var(--accent-warn-soft)';
-      el.style.color = 'var(--accent-warn)';
-    } else if (tone === 'busy') {
-      el.style.background = 'var(--accent-marine-soft)';
-      el.style.color = 'var(--accent-marine-text)';
-    } else {
-      el.style.background = 'var(--bg-subtle)';
-      el.style.color = 'var(--text-secondary)';
+    const validTone = SYNC_STATUS_ICONS[tone] ? tone : 'idle';
+    const timeLabel = validTone === 'ok' ? formatNow().slice(11, 16) : state.syncStatus.updatedAt;
+    state.syncStatus = { text: text || 'ローカル保存', tone: validTone, updatedAt: timeLabel };
+
+    const btn = document.getElementById('sync-status-btn');
+    const iconEl = document.getElementById('sync-status-icon');
+    if (btn) {
+      btn.dataset.syncState = validTone;
+      const fullLabel = timeLabel && validTone === 'ok' ? `${text}（${timeLabel}）` : text;
+      btn.title = `同期保存状態: ${fullLabel}`;
+      btn.setAttribute('aria-label', `同期保存状態: ${fullLabel}`);
+    }
+    if (iconEl) {
+      iconEl.innerHTML = SYNC_STATUS_ICONS[validTone];
     }
   }
 
@@ -1634,10 +1646,10 @@
   }
 
   function buildDefaultImageSearchQuery() {
-    const name = document.getElementById('edit-name')?.value.trim() || '';
     const sci = document.getElementById('edit-sci-name')?.value.trim() || '';
-    if (name && sci) return `${name} ${sci}`;
-    if (name) return `${name} 八重山`;
+    const name = document.getElementById('edit-name')?.value.trim() || '';
+    if (sci) return sci;
+    if (name) return name;
     return '';
   }
 
@@ -1658,7 +1670,7 @@
     } else if (!qInput.value.trim()) {
       const statusEl = document.getElementById('image-search-status');
       const gridEl = document.getElementById('image-search-grid');
-      if (statusEl) statusEl.textContent = '画像が未登録です。上の「名前」を入力するか、検索欄から Google イメージ検索して画像を選択・登録できます。';
+      if (statusEl) statusEl.textContent = '学名または名前を入力して iNaturalist / Wikipedia / Google から写真を検索・保存できます。';
       if (gridEl) gridEl.innerHTML = '';
     }
   }
@@ -1668,54 +1680,70 @@
     const statusEl = document.getElementById('image-search-status');
     const gridEl = document.getElementById('image-search-grid');
     const runBtn = document.getElementById('image-search-run-btn');
+    const editSci = document.getElementById('edit-sci-name')?.value.trim() || '';
+    const editName = document.getElementById('edit-name')?.value.trim() || '';
     const query = (qInput?.value || '').trim() || buildDefaultImageSearchQuery();
 
-    if (!query) {
-      if (statusEl) statusEl.textContent = '検索キーワード（生き物の名前や学名）を入力してください。';
+    if (!query && !editSci && !editName) {
+      if (statusEl) statusEl.textContent = '検索キーワード（学名または生き物の名前）を入力してください。';
       qInput?.focus();
       return;
     }
-    if (qInput) qInput.value = query;
+    if (qInput && !qInput.value.trim()) qInput.value = query;
     updateGoogleImagesExternalLink(query);
 
     if (runBtn) runBtn.disabled = true;
-    if (statusEl) statusEl.textContent = `「${query}」の画像候補を検索中...`;
+    const sourceMode = state.imageSearchSource || 'all';
+    const sourceDesc =
+      sourceMode === 'biodb'
+        ? 'iNaturalist / Wikipedia'
+        : sourceMode === 'google'
+        ? 'Google / Wikimedia'
+        : 'iNaturalist / Wikipedia / Google';
+    if (statusEl) statusEl.textContent = `「${query}」を ${sourceDesc} から検索中...`;
     if (gridEl) gridEl.innerHTML = '';
 
-    const result = await SERVICES.searchImages(query, state.settings);
+    const result = await SERVICES.searchImages(query, state.settings, {
+      scientificName: editSci || (/^[A-Za-z][a-z]+(?:\s+[a-z-]+){1,2}$/.test(query) ? query : ''),
+      name: editName || (query !== editSci ? query : ''),
+      source: sourceMode
+    });
     if (runBtn) runBtn.disabled = false;
 
     if (!result.items || result.items.length === 0) {
       if (statusEl) {
         statusEl.textContent =
-          '自動候補を取得できませんでした。「Google画像検索を開く ↗」から画像を探し、URLを下の欄へ貼り付けて追加できます。';
+          '写真候補を取得できませんでした。学名（例: Mobula alfredi）で検索するか、「Google画像検索を開く ↗」からURLを貼り付けてください。';
       }
       return;
     }
 
-    const providerText =
-      result.provider === 'google_cse'
-        ? 'Google イメージ検索結果'
-        : '画像候補（Wikimedia Commons / Google CSE未設定時フォールバック）';
     if (statusEl) {
-      statusEl.textContent = `${providerText}：${result.items.length}件 — 登録したい画像を選択してください`;
+      statusEl.textContent = `取得元（${result.provider}）：${result.items.length}件 — 登録したい写真を選択してください`;
     }
 
     gridEl.innerHTML = result.items
-      .map(
-        (it, idx) => `
+      .map((it, idx) => {
+        const srcName = it.source || 'Web';
+        const srcCls = srcName.includes('iNaturalist')
+          ? 'is-inat'
+          : srcName.includes('Wikipedia')
+          ? 'is-wiki'
+          : '';
+        return `
         <div class="image-search-card">
           <div class="image-search-thumb">
             <img src="${escapeHtml(it.thumbnailUrl || it.imageUrl)}" alt="${escapeHtml(it.title)}" loading="lazy" />
+            <span class="image-search-source-badge ${srcCls}">${escapeHtml(srcName)}</span>
           </div>
           <div class="image-search-meta">
-            <div class="image-search-title" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
+            <div class="image-search-title" title="${escapeHtml(it.attribution || it.title)}">${escapeHtml(it.title)}</div>
             <button type="button" class="btn btn-primary btn-sm" style="padding:4px 6px;font-size:0.72rem;width:100%;" data-pick-search-img="${idx}">
-              この画像を登録
+              この画像を保存・登録
             </button>
           </div>
-        </div>`
-      )
+        </div>`;
+      })
       .join('');
 
     gridEl.querySelectorAll('[data-pick-search-img]').forEach((btn) => {
@@ -1727,6 +1755,11 @@
         try {
           const spName = document.getElementById('edit-name')?.value.trim() || query;
           const newMedia = await SERVICES.importImageUrlToMedia(picked.imageUrl, spName, state.settings);
+          if (!newMedia.caption && picked.source) {
+            newMedia.caption = picked.attribution
+              ? `出典: ${picked.source} / ${picked.attribution}`
+              : `出典: ${picked.source}`;
+          }
           // Remove default placeholder icon if present
           state.editorMedia = state.editorMedia.filter(
             (m) => !(m.caption === '画像未設定' || String(m.src).endsWith('/icon.svg'))
@@ -1741,16 +1774,71 @@
           document.getElementById('image-search-panel')?.classList.add('hidden');
           showToast(
             newMedia.storageProvider === 'google_drive'
-              ? '選択した画像をGoogleドライブへ保存・登録しました'
-              : warn || '選択した画像を登録しました（保存ボタンで図鑑に反映されます）'
+              ? `${picked.source || '検索'}の画像をGoogleドライブへ保存・登録しました`
+              : warn || `${picked.source || '検索'}の画像を登録しました（保存ボタンで図鑑に反映されます）`
           );
         } catch {
           btn.disabled = false;
-          btn.textContent = 'この画像を登録';
+          btn.textContent = 'この画像を保存・登録';
           showToast('画像の登録に失敗しました');
         }
       });
     });
+  }
+
+  async function handleAutoFetchBioPhoto() {
+    const sci = document.getElementById('edit-sci-name')?.value.trim() || '';
+    const name = document.getElementById('edit-name')?.value.trim() || '';
+    const btn = document.getElementById('auto-fetch-bio-photo-btn');
+    if (!sci && !name) {
+      showToast('先に「学名」または「名前」を入力してください');
+      document.getElementById('edit-sci-name')?.focus();
+      return;
+    }
+
+    const origText = btn ? btn.textContent : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '取得・保存中...';
+    }
+    showToast(`iNaturalist / Wikipedia から「${sci || name}」の写真を取得中...`);
+
+    try {
+      const res = await SERVICES.autoFetchSpeciesPhoto({ scientificName: sci, name }, state.settings);
+      if (!res.ok || !res.media) {
+        showToast(res.message || '写真が見つかりませんでした');
+        openImageSearchPanel(true);
+        return;
+      }
+
+      const newMedia = res.media;
+      const warn = res.warning || '';
+      delete newMedia.uploadWarning;
+
+      state.editorMedia = state.editorMedia.filter(
+        (m) => !(m.caption === '画像未設定' || String(m.src).endsWith('/icon.svg'))
+      );
+      if (!state.editorMedia.some((m) => m.type === 'image' && m.isThumbnail)) {
+        newMedia.isThumbnail = true;
+      }
+      state.editorMedia.push(newMedia);
+      renderEditorMediaManager();
+      document.getElementById('image-search-panel')?.classList.add('hidden');
+
+      const srcName = res.picked?.source || 'iNaturalist / Wikipedia';
+      showToast(
+        newMedia.storageProvider === 'google_drive'
+          ? `${srcName} から写真を自動取得しGoogleドライブへ保存しました`
+          : warn || `${srcName} から写真を自動取得しました（保存ボタンで確定）`
+      );
+    } catch (err) {
+      showToast(`写真自動取得エラー: ${err?.message || '通信エラー'}`);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
   }
 
   function renderEditorMediaManager() {
@@ -2361,6 +2449,104 @@
   function bindSettingsEvents() {
     document.getElementById('setting-language')?.addEventListener('change', (e) => {
       applyLanguage(e.target.value, { persist: true, announce: true, rerender: true });
+    });
+
+    document.getElementById('sync-status-btn')?.addEventListener('click', async () => {
+      const s = state.syncStatus;
+      if (state.adminMode && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
+        if (s.tone === 'busy') {
+          showToast('現在同期中です...');
+          return;
+        }
+        setSyncStatus('DB同期中...', 'busy');
+        try {
+          const count = await SERVICES.syncPushToSupabase(state.species, state.settings);
+          setSyncStatus('DB自動同期済', 'ok');
+          showToast(`Supabase DB へ ${count} 種を同期保存しました`);
+        } catch (err) {
+          setSyncStatus('DB未同期（端末保存済）', 'warn');
+          showToast(`同期失敗: ${err?.message || '接続エラー'}`);
+        }
+      } else {
+        const suffix = s.updatedAt && s.tone === 'ok' ? `（${s.updatedAt}）` : '';
+        showToast(`同期保存状態: ${s.text}${suffix}`);
+      }
+    });
+
+    document.getElementById('bulk-fetch-bio-photos-btn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('bulk-fetch-bio-photos-btn');
+      const statusEl = document.getElementById('bulk-fetch-photos-status');
+      const targets = state.species.filter((sp) => !hasRealImage(sp.media) && (sp.scientificName || sp.name));
+
+      if (targets.length === 0) {
+        if (statusEl) {
+          statusEl.textContent = '写真未登録の生き物はありません（全種に画像が設定済みです）。';
+          statusEl.className = 'form-feedback ok';
+          statusEl.classList.remove('hidden');
+        }
+        showToast('写真未登録の生き物はありません');
+        return;
+      }
+
+      const origText = btn ? btn.textContent : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = `取得中 (0/${targets.length})...`;
+      }
+      if (statusEl) {
+        statusEl.textContent = `iNaturalist / Wikipedia から ${targets.length} 種の写真を自動取得しています...`;
+        statusEl.className = 'form-feedback';
+        statusEl.classList.remove('hidden');
+      }
+
+      let fetched = 0;
+      let failed = 0;
+      for (let i = 0; i < targets.length; i++) {
+        const sp = targets[i];
+        const label = sp.scientificName || sp.name;
+        if (btn) btn.textContent = `取得中 (${i + 1}/${targets.length})...`;
+        if (statusEl) {
+          statusEl.textContent = `${i + 1}/${targets.length}: 「${sp.name}（${label}）」を検索中...`;
+        }
+        try {
+          const res = await SERVICES.autoFetchSpeciesPhoto(sp, state.settings);
+          if (res.ok && res.media) {
+            const mediaItem = res.media;
+            delete mediaItem.uploadWarning;
+            mediaItem.isThumbnail = true;
+            sp.media = [
+              mediaItem,
+              ...(sp.media || []).filter(
+                (m) => !(m.caption === '画像未設定' || m.caption === '画像未登録' || String(m.src).endsWith('/icon.svg'))
+              )
+            ];
+            fetched++;
+          } else {
+            failed++;
+          }
+        } catch {
+          failed++;
+        }
+        // Polite delay between public API requests
+        if (i < targets.length - 1) {
+          await new Promise((r) => setTimeout(r, 250));
+        }
+      }
+
+      if (fetched > 0) {
+        persistSpecies();
+        renderAll();
+      }
+
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+      if (statusEl) {
+        statusEl.textContent = `完了: ${fetched}種の写真を自動取得・保存しました${failed ? `（取得不可 ${failed}種）` : ''}`;
+        statusEl.className = `form-feedback ${fetched > 0 ? 'ok' : 'warn'}`;
+      }
+      showToast(`${fetched}種の写真を自動取得・保存しました`);
     });
 
     document.getElementById('search-menu-btn')?.addEventListener('click', openSearchDrawer);
@@ -3223,7 +3409,22 @@
     });
     document.getElementById('ai-autofill-btn').addEventListener('click', handleAiAutofill);
 
-    // Google Image Search panel controls inside editor
+    // Bio DB (iNaturalist / Wikipedia) & Google Image Search panel controls inside editor
+    document.getElementById('auto-fetch-bio-photo-btn')?.addEventListener('click', handleAutoFetchBioPhoto);
+    document.querySelectorAll('.image-source-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        state.imageSearchSource = tab.dataset.imageSource || 'all';
+        document.querySelectorAll('.image-source-tab').forEach((el) => {
+          const active = el.dataset.imageSource === state.imageSearchSource;
+          el.classList.toggle('active', active);
+          el.setAttribute('aria-selected', String(active));
+        });
+        if (!document.getElementById('image-search-panel')?.classList.contains('hidden')) {
+          runImageSearch();
+        }
+      });
+    });
+
     document.getElementById('toggle-image-search-btn').addEventListener('click', () => {
       const panel = document.getElementById('image-search-panel');
       if (panel.classList.contains('hidden')) {
@@ -3245,14 +3446,16 @@
         runImageSearch();
       }
     });
-    document.getElementById('edit-name').addEventListener('input', () => {
+    const syncEditorImageQuery = () => {
       const qInput = document.getElementById('image-search-query');
       if (qInput && !document.getElementById('image-search-panel').classList.contains('hidden')) {
         const q = buildDefaultImageSearchQuery();
         qInput.value = q;
         updateGoogleImagesExternalLink(q);
       }
-    });
+    };
+    document.getElementById('edit-name').addEventListener('input', syncEditorImageQuery);
+    document.getElementById('edit-sci-name')?.addEventListener('input', syncEditorImageQuery);
 
     // Multi-file upload inside editor (Google Drive Edge Function -> fallback local)
     document.getElementById('edit-media-files').addEventListener('change', async (e) => {
@@ -3392,7 +3595,10 @@
     if (state.adminMode && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
       syncFromSupabaseOnBoot();
     } else if (!state.adminMode) {
+      setSyncStatus('公開図鑑（閲覧モード）', 'idle');
       loadPublicCatalogIfAvailable();
+    } else {
+      setSyncStatus('ローカル保存済', 'idle');
     }
   }
 

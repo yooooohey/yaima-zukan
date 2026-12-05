@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v2.5 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v2.6 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v2.5</span>
+        <span class="version-badge" data-app-version>v2.6</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -73,13 +73,12 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v2.5</span>
+              <span class="version-badge" data-app-version>v2.6</span>
             </div>
           </div>
         </div>
 
         <div class="header-actions">
-          <span id="sync-status-pill" class="provider-pill hide-xs admin-only" title="Supabase DB 自動同期ステータス">DB待機中</span>
           <button type="button" id="open-add-btn" class="icon-btn icon-btn-primary admin-only" title="生き物を登録" aria-label="生き物を登録">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           </button>
@@ -88,6 +87,12 @@
               <circle cx="12" cy="12" r="3"/>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
             </svg>
+          </button>
+          <button type="button" id="sync-status-btn" class="icon-btn sync-status-btn" data-sync-state="idle" title="同期保存ステータス" aria-label="同期保存ステータス">
+            <span id="sync-status-icon" class="sync-status-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+            </span>
+            <span id="sync-status-dot" class="sync-status-dot" aria-hidden="true"></span>
           </button>
         </div>
       </div>
@@ -197,7 +202,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:baseline;gap:8px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v2.5</span>
+        <span class="version-badge" data-app-version>v2.6</span>
       </div>
       <button type="button" id="close-drawer-btn" class="icon-btn" aria-label="閉じる">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -435,6 +440,10 @@
           <button type="button" id="open-sheet-import-btn" class="btn btn-primary btn-sm">
             CSV / Googleスプレッドシートから取込
           </button>
+          <button type="button" id="bulk-fetch-bio-photos-btn" class="btn btn-sm">
+            🧬 学名から未登録写真を一括自動取得（iNaturalist / Wikipedia）
+          </button>
+          <div id="bulk-fetch-photos-status" class="form-feedback hidden"></div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
             <button type="button" id="export-csv-btn" class="btn btn-sm" style="flex:1;">CSVエクスポート</button>
             <button type="button" id="download-csv-template-btn" class="btn btn-sm" style="flex:1;">CSVテンプレート</button>
@@ -458,7 +467,7 @@
             <span>アプリ名</span><strong style="color:var(--text-primary);" data-i18n="appTitle">八重山生き物図鑑</strong>
           </div>
           <div style="display:flex;justify-content:space-between;">
-            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v2.5</strong>
+            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v2.6</strong>
           </div>
           <div style="font-size:0.75rem;color:var(--text-muted);">
             アップデートごとに0.1刻み（v0.1 → v0.2 → …）でカウントアップします。
@@ -517,13 +526,16 @@
           <div id="ai-autofill-status" class="ai-status-banner hidden" role="status"></div>
         </div>
 
-        <!-- Multi-Media Attachment, Memo & Google Image Search (Google Drive Managed) -->
+        <!-- Multi-Media Attachment, Memo & Bio DB / Google Image Search (Google Drive Managed) -->
         <div class="field-stack">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <label class="field-label" style="margin:0;">写真・動画（Google ドライブ保存・複数添付・メモ書き・サムネイル選択）</label>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" id="auto-fetch-bio-photo-btn" class="btn btn-primary btn-sm" style="padding:3px 9px;font-size:0.74rem;" title="学名・和名から iNaturalist / Wikipedia の写真を自動取得して保存">
+                🧬 学名から自動取得・保存
+              </button>
               <button type="button" id="toggle-image-search-btn" class="btn btn-sm" style="padding:3px 9px;font-size:0.74rem;">
-                🔍 Googleイメージ検索
+                🔍 画像検索
               </button>
               <a id="edit-drive-folder-link" class="btn btn-sm hidden" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:3px 9px;font-size:0.74rem;">
                 Googleドライブを開く ↗
@@ -531,14 +543,19 @@
             </div>
           </div>
 
-          <!-- Inline Google Image Search Panel (auto-opens when editing without an image) -->
+          <!-- Inline Bio DB (iNaturalist / Wikipedia) & Google Image Search Panel -->
           <div id="image-search-panel" class="image-search-panel hidden">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <strong style="font-size:0.82rem;">Google イメージ検索（画像を選択して登録・保存）</strong>
+              <strong style="font-size:0.82rem;">画像検索（iNaturalist / Wikipedia / Google — 選択して保存）</strong>
               <button type="button" id="close-image-search-btn" class="btn btn-sm" style="padding:2px 8px;font-size:0.72rem;">閉じる</button>
             </div>
+            <div class="image-search-sources" role="tablist" aria-label="画像検索ソース">
+              <button type="button" class="image-source-tab active" data-image-source="all" aria-selected="true">すべて</button>
+              <button type="button" class="image-source-tab" data-image-source="biodb" aria-selected="false">iNaturalist / Wikipedia</button>
+              <button type="button" class="image-source-tab" data-image-source="google" aria-selected="false">Google / Commons</button>
+            </div>
             <div class="image-search-bar">
-              <input type="search" id="image-search-query" class="input" style="flex:1;min-width:170px;" placeholder="生き物名や学名で画像検索..." />
+              <input type="search" id="image-search-query" class="input" style="flex:1;min-width:170px;" placeholder="学名または生き物名で検索..." />
               <button type="button" id="image-search-run-btn" class="btn btn-primary btn-sm">検索</button>
               <a id="google-images-external-link" class="btn btn-sm" href="https://www.google.com/search?tbm=isch&q=%E5%85%AB%E9%87%8D%E5%B1%B1%E8%AB%B8%E5%B3%B6" target="_blank" rel="noopener noreferrer" style="text-decoration:none;white-space:nowrap;">
                 Google画像検索を開く ↗

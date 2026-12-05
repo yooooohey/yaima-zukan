@@ -2595,6 +2595,117 @@ body:not([data-admin="true"]) .admin-only {
   font-style: italic;
 }
 
+/* ==========================================================================
+   v2.6 Sync Status Icon Button (Right of Settings Gear) & Bio Photo Badges
+   ========================================================================== */
+.sync-status-btn {
+  position: relative;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.sync-status-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sync-status-dot {
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  box-shadow: 0 0 0 2px var(--bg-surface);
+  pointer-events: none;
+}
+
+.sync-status-btn[data-sync-state="ok"] {
+  color: var(--accent-land-text);
+  border-color: color-mix(in srgb, var(--accent-land) 45%, var(--border-hairline));
+  background: var(--accent-land-soft);
+}
+.sync-status-btn[data-sync-state="ok"] .sync-status-dot {
+  background: #16a34a;
+}
+
+.sync-status-btn[data-sync-state="busy"] {
+  color: var(--accent-marine-text);
+  border-color: color-mix(in srgb, var(--accent-marine) 45%, var(--border-hairline));
+  background: var(--accent-marine-soft);
+}
+.sync-status-btn[data-sync-state="busy"] .sync-status-dot {
+  background: var(--accent-marine);
+}
+.sync-status-btn[data-sync-state="busy"] .sync-status-icon svg {
+  animation: yaeyama-spin 1s linear infinite;
+}
+
+.sync-status-btn[data-sync-state="warn"] {
+  color: var(--accent-warn);
+  border-color: color-mix(in srgb, var(--accent-warn) 50%, var(--border-hairline));
+  background: var(--accent-warn-soft);
+}
+.sync-status-btn[data-sync-state="warn"] .sync-status-dot {
+  background: #d97706;
+}
+
+@keyframes yaeyama-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.image-search-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.image-source-tab {
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.image-source-tab.active {
+  background: var(--accent-marine);
+  border-color: var(--accent-marine);
+  color: var(--text-inverse);
+}
+
+.image-search-source-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #ffffff;
+  background: rgba(16, 36, 40, 0.78);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
+.image-search-source-badge.is-inat {
+  background: rgba(116, 172, 0, 0.92);
+}
+
+.image-search-source-badge.is-wiki {
+  background: rgba(51, 102, 204, 0.88);
+}
+
+.image-search-thumb {
+  position: relative;
+}
+
+
 
 
 
