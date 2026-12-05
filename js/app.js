@@ -3587,6 +3587,21 @@
     bindSettingsEvents();
     bindMainEvents();
     initGridPinchZoom();
+
+    // ブラウザの自動入力で検索欄にURL等が入らないよう起動時に確実にクリア
+    const bootSearchInput = document.getElementById('search-input');
+    const clearStaleAutofill = () => {
+      if (bootSearchInput && state.filters.search === '' && document.activeElement !== bootSearchInput && bootSearchInput.value !== '') {
+        bootSearchInput.value = '';
+        document.getElementById('search-clear')?.classList.add('hidden');
+      }
+    };
+    if (bootSearchInput) {
+      bootSearchInput.value = '';
+      setTimeout(clearStaleAutofill, 150);
+      setTimeout(clearStaleAutofill, 600);
+    }
+
     renderAll();
     initPWA();
     hideLockScreen();
