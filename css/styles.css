@@ -2065,7 +2065,7 @@ img {
     bottom: calc(78px + env(safe-area-inset-bottom));
   }
   .species-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(var(--grid-cols, 2), minmax(0, 1fr));
   }
   .modal-backdrop {
     padding: 0;
@@ -2354,6 +2354,241 @@ body:not([data-admin="true"]) .admin-only {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   v2.3 Layout: Left Search Drawer, Right Gear Settings, Thumbnail+Name Grid
+   ========================================================================== */
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.icon-btn {
+  position: relative;
+}
+
+.filter-active-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-coral);
+  box-shadow: 0 0 0 2px var(--bg-surface);
+  pointer-events: none;
+}
+
+/* Left slide-out drawer for Search & Filters */
+.drawer-left {
+  left: 0;
+  right: auto;
+  border-left: none;
+  border-right: 1px solid var(--border-hairline);
+  transform: translateX(-100%);
+}
+
+.drawer-left.open {
+  transform: translateX(0);
+}
+
+.search-drawer-body {
+  gap: 16px;
+  padding: 16px 18px 24px;
+}
+
+.search-drawer-body .bio-filter-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.drawer-footer {
+  padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* Results Bar & Grid Size Controls */
+.results-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.grid-zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+}
+
+.grid-zoom-btn {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.grid-zoom-btn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--accent-marine);
+}
+
+.grid-zoom-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.grid-cols-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  min-width: 30px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Thumbnail + Name Only Species Grid with Pinch-In/Out Dynamic Density */
+.species-grid {
+  grid-template-columns: repeat(var(--grid-cols, 4), minmax(0, 1fr));
+  gap: 12px;
+  touch-action: pan-y;
+  transform-origin: center top;
+  transition: transform 140ms ease-out;
+  will-change: transform;
+}
+
+.species-card-minimal .card-media {
+  aspect-ratio: 4 / 3;
+}
+
+.species-card-minimal .card-body {
+  padding: 8px 10px 10px;
+  gap: 0;
+  flex: 0 0 auto;
+}
+
+.species-card-minimal .card-name {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-align: center;
+}
+
+.species-grid[data-grid-cols="1"] {
+  gap: 14px;
+}
+.species-grid[data-grid-cols="1"] .card-media {
+  aspect-ratio: 4 / 3;
+}
+.species-grid[data-grid-cols="1"] .card-body {
+  padding: 12px 14px;
+}
+.species-grid[data-grid-cols="1"] .card-name {
+  font-size: 1.05rem;
+}
+
+.species-grid[data-grid-cols="2"] {
+  gap: 10px;
+}
+.species-grid[data-grid-cols="2"] .card-media {
+  aspect-ratio: 4 / 3;
+}
+.species-grid[data-grid-cols="2"] .card-body {
+  padding: 8px 9px 9px;
+}
+.species-grid[data-grid-cols="2"] .card-name {
+  font-size: 0.86rem;
+}
+
+.species-grid[data-grid-cols="3"] {
+  gap: 7px;
+}
+.species-grid[data-grid-cols="3"] .species-card {
+  border-radius: var(--radius-sm);
+}
+.species-grid[data-grid-cols="3"] .card-media {
+  aspect-ratio: 1 / 1;
+}
+.species-grid[data-grid-cols="3"] .card-body {
+  padding: 6px 6px 7px;
+}
+.species-grid[data-grid-cols="3"] .card-name {
+  font-size: 0.76rem;
+}
+
+.species-grid[data-grid-cols="4"] {
+  gap: 6px;
+}
+.species-grid[data-grid-cols="4"] .species-card {
+  border-radius: 8px;
+}
+.species-grid[data-grid-cols="4"] .card-media {
+  aspect-ratio: 1 / 1;
+}
+.species-grid[data-grid-cols="4"] .card-body {
+  padding: 5px 5px 6px;
+}
+.species-grid[data-grid-cols="4"] .card-name {
+  font-size: 0.72rem;
+}
+
+.species-grid[data-grid-cols="5"],
+.species-grid[data-grid-cols="6"] {
+  gap: 8px;
+}
+.species-grid[data-grid-cols="5"] .species-card,
+.species-grid[data-grid-cols="6"] .species-card {
+  border-radius: 8px;
+}
+.species-grid[data-grid-cols="5"] .card-media,
+.species-grid[data-grid-cols="6"] .card-media {
+  aspect-ratio: 1 / 1;
+}
+.species-grid[data-grid-cols="5"] .card-body,
+.species-grid[data-grid-cols="6"] .card-body {
+  padding: 5px 6px 6px;
+}
+.species-grid[data-grid-cols="5"] .card-name,
+.species-grid[data-grid-cols="6"] .card-name {
+  font-size: 0.76rem;
+}
+
+@media (max-width: 640px) {
+  .header-left {
+    gap: 8px;
+  }
+  .species-grid[data-grid-cols="4"] .card-name {
+    font-size: 0.66rem;
+    line-height: 1.2;
+  }
+}
+
 
 
 

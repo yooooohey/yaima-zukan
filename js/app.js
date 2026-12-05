@@ -19,6 +19,7 @@
     species: CONFIG.storagePrefix + 'species_v2',
     theme: CONFIG.storagePrefix + 'theme',
     fontSize: CONFIG.storagePrefix + 'font_size',
+    gridCols: CONFIG.storagePrefix + 'grid_cols',
     deviceVerified: CONFIG.storagePrefix + 'device_verified',
     adminMode: CONFIG.storagePrefix + 'admin_mode',
     cloudSettings: CONFIG.storagePrefix + 'cloud_settings'
@@ -31,6 +32,8 @@
     species: [],
     theme: CONFIG.defaultTheme, // Initial default: 'light'
     fontSize: CONFIG.defaultFontSize || 'medium', // 'small' | 'medium' | 'large'
+    gridCols: null, // Dynamic grid columns (mobile: 1-4 via pinch, desktop: 2-6)
+    justPinchedUntil: 0,
     deviceVerified: false,
     adminMode: false, // Default: Public Read-Only Mode (true only on owner's authorized device)
     unlocked: true,
@@ -848,18 +851,27 @@
     const grid = document.getElementById('species-grid');
     const countEl = document.getElementById('results-count');
     const resetBtn = document.getElementById('reset-filters-btn');
+    const drawerCountEl = document.getElementById('search-drawer-count');
+    const drawerResetBtn = document.getElementById('search-drawer-reset-btn');
+    const filterDot = document.getElementById('search-filter-dot');
     const list = getFilteredSpecies();
 
-    const hasActiveFilters =
+    const hasSearchDrawerFilters =
       state.filters.search.trim() !== '' ||
-      state.filters.kind !== 'all' ||
       state.filters.category !== 'all' ||
       state.filters.commonCategory !== 'all' ||
       state.filters.tag !== 'all' ||
       activeBioFilterCount() > 0;
 
-    resetBtn.classList.toggle('hidden', !hasActiveFilters);
-    countEl.innerHTML = `全 <strong>${state.species.length}</strong> 種中 <strong>${list.length}</strong> 種を表示`;
+    const hasActiveFilters = hasSearchDrawerFilters || state.filters.kind !== 'all';
+
+    resetBtn?.classList.toggle('hidden', !hasActiveFilters);
+    drawerResetBtn?.classList.toggle('hidden', !hasActiveFilters);
+    filterDot?.classList.toggle('hidden', !hasSearchDrawerFilters);
+    countEl.innerHTML = `全 <strong>${state.species.length}</strong> 種中 <strong>${list.length}</strong> 種`;
+    if (drawerCountEl) {
+      drawerCountEl.innerHTML = `<strong>${list.length}</strong> 種が該当`;
+    }
 
     if (list.length === 0) {
       grid.innerHTML = `
@@ -877,48 +889,14 @@
       .map((sp) => {
         const thumb = getThumbnailMedia(sp);
         const imgSrc = thumb.type === 'image' ? thumb.src : './assets/icons/icon.svg';
-        const realmLabel = sp.realm === 'marine' ? '海洋' : '陸生';
-        const badgeCls = sp.realm === 'marine' ? 'badge-glass-marine' : 'badge-glass-land';
-        const commonBadge =
-          sp.realm === 'marine' && sp.commonCategory && sp.commonCategory !== sp.category
-            ? `<span class="badge badge-glass-common"><span>${escapeHtml(sp.commonCategory)}</span></span>`
-            : '';
-        const tagsHtml = (sp.tags || [])
-          .slice(0, 3)
-          .map((t) => `<span class="tag-pill">#${escapeHtml(t)}</span>`)
-          .join('');
-        const extraTags = (sp.tags || []).length > 3 ? `<span class="tag-pill">+${sp.tags.length - 3}</span>` : '';
-        const commentCount = (sp.comments || []).length;
-        const mediaCount = (sp.media || []).length;
-        const videoCount = (sp.media || []).filter((m) => m.type === 'video').length;
 
         return `
-          <article class="species-card" tabindex="0" role="button" data-species-id="${escapeHtml(sp.id)}" aria-label="${escapeHtml(sp.name)}の詳細を見る">
+          <article class="species-card species-card-minimal" tabindex="0" role="button" data-species-id="${escapeHtml(sp.id)}" aria-label="${escapeHtml(sp.name)}の詳細を見る">
             <div class="card-media">
               <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(sp.name)}" loading="lazy" />
-              <div class="card-badges">
-                <span class="badge ${badgeCls}">${ICONS.get(sp.category)}<span>${realmLabel}・${escapeHtml(sp.category)}</span></span>
-                ${commonBadge}
-              </div>
             </div>
             <div class="card-body">
-              <div class="card-title-group">
-                <h2 class="card-name">${escapeHtml(sp.name)}</h2>
-                <div class="card-sci">${escapeHtml(sp.scientificName || '学名未登録')}</div>
-              </div>
-              <div class="card-meta">
-                ${sp.size ? `<span>サイズ: ${escapeHtml(sp.size)}</span>` : ''}
-                ${sp.taxonomy?.family ? `<span>${escapeHtml(sp.taxonomy.family)}</span>` : ''}
-              </div>
-              <p class="card-desc">${escapeHtml(sp.basicInfo || '基本情報はまだ登録されていません。')}</p>
-              <div class="card-footer">
-                <div class="card-tags">${tagsHtml}${extraTags}</div>
-                <div class="card-stats">
-                  ${mediaCount > 1 ? `<span title="添付メディア数">🖼 ${mediaCount}</span>` : ''}
-                  ${videoCount > 0 ? `<span title="動画あり">🎬 ${videoCount}</span>` : ''}
-                  <span title="コメント数">💬 ${commentCount}</span>
-                </div>
-              </div>
+              <h2 class="card-name">${escapeHtml(sp.name)}</h2>
             </div>
           </article>
         `;
@@ -926,7 +904,10 @@
       .join('');
 
     grid.querySelectorAll('[data-species-id]').forEach((card) => {
-      const open = () => openDetailModal(card.dataset.speciesId);
+      const open = () => {
+        if (Date.now() < state.justPinchedUntil) return;
+        openDetailModal(card.dataset.speciesId);
+      };
       card.addEventListener('click', open);
       card.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -2109,7 +2090,29 @@
     persistSettings();
   }
 
+  function openSearchDrawer() {
+    closeDrawer();
+    document.getElementById('search-drawer-backdrop')?.classList.add('open');
+    const drawer = document.getElementById('search-drawer');
+    if (drawer) {
+      drawer.classList.add('open');
+      drawer.setAttribute('aria-hidden', 'false');
+    }
+    document.getElementById('search-menu-btn')?.setAttribute('aria-expanded', 'true');
+  }
+
+  function closeSearchDrawer() {
+    document.getElementById('search-drawer-backdrop')?.classList.remove('open');
+    const drawer = document.getElementById('search-drawer');
+    if (drawer) {
+      drawer.classList.remove('open');
+      drawer.setAttribute('aria-hidden', 'true');
+    }
+    document.getElementById('search-menu-btn')?.setAttribute('aria-expanded', 'false');
+  }
+
   function openDrawer() {
+    closeSearchDrawer();
     populateSettingsInputs();
     updateDataSummary();
     document.getElementById('drawer-backdrop').classList.add('open');
@@ -2123,6 +2126,141 @@
     document.getElementById('settings-drawer').classList.remove('open');
     document.getElementById('settings-drawer').setAttribute('aria-hidden', 'true');
     document.getElementById('hamburger-btn').setAttribute('aria-expanded', 'false');
+  }
+
+  // =========================================================================
+  // Grid Thumbnail Size & Smartphone Pinch-In / Pinch-Out Zoom
+  // =========================================================================
+  function getGridColBounds() {
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 640;
+    return isMobile
+      ? { min: 1, max: 4, defaultCols: 2 }
+      : { min: 2, max: 6, defaultCols: 4 };
+  }
+
+  function loadSavedGridCols() {
+    const bounds = getGridColBounds();
+    const raw = Number(safeStorageGet(KEYS.gridCols, ''));
+    if (Number.isInteger(raw) && raw >= bounds.min && raw <= bounds.max) {
+      return raw;
+    }
+    return bounds.defaultCols;
+  }
+
+  function applyGridCols(cols, { persist = true, announce = false } = {}) {
+    const bounds = getGridColBounds();
+    const clamped = Math.max(bounds.min, Math.min(bounds.max, Number(cols) || bounds.defaultCols));
+    const changed = state.gridCols !== clamped;
+    state.gridCols = clamped;
+
+    const grid = document.getElementById('species-grid');
+    if (grid) {
+      grid.style.setProperty('--grid-cols', String(clamped));
+      grid.dataset.gridCols = String(clamped);
+    }
+
+    const label = document.getElementById('grid-cols-label');
+    if (label) label.textContent = `${clamped}列`;
+
+    const zoomOutBtn = document.getElementById('grid-zoom-out-btn');
+    const zoomInBtn = document.getElementById('grid-zoom-in-btn');
+    if (zoomOutBtn) zoomOutBtn.disabled = clamped >= bounds.max;
+    if (zoomInBtn) zoomInBtn.disabled = clamped <= bounds.min;
+
+    if (persist) {
+      safeStorageSet(KEYS.gridCols, String(clamped));
+    }
+    if (announce && changed) {
+      const sizeNames = { 1: '特大（1列）', 2: '標準（2列）', 3: '小（3列）', 4: '極小（4列）', 5: '5列', 6: '6列' };
+      showToast(`一覧サイズ: ${sizeNames[clamped] || `${clamped}列`}`);
+    }
+    return changed;
+  }
+
+  function initGridPinchZoom() {
+    const grid = document.getElementById('species-grid');
+    if (!grid) return;
+
+    let pinching = false;
+    let startDist = 0;
+
+    const touchDistance = (touches) => {
+      const dx = touches[0].clientX - touches[1].clientX;
+      const dy = touches[0].clientY - touches[1].clientY;
+      return Math.hypot(dx, dy);
+    };
+
+    const clearVisualScale = () => {
+      grid.style.transform = '';
+    };
+
+    grid.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches && e.touches.length === 2) {
+          pinching = true;
+          startDist = touchDistance(e.touches);
+        }
+      },
+      { passive: true }
+    );
+
+    grid.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!pinching || !e.touches || e.touches.length !== 2) return;
+        e.preventDefault();
+        const dist = touchDistance(e.touches);
+        if (!startDist || !dist) return;
+        const ratio = dist / startDist;
+
+        // Subtle live scale feedback while pinching
+        const visualScale = Math.max(0.94, Math.min(1.06, 1 + (ratio - 1) * 0.25));
+        grid.style.transform = `scale(${visualScale.toFixed(3)})`;
+
+        if (ratio >= 1.22) {
+          // Pinch out (spread fingers) -> larger thumbnails (fewer columns)
+          const changed = applyGridCols((state.gridCols || 2) - 1, { persist: true, announce: true });
+          startDist = dist;
+          if (changed) clearVisualScale();
+        } else if (ratio <= 0.8) {
+          // Pinch in (squeeze fingers) -> smaller thumbnails (more columns)
+          const changed = applyGridCols((state.gridCols || 2) + 1, { persist: true, announce: true });
+          startDist = dist;
+          if (changed) clearVisualScale();
+        }
+      },
+      { passive: false }
+    );
+
+    const endPinch = (e) => {
+      if (!pinching) return;
+      if (!e.touches || e.touches.length < 2) {
+        pinching = false;
+        startDist = 0;
+        clearVisualScale();
+        state.justPinchedUntil = Date.now() + 280;
+      }
+    };
+
+    grid.addEventListener('touchend', endPinch, { passive: true });
+    grid.addEventListener('touchcancel', endPinch, { passive: true });
+
+    // Prevent iOS Safari native page pinch over the species grid
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach((evName) => {
+      grid.addEventListener(
+        evName,
+        (e) => {
+          e.preventDefault();
+        },
+        { passive: false }
+      );
+    });
+
+    // Adjust bounds cleanly if orientation or window width crosses breakpoint
+    window.addEventListener('resize', () => {
+      applyGridCols(state.gridCols || loadSavedGridCols(), { persist: false });
+    });
   }
 
   function updateDataSummary() {
@@ -2145,6 +2283,19 @@
   }
 
   function bindSettingsEvents() {
+    document.getElementById('search-menu-btn')?.addEventListener('click', openSearchDrawer);
+    document.getElementById('close-search-drawer-btn')?.addEventListener('click', closeSearchDrawer);
+    document.getElementById('search-drawer-backdrop')?.addEventListener('click', closeSearchDrawer);
+    document.getElementById('search-drawer-apply-btn')?.addEventListener('click', closeSearchDrawer);
+    document.getElementById('search-drawer-reset-btn')?.addEventListener('click', resetFilters);
+
+    document.getElementById('grid-zoom-out-btn')?.addEventListener('click', () => {
+      applyGridCols((state.gridCols || loadSavedGridCols()) + 1, { persist: true, announce: true });
+    });
+    document.getElementById('grid-zoom-in-btn')?.addEventListener('click', () => {
+      applyGridCols((state.gridCols || loadSavedGridCols()) - 1, { persist: true, announce: true });
+    });
+
     document.getElementById('hamburger-btn').addEventListener('click', openDrawer);
     document.getElementById('close-drawer-btn').addEventListener('click', closeDrawer);
     document.getElementById('drawer-backdrop').addEventListener('click', closeDrawer);
@@ -2910,6 +3061,13 @@
       searchClear.classList.toggle('hidden', searchInput.value === '');
       renderSpeciesGrid();
     });
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        searchInput.blur();
+        closeSearchDrawer();
+      }
+    });
     searchClear.addEventListener('click', () => {
       searchInput.value = '';
       state.filters.search = '';
@@ -3072,6 +3230,8 @@
         closeEditorModal();
       } else if (!document.getElementById('detail-modal').classList.contains('hidden')) {
         closeDetailModal();
+      } else if (document.getElementById('search-drawer')?.classList.contains('open')) {
+        closeSearchDrawer();
       } else if (document.getElementById('settings-drawer').classList.contains('open')) {
         closeDrawer();
       }
@@ -3137,10 +3297,12 @@
     renderVersionBadges();
     applyTheme(state.theme);
     applyFontSize(state.fontSize);
+    applyGridCols(loadSavedGridCols(), { persist: false });
     applyAdminModeUI();
     bindLockEvents();
     bindSettingsEvents();
     bindMainEvents();
+    initGridPinchZoom();
     renderAll();
     initPWA();
     hideLockScreen();
