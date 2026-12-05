@@ -70,6 +70,11 @@
       }
     },
     bioFilterOpen: false,
+    expandedChipGroups: {
+      category: false,
+      commonCategory: false,
+      tag: false
+    },
     activeSpeciesId: null,
     activeMediaIndex: 0,
     editorMedia: [], // Staging list for multi-photo/video + thumbnail selection in editor
@@ -917,6 +922,59 @@
         renderAll();
       });
     });
+
+    scheduleChipStripCollapseSync();
+  }
+
+  function syncChipStripCollapse(stripId, btnId, groupKey) {
+    const strip = document.getElementById(stripId);
+    const btn = document.getElementById(btnId);
+    if (!strip || !btn) return;
+
+    const groupEl = strip.closest('.filter-group');
+    if (groupEl && groupEl.classList.contains('hidden')) {
+      btn.classList.add('hidden');
+      strip.classList.remove('is-collapsed');
+      return;
+    }
+
+    // Measure natural full height vs ~3-row height (7.4rem)
+    const wasCollapsed = strip.classList.contains('is-collapsed');
+    strip.classList.remove('is-collapsed');
+    const fullHeight = strip.scrollHeight;
+    const rootFontPx =
+      typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+        ? parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16
+        : 16;
+    const limitPx = Math.round(rootFontPx * 7.4);
+
+    if (fullHeight <= limitPx + 6) {
+      btn.classList.add('hidden');
+      strip.classList.remove('is-collapsed');
+      return;
+    }
+
+    const isExpanded = Boolean(state.expandedChipGroups[groupKey]);
+    btn.classList.remove('hidden');
+    btn.setAttribute('aria-expanded', String(isExpanded));
+    strip.classList.toggle('is-collapsed', !isExpanded);
+    if (wasCollapsed && !isExpanded) {
+      strip.classList.add('is-collapsed');
+    }
+  }
+
+  function syncAllChipStripCollapses() {
+    syncChipStripCollapse('category-chips', 'expand-category-chips-btn', 'category');
+    syncChipStripCollapse('common-category-chips', 'expand-common-category-chips-btn', 'commonCategory');
+    syncChipStripCollapse('tag-chips', 'expand-tag-chips-btn', 'tag');
+  }
+
+  function scheduleChipStripCollapseSync() {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => syncAllChipStripCollapses());
+    } else {
+      syncAllChipStripCollapses();
+    }
   }
 
   function renderSpeciesGrid() {
@@ -2258,6 +2316,7 @@
       drawer.setAttribute('aria-hidden', 'false');
     }
     document.getElementById('search-menu-btn')?.setAttribute('aria-expanded', 'true');
+    scheduleChipStripCollapseSync();
   }
 
   function closeSearchDrawer() {
@@ -2554,6 +2613,15 @@
     document.getElementById('search-drawer-backdrop')?.addEventListener('click', closeSearchDrawer);
     document.getElementById('search-drawer-apply-btn')?.addEventListener('click', closeSearchDrawer);
     document.getElementById('search-drawer-reset-btn')?.addEventListener('click', resetFilters);
+
+    document.querySelectorAll('[data-chip-expand]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.chipExpand;
+        if (!key) return;
+        state.expandedChipGroups[key] = !state.expandedChipGroups[key];
+        syncAllChipStripCollapses();
+      });
+    });
 
     document.getElementById('grid-zoom-out-btn')?.addEventListener('click', () => {
       applyGridCols((state.gridCols || loadSavedGridCols()) + 1, { persist: true, announce: true });

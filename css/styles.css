@@ -2406,6 +2406,41 @@ body:not([data-admin="true"]) .admin-only {
   padding-bottom: 0;
 }
 
+.search-drawer-body .chip-strip.is-collapsed {
+  max-height: 7.4rem;
+  overflow: hidden;
+  position: relative;
+}
+
+.chip-expand-btn {
+  width: 100%;
+  margin-top: 2px;
+  padding: 4px 8px;
+  border: 1px dashed var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.chip-expand-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--accent-marine);
+  border-color: var(--accent-marine);
+}
+
+.chip-expand-btn svg {
+  transition: transform 200ms ease;
+}
+
+.chip-expand-btn[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
 .search-drawer-body .chip {
   flex: 0 1 auto;
   max-width: 100%;
