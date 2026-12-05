@@ -2435,7 +2435,10 @@
     }
 
     function openSheetImportModal() {
-      if (!requireAdminAction()) return;
+      if (!state.adminMode) {
+        showToast('管理者モードでログインしてください');
+        return;
+      }
       closeDrawer();
       resetSheetImportPreview();
       setSheetFeedback('');
