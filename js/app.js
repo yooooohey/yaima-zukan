@@ -13,12 +13,14 @@
   const CONFIG = window.YAEYAMA_CONFIG;
   const TAXONOMY = window.YAEYAMA_TAXONOMY;
   const ICONS = window.YAEYAMA_ICONS;
+  const I18N = window.YAEYAMA_I18N;
   const SERVICES = window.YAEYAMA_SERVICES;
 
   const KEYS = {
     species: CONFIG.storagePrefix + 'species_v2',
     theme: CONFIG.storagePrefix + 'theme',
     fontSize: CONFIG.storagePrefix + 'font_size',
+    lang: CONFIG.storagePrefix + 'lang',
     gridCols: CONFIG.storagePrefix + 'grid_cols',
     deviceVerified: CONFIG.storagePrefix + 'device_verified',
     adminMode: CONFIG.storagePrefix + 'admin_mode',
@@ -32,6 +34,7 @@
     species: [],
     theme: CONFIG.defaultTheme, // Initial default: 'light'
     fontSize: CONFIG.defaultFontSize || 'medium', // 'small' | 'medium' | 'large'
+    lang: 'ja', // 'ja' | 'en' | 'fr' | 'es' | 'de' | 'ru' | 'zh' | 'ko'
     gridCols: null, // Dynamic grid columns (mobile: 1-4 via pinch, desktop: 2-6)
     justPinchedUntil: 0,
     deviceVerified: false,
@@ -176,6 +179,9 @@
 
     const savedFontSize = safeStorageGet(KEYS.fontSize, CONFIG.defaultFontSize || 'medium');
     state.fontSize = savedFontSize === 'small' || savedFontSize === 'large' ? savedFontSize : 'medium';
+
+    const savedLang = safeStorageGet(KEYS.lang, 'ja');
+    state.lang = I18N ? I18N.normalizeLang(savedLang) : 'ja';
 
     // 管理者モード（設定JSON読み込み済み or PIN認証済みの管理者端末のみ有効）
     state.deviceVerified = safeStorageGet(KEYS.deviceVerified, 'false') === 'true';
@@ -443,6 +449,55 @@
     });
   }
 
+  function t(key, params) {
+    return I18N ? I18N.t(state.lang, key, params) : key;
+  }
+
+  function getLocalizedName(sp) {
+    if (I18N) return I18N.getLocalizedSpeciesName(sp, state.lang);
+    return { displayName: sp?.name || sp?.scientificName || '', isScientific: false, source: 'ja' };
+  }
+
+  function applyLanguage(lang, { persist = true, announce = false, rerender = false } = {}) {
+    state.lang = I18N ? I18N.normalizeLang(lang) : 'ja';
+    document.documentElement.setAttribute('lang', state.lang);
+    if (persist) {
+      safeStorageSet(KEYS.lang, state.lang);
+    }
+
+    const langSelect = document.getElementById('setting-language');
+    if (langSelect && langSelect.value !== state.lang) {
+      langSelect.value = state.lang;
+    }
+
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const key = el.getAttribute('data-i18n');
+      if (key) el.textContent = t(key);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      const key = el.getAttribute('data-i18n-placeholder');
+      if (key) el.setAttribute('placeholder', t(key));
+    });
+
+    if (typeof document.title === 'string') {
+      document.title = `${t('appTitle')} v${CONFIG.version}`;
+    }
+
+    if (rerender) {
+      applyGridCols(state.gridCols || loadSavedGridCols(), { persist: false });
+      renderAll();
+      if (state.activeSpeciesId && !document.getElementById('detail-modal')?.classList.contains('hidden')) {
+        const activeSp = state.species.find((s) => s.id === state.activeSpeciesId);
+        if (activeSp) renderDetailModal(activeSp);
+      }
+    }
+
+    if (announce) {
+      const meta = I18N ? I18N.getLanguageMeta(state.lang) : { short: state.lang };
+      showToast(t('langChangedToast', { lang: meta.short }));
+    }
+  }
+
   function renderVersionBadges() {
     const label = `v${CONFIG.version}`;
     document.querySelectorAll('[data-app-version]').forEach((el) => {
@@ -662,7 +717,8 @@
           const isActive = state.filters.kind === k.id;
           const isLand = k.id !== 'all' && k.id !== 'marine';
           const activeCls = isActive ? (isLand ? 'active-land' : 'active') : '';
-          return `<button type="button" class="kind-tab ${activeCls}" role="tab" aria-selected="${isActive}" data-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(k.label)}</span></button>`;
+          const label = I18N ? I18N.tKind(state.lang, k.id) : k.label;
+          return `<button type="button" class="kind-tab ${activeCls}" role="tab" aria-selected="${isActive}" data-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(label)}</span></button>`;
         })
         .join('');
 
@@ -677,7 +733,8 @@
           const isActive = state.filters.kind === k.id;
           const isLand = k.id !== 'all' && k.id !== 'marine';
           const activeCls = isActive ? (isLand ? 'active-land' : 'active') : '';
-          return `<button type="button" class="mobile-nav-btn ${activeCls}" aria-current="${isActive ? 'page' : 'false'}" data-mobile-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(k.label)}</span></button>`;
+          const label = I18N ? I18N.tKind(state.lang, k.id) : k.label;
+          return `<button type="button" class="mobile-nav-btn ${activeCls}" aria-current="${isActive ? 'page' : 'false'}" data-mobile-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(label)}</span></button>`;
         })
         .join('');
 
@@ -701,8 +758,8 @@
     toggleBtn.classList.toggle('has-active', activeCount > 0);
     toggleBtn.setAttribute('aria-expanded', String(state.bioFilterOpen));
     toggleLabel.textContent = activeCount > 0
-      ? `界・門・綱・目・科・属（${activeCount}件選択中）`
-      : '界・門・綱・目・科・属で絞り込む';
+      ? t('bioFilterSelected', { n: activeCount })
+      : t('bioFilterToggle');
 
     grid.classList.toggle('hidden', !state.bioFilterOpen);
 
@@ -710,15 +767,16 @@
       .map((rank, idx) => {
         const options = getBioRankOptions(idx);
         const current = state.filters.bio[rank.key];
+        const rankLabel = I18N ? I18N.tRank(state.lang, rank.key) : rank.label;
         const optHtml = [
-          `<option value="all">すべて</option>`,
+          `<option value="all">${escapeHtml(t('all'))}</option>`,
           ...options.map(
             (val) => `<option value="${escapeHtml(val)}" ${current === val ? 'selected' : ''}>${escapeHtml(val)}</option>`
           )
         ].join('');
         return `
           <div class="bio-rank-cell">
-            <label class="bio-rank-label" for="bio-select-${rank.key}">${escapeHtml(rank.label)}</label>
+            <label class="bio-rank-label" for="bio-select-${rank.key}">${escapeHtml(rankLabel)}</label>
             <select id="bio-select-${rank.key}" class="bio-rank-select ${current !== 'all' ? 'selected' : ''}" data-bio-rank="${rank.key}" data-rank-idx="${idx}">
               ${optHtml}
             </select>
@@ -757,10 +815,11 @@
     marineCatGroup.classList.toggle('hidden', !showMarineSub);
     if (showMarineSub) {
       const catButtons = [
-        `<button type="button" class="chip ${state.filters.category === 'all' ? 'active' : ''}" data-cat="all">すべて</button>`,
+        `<button type="button" class="chip ${state.filters.category === 'all' ? 'active' : ''}" data-cat="all">${escapeHtml(t('all'))}</button>`,
         ...TAXONOMY.marineCategories.map((c) => {
           const isActive = state.filters.category === c.id;
-          return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-cat="${escapeHtml(c.id)}" title="${escapeHtml(c.hint)}">${ICONS.get(c.id)}<span>${escapeHtml(c.label)}</span></button>`;
+          const catLabel = I18N ? I18N.tCategory(state.lang, c.id) : c.label;
+          return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-cat="${escapeHtml(c.id)}" title="${escapeHtml(c.hint)}">${ICONS.get(c.id)}<span>${escapeHtml(catLabel)}</span></button>`;
         })
       ];
       catContainer.innerHTML = catButtons.join('');
@@ -806,12 +865,13 @@
       commonCatGroup.classList.toggle('hidden', !showCommonGroup);
       if (showCommonGroup) {
         const commonButtons = [
-          `<button type="button" class="chip ${state.filters.commonCategory === 'all' ? 'active' : ''}" data-common-cat="all">すべて</button>`,
+          `<button type="button" class="chip ${state.filters.commonCategory === 'all' ? 'active' : ''}" data-common-cat="all">${escapeHtml(t('all'))}</button>`,
           ...orderedKeys.map((key) => {
             const isActive = state.filters.commonCategory === key;
             const meta = (TAXONOMY.marineCommonCategories || []).find((p) => p.id === key);
             const cnt = countMap.get(key) || 0;
-            return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-common-cat="${escapeHtml(key)}" title="${escapeHtml(meta?.hint || key)}"><span>${escapeHtml(key)}</span> <span class="chip-sub">${cnt}</span></button>`;
+            const commonLabel = I18N ? I18N.tCommonCategory(state.lang, key) : key;
+            return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-common-cat="${escapeHtml(key)}" title="${escapeHtml(meta?.hint || key)}"><span>${escapeHtml(commonLabel)}</span> <span class="chip-sub">${cnt}</span></button>`;
           })
         ];
         commonCatContainer.innerHTML = commonButtons.join('');
@@ -832,7 +892,7 @@
     // Tags
     const allTags = getAllTags();
     const tagButtons = [
-      `<button type="button" class="chip ${state.filters.tag === 'all' ? 'active' : ''}" data-tag="all">すべて</button>`,
+      `<button type="button" class="chip ${state.filters.tag === 'all' ? 'active' : ''}" data-tag="all">${escapeHtml(t('all'))}</button>`,
       ...allTags.map(({ tag, count }) => {
         const isActive = state.filters.tag === tag;
         return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-tag="${escapeHtml(tag)}">#${escapeHtml(tag)} <span class="chip-sub">${count}</span></button>`;
@@ -868,17 +928,17 @@
     resetBtn?.classList.toggle('hidden', !hasActiveFilters);
     drawerResetBtn?.classList.toggle('hidden', !hasActiveFilters);
     filterDot?.classList.toggle('hidden', !hasSearchDrawerFilters);
-    countEl.innerHTML = `全 <strong>${state.species.length}</strong> 種中 <strong>${list.length}</strong> 種`;
+    countEl.innerHTML = t('resultsSummary', { total: state.species.length, shown: list.length });
     if (drawerCountEl) {
-      drawerCountEl.innerHTML = `<strong>${list.length}</strong> 種が該当`;
+      drawerCountEl.innerHTML = t('drawerMatches', { shown: list.length });
     }
 
     if (list.length === 0) {
       grid.innerHTML = `
         <div class="empty-state" style="grid-column: 1 / -1;">
-          <p style="margin:0 0 10px;font-weight:700;color:var(--text-primary);">条件に一致する生き物が見つかりませんでした</p>
-          <p style="margin:0 0 16px;font-size:0.86rem;">検索語や分類・生物学的グループフィルターを変更するか、新しい生き物を登録できます。</p>
-          <button type="button" class="btn btn-primary btn-sm" id="empty-reset-btn">フィルターをリセット</button>
+          <p style="margin:0 0 10px;font-weight:700;color:var(--text-primary);">${escapeHtml(t('emptyTitle'))}</p>
+          <p style="margin:0 0 16px;font-size:0.86rem;">${escapeHtml(t('emptyDesc'))}</p>
+          <button type="button" class="btn btn-primary btn-sm" id="empty-reset-btn">${escapeHtml(t('emptyReset'))}</button>
         </div>
       `;
       document.getElementById('empty-reset-btn')?.addEventListener('click', resetFilters);
@@ -889,14 +949,16 @@
       .map((sp) => {
         const thumb = getThumbnailMedia(sp);
         const imgSrc = thumb.type === 'image' ? thumb.src : './assets/icons/icon.svg';
+        const localized = getLocalizedName(sp);
+        const nameCls = localized.isScientific ? 'card-name is-scientific' : 'card-name';
 
         return `
-          <article class="species-card species-card-minimal" tabindex="0" role="button" data-species-id="${escapeHtml(sp.id)}" aria-label="${escapeHtml(sp.name)}の詳細を見る">
+          <article class="species-card species-card-minimal" tabindex="0" role="button" data-species-id="${escapeHtml(sp.id)}" aria-label="${escapeHtml(localized.displayName)}">
             <div class="card-media">
-              <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(sp.name)}" loading="lazy" />
+              <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(localized.displayName)}" loading="lazy" />
             </div>
             <div class="card-body">
-              <h2 class="card-name">${escapeHtml(sp.name)}</h2>
+              <h2 class="${nameCls}">${escapeHtml(localized.displayName)}</h2>
             </div>
           </article>
         `;
@@ -1019,13 +1081,14 @@
     // 6-stage biological taxonomy chain (clickable to filter)
     const taxSteps = TAXONOMY.bioRanks
       .filter((r) => sp.taxonomy?.[r.key])
-      .map(
-        (r) => `
-        <button type="button" class="tax-step" data-jump-bio-rank="${r.key}" data-jump-bio-val="${escapeHtml(sp.taxonomy[r.key])}" title="${escapeHtml(r.label)}「${escapeHtml(sp.taxonomy[r.key])}」で絞り込む">
-          <span class="tax-step-rank">${escapeHtml(r.label)}</span>
+      .map((r) => {
+        const rankLabel = I18N ? I18N.tRank(state.lang, r.key) : r.label;
+        return `
+        <button type="button" class="tax-step" data-jump-bio-rank="${r.key}" data-jump-bio-val="${escapeHtml(sp.taxonomy[r.key])}">
+          <span class="tax-step-rank">${escapeHtml(rankLabel)}</span>
           <span class="tax-step-val">${escapeHtml(sp.taxonomy[r.key])}</span>
-        </button>`
-      )
+        </button>`;
+      })
       .join('<span class="tax-arrow">›</span>');
 
     // Clickable Foreign Names for TTS audio playback
@@ -1033,14 +1096,14 @@
       state.settings.ttsEngine === 'google-cloud-tts'
         ? 'Google Cloud TTS'
         : state.settings.ttsEngine === 'web-speech'
-        ? 'ブラウザ標準音声'
-        : '音声オフ';
+        ? t('ttsBrowser')
+        : t('ttsOff');
 
     const foreignHtml = (sp.foreignNames || []).length > 0
       ? sp.foreignNames
           .map(
             (f, idx) => `
-            <button type="button" class="foreign-name-btn" data-tts-idx="${idx}" title="タップして音声再生（${escapeHtml(ttsModeLabel)}）">
+            <button type="button" class="foreign-name-btn" data-tts-idx="${idx}" title="${escapeHtml(ttsModeLabel)}">
               <div class="foreign-name-text">
                 <span class="foreign-country">${escapeHtml(f.language)}${f.country ? `（${escapeHtml(f.country)}）` : ''}</span>
                 <span class="foreign-word">${escapeHtml(f.name)}</span>
@@ -1049,15 +1112,15 @@
             </button>`
           )
           .join('')
-      : '<p class="detail-text">未登録</p>';
+      : `<p class="detail-text">${escapeHtml(t('detailUnregistered'))}</p>`;
 
     const isAdmin = state.adminMode;
     const tagsHtml = (sp.tags || [])
       .map(
-        (t) => `
+        (tag) => `
         <span class="tag-chip-interactive">
-          <button type="button" class="tag-chip-link" data-jump-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>
-          ${isAdmin ? `<button type="button" class="tag-chip-remove" data-remove-tag="${escapeHtml(t)}" aria-label="タグ ${escapeHtml(t)} を削除">×</button>` : ''}
+          <button type="button" class="tag-chip-link" data-jump-tag="${escapeHtml(tag)}">#${escapeHtml(tag)}</button>
+          ${isAdmin ? `<button type="button" class="tag-chip-remove" data-remove-tag="${escapeHtml(tag)}" aria-label="${escapeHtml(tag)}">×</button>` : ''}
         </span>`
       )
       .join('');
@@ -1074,13 +1137,13 @@
                   ${c.spot ? ` ・ <span>📍 ${escapeHtml(c.spot)}</span>` : ''}
                   ・ <span>${escapeHtml(c.createdAt)}</span>
                 </div>
-                ${isAdmin ? `<button type="button" class="btn btn-sm" style="padding:2px 7px;font-size:0.72rem;" data-del-comment="${escapeHtml(c.id)}">削除</button>` : ''}
+                ${isAdmin ? `<button type="button" class="btn btn-sm" style="padding:2px 7px;font-size:0.72rem;" data-del-comment="${escapeHtml(c.id)}">${escapeHtml(t('detailDelete'))}</button>` : ''}
               </div>
               <p class="comment-body">${escapeHtml(c.text)}</p>
             </div>`
           )
           .join('')
-      : '<p class="detail-text" style="font-size:0.84rem;color:var(--text-muted);">まだ観察メモ・コメントはありません。</p>';
+      : `<p class="detail-text" style="font-size:0.84rem;color:var(--text-muted);">${escapeHtml(t('detailNoComments'))}</p>`;
 
     const islandOpts = TAXONOMY.islands
       .map((isl) => `<option value="${escapeHtml(isl)}">${escapeHtml(isl)}</option>`)
@@ -1094,6 +1157,13 @@
 
     const showMediaBar = mediaList.length > 1 || isAdmin;
     const showMemoRow = activeMedia.id !== 'fallback' && (isAdmin || Boolean(activeMedia.caption));
+
+    const localized = getLocalizedName(sp);
+    const detailNameCls = localized.isScientific ? 'detail-name is-scientific' : 'detail-name';
+    const realmLabel = sp.realm === 'marine' ? t('realmMarine') : t('realmTerrestrial');
+    const catLabel = I18N ? I18N.tCategory(state.lang, sp.category) : sp.category;
+    const commonLabel = sp.commonCategory && I18N ? I18N.tCommonCategory(state.lang, sp.commonCategory) : sp.commonCategory;
+    const unregistered = t('detailUnregistered');
 
     body.innerHTML = `
       <!-- Multi-Media Stage (Google Drive Managed Photos & Videos + Thumbnail Picker) -->
@@ -1134,7 +1204,7 @@
         ${showMemoRow ? `
         <div class="detail-memo-row">
           <div class="detail-memo-display ${activeMedia.caption ? '' : 'detail-memo-empty'}">
-            📝 メモ: ${activeMedia.caption ? escapeHtml(activeMedia.caption) : 'まだメモ書きはありません'}
+            📝 ${escapeHtml(t('detailMemoPrefix'))}: ${activeMedia.caption ? escapeHtml(activeMedia.caption) : escapeHtml(t('detailNoMemo'))}
           </div>
           ${isAdmin ? `<button type="button" id="detail-edit-memo-btn" class="btn btn-sm" style="padding:3px 9px;font-size:0.74rem;">メモを編集</button>` : ''}
         </div>
@@ -1151,20 +1221,21 @@
         <div class="detail-badges">
           <span class="badge ${sp.realm === 'marine' ? 'badge-marine' : 'badge-land'}">
             ${ICONS.get(sp.category)}
-            <span>${sp.realm === 'marine' ? '海洋生物' : '陸生生物'}・${escapeHtml(sp.category)}</span>
+            <span>${escapeHtml(realmLabel)}・${escapeHtml(catLabel)}</span>
           </span>
           ${sp.realm === 'marine' && sp.commonCategory ? `
-            <button type="button" class="badge badge-coral" style="border:0;cursor:pointer;" data-jump-common-cat="${escapeHtml(sp.commonCategory)}" title="一般的な分類「${escapeHtml(sp.commonCategory)}」で絞り込む">
-              <span>${escapeHtml(sp.commonCategory)}</span>
+            <button type="button" class="badge badge-coral" style="border:0;cursor:pointer;" data-jump-common-cat="${escapeHtml(sp.commonCategory)}">
+              <span>${escapeHtml(commonLabel)}</span>
             </button>` : ''}
         </div>
         <div>
-          <h3 class="detail-name">
-            ${escapeHtml(sp.name)}
-            ${sp.reading ? `<span class="detail-reading">（${escapeHtml(sp.reading)}）</span>` : ''}
+          <h3 class="${detailNameCls}">
+            ${escapeHtml(localized.displayName)}
+            ${state.lang === 'ja' && sp.reading ? `<span class="detail-reading">（${escapeHtml(sp.reading)}）</span>` : ''}
           </h3>
-          <div class="detail-sci">${escapeHtml(sp.scientificName || '学名未登録')}</div>
-          ${sp.localName ? `<div style="font-size:0.82rem;color:var(--text-secondary);margin-top:2px;">八重山・沖縄での呼び名／別名: ${escapeHtml(sp.localName)}</div>` : ''}
+          ${!localized.isScientific ? `<div class="detail-sci">${escapeHtml(sp.scientificName || unregistered)}</div>` : ''}
+          ${state.lang !== 'ja' && sp.name ? `<div style="font-size:0.84rem;color:var(--text-secondary);margin-top:2px;">${escapeHtml(t('detailJpName'))}: ${escapeHtml(sp.name)}${sp.reading ? ` (${escapeHtml(sp.reading)})` : ''}</div>` : ''}
+          ${sp.localName ? `<div style="font-size:0.82rem;color:var(--text-secondary);margin-top:2px;">${escapeHtml(t('detailLocalName'))}: ${escapeHtml(sp.localName)}</div>` : ''}
         </div>
       </div>
 
@@ -1173,38 +1244,38 @@
       <!-- Quick Specs -->
       <div class="detail-info-grid">
         <div class="info-cell">
-          <div class="info-cell-label">サイズ</div>
-          <div class="info-cell-value">${escapeHtml(sp.size || '未登録')}</div>
+          <div class="info-cell-label">${escapeHtml(t('detailSize'))}</div>
+          <div class="info-cell-value">${escapeHtml(sp.size || unregistered)}</div>
         </div>
         <div class="info-cell">
-          <div class="info-cell-label">学名</div>
-          <div class="info-cell-value" style="font-family:var(--font-serif);font-style:italic;">${escapeHtml(sp.scientificName || '未登録')}</div>
+          <div class="info-cell-label">${escapeHtml(t('detailScientific'))}</div>
+          <div class="info-cell-value" style="font-family:var(--font-serif);font-style:italic;">${escapeHtml(sp.scientificName || unregistered)}</div>
         </div>
         ${sp.realm === 'marine' ? `
         <div class="info-cell" style="grid-column: 1 / -1;">
-          <div class="info-cell-label">一般的な分類（海の生き物）</div>
+          <div class="info-cell-label">${escapeHtml(t('detailCommonCategory'))}</div>
           <div class="info-cell-value">${sp.commonCategory
-            ? `<button type="button" class="tax-step" data-jump-common-cat="${escapeHtml(sp.commonCategory)}"><span class="tax-step-val">${escapeHtml(sp.commonCategory)}</span></button>`
-            : '未登録'}</div>
+            ? `<button type="button" class="tax-step" data-jump-common-cat="${escapeHtml(sp.commonCategory)}"><span class="tax-step-val">${escapeHtml(commonLabel)}</span></button>`
+            : escapeHtml(unregistered)}</div>
         </div>` : ''}
       </div>
 
       <!-- 6-Stage Biological Taxonomy (Interactive) -->
       <section class="detail-section">
-        <h4 class="detail-section-title">生物学的なグループ（段階別・タップで同じ分類群を絞り込み）</h4>
-        <div class="tax-chain">${taxSteps || '<span style="font-size:0.84rem;color:var(--text-muted);">未登録</span>'}</div>
+        <h4 class="detail-section-title">${escapeHtml(t('detailBioGroup'))}</h4>
+        <div class="tax-chain">${taxSteps || `<span style="font-size:0.84rem;color:var(--text-muted);">${escapeHtml(unregistered)}</span>`}</div>
       </section>
 
       <!-- Basic Info -->
       <section class="detail-section">
-        <h4 class="detail-section-title">基本情報</h4>
-        <p class="detail-text">${escapeHtml(sp.basicInfo || '未登録')}</p>
+        <h4 class="detail-section-title">${escapeHtml(t('detailBasicInfo'))}</h4>
+        <p class="detail-text">${escapeHtml(sp.basicInfo || unregistered)}</p>
       </section>
 
       <!-- Foreign Names (Tap to Speak) -->
       <section class="detail-section">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border-hairline);padding-bottom:6px;">
-          <h4 style="margin:0;font-size:0.92rem;font-weight:700;">外国語名（国名）— タップで音声再生</h4>
+          <h4 style="margin:0;font-size:0.92rem;font-weight:700;">${escapeHtml(t('detailForeignNames'))}</h4>
           <span style="font-size:0.72rem;color:var(--text-muted);">${escapeHtml(ttsModeLabel)}</span>
         </div>
         <div class="foreign-names-grid">${foreignHtml}</div>
@@ -1212,26 +1283,26 @@
 
       <!-- Etymology -->
       <section class="detail-section">
-        <h4 class="detail-section-title">命名由来</h4>
-        <p class="detail-text">${escapeHtml(sp.etymology || '未登録')}</p>
+        <h4 class="detail-section-title">${escapeHtml(t('detailEtymology'))}</h4>
+        <p class="detail-text">${escapeHtml(sp.etymology || unregistered)}</p>
       </section>
 
       <!-- Habitat -->
       <section class="detail-section">
-        <h4 class="detail-section-title">生息域</h4>
-        <p class="detail-text">${escapeHtml(sp.habitat || '未登録')}</p>
+        <h4 class="detail-section-title">${escapeHtml(t('detailHabitat'))}</h4>
+        <p class="detail-text">${escapeHtml(sp.habitat || unregistered)}</p>
       </section>
 
       <!-- Ecology -->
       <section class="detail-section">
-        <h4 class="detail-section-title">生態</h4>
-        <p class="detail-text">${escapeHtml(sp.ecology || '未登録')}</p>
+        <h4 class="detail-section-title">${escapeHtml(t('detailEcology'))}</h4>
+        <p class="detail-text">${escapeHtml(sp.ecology || unregistered)}</p>
       </section>
 
       <!-- Tags -->
       <section class="detail-section">
-        <h4 class="detail-section-title">${isAdmin ? 'タグ（クリックで絞り込み・自由に追加可能）' : 'タグ（クリックで絞り込み）'}</h4>
-        <div class="tag-editor-list">${tagsHtml || '<span style="font-size:0.82rem;color:var(--text-muted);">タグなし</span>'}</div>
+        <h4 class="detail-section-title">${escapeHtml(isAdmin ? t('detailTagsAdmin') : t('detailTags'))}</h4>
+        <div class="tag-editor-list">${tagsHtml || `<span style="font-size:0.82rem;color:var(--text-muted);">${escapeHtml(t('detailNoTags'))}</span>`}</div>
         ${isAdmin ? `
         <form id="detail-add-tag-form" class="inline-add-row">
           <input type="text" id="detail-new-tag-input" class="input" placeholder="新しいタグを入力（例: 川平湾, 固有種）" maxlength="24" />
@@ -1241,7 +1312,7 @@
 
       <!-- Comments -->
       <section class="detail-section">
-        <h4 class="detail-section-title">コメント・観察メモ（${comments.length}件）</h4>
+        <h4 class="detail-section-title">${escapeHtml(t('detailComments', { n: comments.length }))}</h4>
         <div class="comment-list">${commentsHtml}</div>
         ${isAdmin ? `
         <form id="detail-comment-form" class="comment-form">
@@ -2160,19 +2231,24 @@
     }
 
     const label = document.getElementById('grid-cols-label');
-    if (label) label.textContent = `${clamped}列`;
+    if (label) label.textContent = t('gridColsLabel', { n: clamped });
 
     const zoomOutBtn = document.getElementById('grid-zoom-out-btn');
     const zoomInBtn = document.getElementById('grid-zoom-in-btn');
-    if (zoomOutBtn) zoomOutBtn.disabled = clamped >= bounds.max;
-    if (zoomInBtn) zoomInBtn.disabled = clamped <= bounds.min;
+    if (zoomOutBtn) {
+      zoomOutBtn.disabled = clamped >= bounds.max;
+      zoomOutBtn.title = t('gridZoomOutTitle');
+    }
+    if (zoomInBtn) {
+      zoomInBtn.disabled = clamped <= bounds.min;
+      zoomInBtn.title = t('gridZoomInTitle');
+    }
 
     if (persist) {
       safeStorageSet(KEYS.gridCols, String(clamped));
     }
     if (announce && changed) {
-      const sizeNames = { 1: '特大（1列）', 2: '標準（2列）', 3: '小（3列）', 4: '極小（4列）', 5: '5列', 6: '6列' };
-      showToast(`一覧サイズ: ${sizeNames[clamped] || `${clamped}列`}`);
+      showToast(t('gridSizeToast', { n: clamped }));
     }
     return changed;
   }
@@ -2283,6 +2359,10 @@
   }
 
   function bindSettingsEvents() {
+    document.getElementById('setting-language')?.addEventListener('change', (e) => {
+      applyLanguage(e.target.value, { persist: true, announce: true, rerender: true });
+    });
+
     document.getElementById('search-menu-btn')?.addEventListener('click', openSearchDrawer);
     document.getElementById('close-search-drawer-btn')?.addEventListener('click', closeSearchDrawer);
     document.getElementById('search-drawer-backdrop')?.addEventListener('click', closeSearchDrawer);
@@ -3297,6 +3377,7 @@
     renderVersionBadges();
     applyTheme(state.theme);
     applyFontSize(state.fontSize);
+    applyLanguage(state.lang, { persist: false });
     applyGridCols(loadSavedGridCols(), { persist: false });
     applyAdminModeUI();
     bindLockEvents();

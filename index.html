@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v2.3 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v2.4 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v2.3</span>
+        <span class="version-badge" data-app-version>v2.4</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -72,8 +72,8 @@
           <div class="brand">
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
-              <h1 class="brand-title">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v2.3</span>
+              <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
+              <span class="version-badge" data-app-version>v2.4</span>
             </div>
           </div>
         </div>
@@ -103,7 +103,7 @@
       <div class="results-bar">
         <div class="results-bar-left">
           <div id="results-count" class="results-count"></div>
-          <button type="button" id="reset-filters-btn" class="reset-filters-btn hidden">リセット</button>
+          <button type="button" id="reset-filters-btn" class="reset-filters-btn hidden" data-i18n="reset">リセット</button>
         </div>
         <div class="grid-zoom-controls" aria-label="サムネイル表示サイズ">
           <button type="button" id="grid-zoom-out-btn" class="grid-zoom-btn" title="小さく表示（列を増やす）" aria-label="小さく表示">−</button>
@@ -126,7 +126,7 @@
   <div id="search-drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
   <aside id="search-drawer" class="drawer drawer-left" role="dialog" aria-modal="true" aria-labelledby="search-drawer-title" aria-hidden="true">
     <div class="drawer-header">
-      <h2 id="search-drawer-title" class="drawer-title">検索・絞り込み</h2>
+      <h2 id="search-drawer-title" class="drawer-title" data-i18n="searchTitle">検索・絞り込み</h2>
       <button type="button" id="close-search-drawer-btn" class="icon-btn" aria-label="検索メニューを閉じる">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
       </button>
@@ -138,7 +138,7 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
             <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
           </svg>
-          <input type="search" id="search-input" class="search-input" placeholder="名前・学名・分類・外国語名・#タグ..." autocomplete="off" />
+          <input type="search" id="search-input" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="名前・学名・分類・外国語名・#タグ..." autocomplete="off" />
           <button type="button" id="search-clear" class="search-clear hidden" aria-label="検索語をクリア">×</button>
         </div>
       </div>
@@ -146,7 +146,7 @@
       <!-- Marine Sub-Category Chips (shown for 海の生き物 / すべて) -->
       <div class="filter-group" id="marine-category-group">
         <div class="filter-label-row">
-          <span class="filter-label">海の生き物 分類グループ</span>
+          <span class="filter-label" data-i18n="marineCategoryHeading">海の生き物 分類グループ</span>
         </div>
         <div id="category-chips" class="chip-strip"></div>
       </div>
@@ -154,7 +154,7 @@
       <!-- Marine Common Category Chips (ぼうずコンニャク風の一般的な分類) -->
       <div class="filter-group" id="marine-common-category-group">
         <div class="filter-label-row">
-          <span class="filter-label">一般的な分類（魚種・イカ/タコ・エビ/カニ・貝など）</span>
+          <span class="filter-label" data-i18n="marineCommonHeading">一般的な分類（魚種・イカ/タコ・エビ/カニ・貝など）</span>
         </div>
         <div id="common-category-chips" class="chip-strip"></div>
       </div>
@@ -162,7 +162,7 @@
       <!-- 6-Stage Biological Taxonomy Filter -->
       <div class="filter-group">
         <div class="bio-filter-header">
-          <span class="filter-label">生物学的グループ</span>
+          <span class="filter-label" data-i18n="bioGroupHeading">生物学的グループ</span>
           <button type="button" id="bio-filter-toggle" class="bio-filter-toggle" aria-expanded="false">
             <span id="bio-filter-toggle-icon"></span>
             <span id="bio-filter-toggle-label">界・門・綱・目・科・属</span>
@@ -174,7 +174,7 @@
       <!-- Tag Chips -->
       <div class="filter-group">
         <div class="filter-label-row">
-          <span class="filter-label">タグ絞り込み</span>
+          <span class="filter-label" data-i18n="tagHeading">タグ絞り込み</span>
         </div>
         <div id="tag-chips" class="chip-strip"></div>
       </div>
@@ -183,8 +183,8 @@
     <div class="drawer-footer">
       <span id="search-drawer-count" class="results-count"></span>
       <div style="display:flex;gap:8px;">
-        <button type="button" id="search-drawer-reset-btn" class="btn btn-sm hidden">リセット</button>
-        <button type="button" id="search-drawer-apply-btn" class="btn btn-primary btn-sm">一覧を見る</button>
+        <button type="button" id="search-drawer-reset-btn" class="btn btn-sm hidden" data-i18n="reset">リセット</button>
+        <button type="button" id="search-drawer-apply-btn" class="btn btn-primary btn-sm" data-i18n="showList">一覧を見る</button>
       </div>
     </div>
   </aside>
@@ -196,8 +196,8 @@
   <aside id="settings-drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true">
     <div class="drawer-header">
       <div style="display:flex;align-items:baseline;gap:8px;">
-        <h2 id="drawer-title" class="drawer-title">設定</h2>
-        <span class="version-badge" data-app-version>v2.3</span>
+        <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
+        <span class="version-badge" data-app-version>v2.4</span>
       </div>
       <button type="button" id="close-drawer-btn" class="icon-btn" aria-label="閉じる">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -205,65 +205,88 @@
     </div>
 
     <div class="drawer-body">
+      <!-- Display Language Settings -->
+      <section class="settings-section">
+        <h3 class="settings-heading" data-i18n="languageHeading">表示言語</h3>
+        <div class="settings-card">
+          <div class="field-stack">
+            <label class="field-label" for="setting-language" data-i18n="languageLabel">UIと生き物名の表示言語</label>
+            <select id="setting-language" class="select">
+              <option value="ja">日本語</option>
+              <option value="en">English（英語）</option>
+              <option value="fr">Français（フランス語）</option>
+              <option value="es">Español（スペイン語）</option>
+              <option value="de">Deutsch（ドイツ語）</option>
+              <option value="ru">Русский（ロシア語）</option>
+              <option value="zh">中文（中国語）</option>
+              <option value="ko">한국어（韓国語）</option>
+            </select>
+          </div>
+          <div style="font-size:0.75rem;color:var(--text-muted);line-height:1.5;" data-i18n="languageHint">
+            UIの表示言語を切り替えます。日本語以外では対応する外国語名を表示し、未登録の場合は学名を表示します。
+          </div>
+        </div>
+      </section>
+
       <!-- Theme Settings -->
       <section class="settings-section">
-        <h3 class="settings-heading">外観テーマ</h3>
+        <h3 class="settings-heading" data-i18n="themeHeading">外観テーマ</h3>
         <div class="settings-card">
           <div class="theme-selector" role="radiogroup" aria-label="カラーモード選択">
             <button type="button" id="theme-light-btn" class="theme-opt active" data-theme-choice="light">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
-              ライトモード
+              <span data-i18n="themeLight">ライト</span>
             </button>
             <button type="button" id="theme-dark-btn" class="theme-opt" data-theme-choice="dark">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-              ダークモード
+              <span data-i18n="themeDark">ダーク</span>
             </button>
           </div>
-          <div style="font-size:0.75rem;color:var(--text-muted);">初期設定はライトモードです。</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);" data-i18n="themeHint">初期設定はライトモードです。</div>
         </div>
       </section>
 
       <!-- Font Size Settings -->
       <section class="settings-section">
-        <h3 class="settings-heading">文字の大きさ</h3>
+        <h3 class="settings-heading" data-i18n="fontSizeHeading">文字の大きさ</h3>
         <div class="settings-card">
           <div class="font-size-selector" role="radiogroup" aria-label="文字の大きさ選択">
             <button type="button" id="font-size-small-btn" class="theme-opt font-size-opt" data-font-size-choice="small" aria-pressed="false">
-              <span class="font-size-sample font-size-sample-sm" aria-hidden="true">あ</span>
-              <span>小</span>
+              <span class="font-size-sample font-size-sample-sm" aria-hidden="true">A</span>
+              <span data-i18n="fontSmall">小</span>
             </button>
             <button type="button" id="font-size-medium-btn" class="theme-opt font-size-opt active" data-font-size-choice="medium" aria-pressed="true">
-              <span class="font-size-sample font-size-sample-md" aria-hidden="true">あ</span>
-              <span>中</span>
+              <span class="font-size-sample font-size-sample-md" aria-hidden="true">A</span>
+              <span data-i18n="fontMedium">中</span>
             </button>
             <button type="button" id="font-size-large-btn" class="theme-opt font-size-opt" data-font-size-choice="large" aria-pressed="false">
-              <span class="font-size-sample font-size-sample-lg" aria-hidden="true">あ</span>
-              <span>大</span>
+              <span class="font-size-sample font-size-sample-lg" aria-hidden="true">A</span>
+              <span data-i18n="fontLarge">大</span>
             </button>
           </div>
-          <div style="font-size:0.75rem;color:var(--text-muted);">初期設定は「中」です。選択した文字サイズはこの端末に保存されます。</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);" data-i18n="fontSizeHint">初期設定は「中」です。選択した文字サイズはこの端末に保存されます。</div>
         </div>
       </section>
 
       <!-- Voice / TTS Settings (Default: Google Cloud TTS) -->
       <section class="settings-section">
-        <h3 class="settings-heading">外国語名の音声再生設定</h3>
+        <h3 class="settings-heading" data-i18n="ttsHeading">外国語名の音声再生設定</h3>
         <div class="settings-card">
           <div class="field-stack">
-            <label class="field-label" for="setting-tts-engine">音声エンジン（デフォルト: Google Cloud TTS）</label>
+            <label class="field-label" for="setting-tts-engine" data-i18n="ttsEngineLabel">音声エンジン（デフォルト: Google Cloud TTS）</label>
             <select id="setting-tts-engine" class="select">
-              <option value="google-cloud-tts">Google Cloud TTS（デフォルト）</option>
-              <option value="web-speech">ブラウザ標準音声（Web Speech API）</option>
-              <option value="off">音声再生オフ</option>
+              <option value="google-cloud-tts" data-i18n="ttsCloud">Google Cloud TTS（デフォルト）</option>
+              <option value="web-speech" data-i18n="ttsBrowser">ブラウザ標準音声（Web Speech API）</option>
+              <option value="off" data-i18n="ttsOff">音声再生オフ</option>
             </select>
           </div>
 
           <div class="field-stack">
-            <label class="field-label" for="setting-tts-rate">再生速度</label>
+            <label class="field-label" for="setting-tts-rate" data-i18n="ttsRateLabel">再生速度</label>
             <select id="setting-tts-rate" class="select">
-              <option value="0.8">ゆっくり（0.8x）</option>
-              <option value="1.0" selected>標準（1.0x）</option>
-              <option value="1.2">やや速め（1.2x）</option>
+              <option value="0.8" data-i18n="ttsRateSlow">ゆっくり（0.8x）</option>
+              <option value="1.0" selected data-i18n="ttsRateNormal">標準（1.0x）</option>
+              <option value="1.2" data-i18n="ttsRateFast">やや速め（1.2x）</option>
             </select>
           </div>
 
@@ -271,13 +294,13 @@
             Google Cloud TTS はサーバー側 Edge Function（<code>tts</code>）経由で安全に実行します。未接続時は自動でブラウザ標準音声にフォールバックします。
           </div>
 
-          <button type="button" id="test-tts-btn" class="btn btn-sm">テスト再生（Reef Manta Ray）</button>
+          <button type="button" id="test-tts-btn" class="btn btn-sm" data-i18n="ttsTestBtn">テスト再生（Reef Manta Ray）</button>
         </div>
       </section>
 
       <!-- Admin Mode (Owner Only — Config JSON Import/Export) -->
       <section class="settings-section">
-        <h3 class="settings-heading">管理者モード（登録・編集・DB同期）</h3>
+        <h3 class="settings-heading" data-i18n="adminHeading">管理者モード（登録・編集・DB同期）</h3>
         <div class="settings-card" style="gap:8px;font-size:0.82rem;color:var(--text-secondary);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <span>現在のモード</span>
@@ -424,19 +447,19 @@
 
       <!-- PWA & Version Info -->
       <section class="settings-section">
-        <h3 class="settings-heading">アプリ情報（PWA）</h3>
+        <h3 class="settings-heading" data-i18n="pwaHeading">アプリ情報（PWA）</h3>
         <div class="settings-card" style="gap:8px;font-size:0.82rem;color:var(--text-secondary);">
           <div style="display:flex;justify-content:space-between;">
-            <span>アプリ名</span><strong style="color:var(--text-primary);">八重山生き物図鑑</strong>
+            <span>アプリ名</span><strong style="color:var(--text-primary);" data-i18n="appTitle">八重山生き物図鑑</strong>
           </div>
           <div style="display:flex;justify-content:space-between;">
-            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v2.3</strong>
+            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v2.4</strong>
           </div>
           <div style="font-size:0.75rem;color:var(--text-muted);">
             アップデートごとに0.1刻み（v0.1 → v0.2 → …）でカウントアップします。
           </div>
-          <button type="button" id="pwa-force-update-btn" class="btn btn-sm">最新バージョンを確認・更新</button>
-          <button type="button" id="pwa-install-btn" class="btn btn-primary btn-sm hidden">ホーム画面に追加（PWAインストール）</button>
+          <button type="button" id="pwa-force-update-btn" class="btn btn-sm" data-i18n="pwaForceUpdate">最新バージョンを確認・更新</button>
+          <button type="button" id="pwa-install-btn" class="btn btn-primary btn-sm hidden" data-i18n="pwaInstall">ホーム画面に追加（PWAインストール）</button>
           <div id="pwa-status" style="font-size:0.75rem;color:var(--text-muted);"></div>
         </div>
       </section>
@@ -449,10 +472,10 @@
   <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
     <div class="modal-panel">
       <div class="modal-header">
-        <h2 id="detail-modal-title" style="margin:0;font-size:1rem;font-weight:700;">図鑑詳細</h2>
+        <h2 id="detail-modal-title" style="margin:0;font-size:1rem;font-weight:700;" data-i18n="detailTitle">図鑑詳細</h2>
         <div class="modal-header-actions">
-          <button type="button" id="detail-edit-btn" class="btn btn-sm admin-only">編集</button>
-          <button type="button" id="detail-delete-btn" class="btn btn-danger btn-sm admin-only">削除</button>
+          <button type="button" id="detail-edit-btn" class="btn btn-sm admin-only" data-i18n="detailEdit">編集</button>
+          <button type="button" id="detail-delete-btn" class="btn btn-danger btn-sm admin-only" data-i18n="detailDelete">削除</button>
           <button type="button" id="close-detail-btn" class="icon-btn" aria-label="詳細を閉じる">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
@@ -754,6 +777,7 @@
   <script src="./js/config.js"></script>
   <script src="./js/icons.js"></script>
   <script src="./js/data.js"></script>
+  <script src="./js/i18n.js"></script>
   <script src="./js/services.js"></script>
   <script src="./js/app.js"></script>
 </body>

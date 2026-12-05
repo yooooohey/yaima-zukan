@@ -2589,6 +2589,13 @@ body:not([data-admin="true"]) .admin-only {
   }
 }
 
+.card-name.is-scientific,
+.detail-name.is-scientific {
+  font-family: var(--font-serif);
+  font-style: italic;
+}
+
+
 
 
 

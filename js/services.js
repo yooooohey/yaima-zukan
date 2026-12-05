@@ -13,13 +13,14 @@ window.YAEYAMA_SERVICES = (function () {
     if (src.includes('英語') || src.includes('english') || src.includes('アメリカ') || src.includes('イギリス')) {
       return src.includes('オーストラリア') ? 'en-AU' : 'en-US';
     }
-    if (src.includes('中国') || src.includes('台湾') || src.includes('chinese')) return 'zh-TW';
-    if (src.includes('韓国') || src.includes('korean')) return 'ko-KR';
-    if (src.includes('フランス') || src.includes('french')) return 'fr-FR';
-    if (src.includes('ドイツ') || src.includes('german')) return 'de-DE';
-    if (src.includes('スペイン') || src.includes('spanish')) return 'es-ES';
-    if (src.includes('イタリア') || src.includes('italian')) return 'it-IT';
-    if (src.includes('ポルトガル') || src.includes('portuguese')) return 'pt-BR';
+    if (src.includes('中国') || src.includes('台湾') || src.includes('chinese') || src.includes('中文')) return 'zh-TW';
+    if (src.includes('韓国') || src.includes('korean') || src.includes('한국어')) return 'ko-KR';
+    if (src.includes('フランス') || src.includes('french') || src.includes('français')) return 'fr-FR';
+    if (src.includes('ドイツ') || src.includes('german') || src.includes('deutsch')) return 'de-DE';
+    if (src.includes('スペイン') || src.includes('spanish') || src.includes('español')) return 'es-ES';
+    if (src.includes('ロシア') || src.includes('russian') || src.includes('русский')) return 'ru-RU';
+    if (src.includes('イタリア') || src.includes('italian') || src.includes('italiano')) return 'it-IT';
+    if (src.includes('ポルトガル') || src.includes('portuguese') || src.includes('português')) return 'pt-BR';
     if (src.includes('タガログ') || src.includes('フィリピン')) return 'fil-PH';
     if (src.includes('インドネシア')) return 'id-ID';
     if (src.includes('タイ')) return 'th-TH';
