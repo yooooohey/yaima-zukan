@@ -16,6 +16,7 @@ create table if not exists public.species (
   local_name text default '',
   realm text not null check (realm in ('marine', 'terrestrial')),
   category text not null,
+  common_category text not null default '',
   marine_zone text check (marine_zone is null or marine_zone in ('プランクトン', 'ネクトン', 'ベントス')),
   size text not null default '',
 
@@ -69,6 +70,7 @@ create table if not exists public.species_comments (
 
 -- インデックス（分類・生活型・生物学的グループ各段階・タグの高速絞り込み）
 create index if not exists idx_species_realm_category on public.species (realm, category);
+create index if not exists idx_species_common_category on public.species (common_category);
 create index if not exists idx_species_marine_zone on public.species (marine_zone);
 create index if not exists idx_species_tax_kingdom on public.species (tax_kingdom);
 create index if not exists idx_species_tax_phylum on public.species (tax_phylum);

@@ -52,6 +52,7 @@
       search: '',
       kind: 'all',
       category: 'all',
+      commonCategory: 'all',
       tag: 'all',
       bio: {
         kingdom: 'all',
@@ -89,6 +90,15 @@
     }
   }
 
+  function getDefaultCommonCategory(sp) {
+    if (!sp || sp.realm !== 'marine') return '';
+    const seeds = Array.isArray(window.YAEYAMA_INITIAL_SPECIES) ? window.YAEYAMA_INITIAL_SPECIES : [];
+    const matched = seeds.find(
+      (item) => (sp.slug && item.slug === sp.slug) || (sp.id && item.id === sp.id) || (sp.name && item.name === sp.name)
+    );
+    return matched && matched.commonCategory ? matched.commonCategory : '';
+  }
+
   function normalizeSpeciesItem(sp) {
     const media = Array.isArray(sp.media)
       ? sp.media.map((m, idx) => ({
@@ -118,8 +128,15 @@
         }))
       : [];
 
+    const rawCommonCategory = typeof sp.commonCategory === 'string' ? sp.commonCategory.trim() : '';
+    const commonCategory =
+      sp.realm === 'marine'
+        ? rawCommonCategory || (sp.commonCategory === undefined ? getDefaultCommonCategory(sp) : '')
+        : '';
+
     return {
       ...sp,
+      commonCategory,
       taxonomy: {
         kingdom: tax.kingdom || '',
         phylum: tax.phylum || '',
@@ -555,6 +572,9 @@
       if (state.filters.category !== 'all') {
         if (sp.realm !== 'marine' || sp.category !== state.filters.category) return false;
       }
+      if (state.filters.commonCategory !== 'all') {
+        if (sp.realm !== 'marine' || (sp.commonCategory || '') !== state.filters.commonCategory) return false;
+      }
       if (state.filters.tag !== 'all' && !(sp.tags || []).includes(state.filters.tag)) return false;
 
       // 6段階生物学的グループ絞り込み
@@ -575,6 +595,7 @@
           sp.reading,
           sp.localName,
           sp.category,
+          sp.commonCategory || '',
           taxJoined,
           sp.scientificName,
           foreignJoined,
@@ -618,6 +639,7 @@
   function selectKind(kindId) {
     state.filters.kind = kindId;
     state.filters.category = 'all';
+    state.filters.commonCategory = 'all';
     renderAll();
   }
 
@@ -718,6 +740,8 @@
 
     const marineCatGroup = document.getElementById('marine-category-group');
     const catContainer = document.getElementById('category-chips');
+    const commonCatGroup = document.getElementById('marine-common-category-group');
+    const commonCatContainer = document.getElementById('common-category-chips');
     const tagContainer = document.getElementById('tag-chips');
 
     const showMarineSub = isMarineKindActive();
@@ -734,12 +758,64 @@
       catContainer.querySelectorAll('[data-cat]').forEach((btn) => {
         btn.addEventListener('click', () => {
           state.filters.category = btn.dataset.cat;
+          state.filters.commonCategory = 'all';
           if (state.filters.category !== 'all' && state.filters.kind === 'all') {
             state.filters.kind = 'marine';
           }
           renderAll();
         });
       });
+    }
+
+    // Marine Common Category Chips (ぼうずコンニャク風 一般分類)
+    if (commonCatGroup && commonCatContainer) {
+      const marinePool = state.species.filter((sp) => {
+        if (sp.realm !== 'marine') return false;
+        if (state.filters.category !== 'all' && sp.category !== state.filters.category) return false;
+        return Boolean(sp.commonCategory);
+      });
+      const countMap = new Map();
+      marinePool.forEach((sp) => {
+        const key = sp.commonCategory.trim();
+        if (key) countMap.set(key, (countMap.get(key) || 0) + 1);
+      });
+      if (state.filters.commonCategory !== 'all' && !countMap.has(state.filters.commonCategory)) {
+        countMap.set(state.filters.commonCategory, 0);
+      }
+
+      const presetOrder = (TAXONOMY.marineCommonCategories || []).map((p) => p.id);
+      const orderedKeys = Array.from(countMap.keys()).sort((a, b) => {
+        const ia = presetOrder.indexOf(a);
+        const ib = presetOrder.indexOf(b);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return a.localeCompare(b, 'ja');
+      });
+
+      const showCommonGroup = showMarineSub && orderedKeys.length > 0;
+      commonCatGroup.classList.toggle('hidden', !showCommonGroup);
+      if (showCommonGroup) {
+        const commonButtons = [
+          `<button type="button" class="chip ${state.filters.commonCategory === 'all' ? 'active' : ''}" data-common-cat="all">すべて</button>`,
+          ...orderedKeys.map((key) => {
+            const isActive = state.filters.commonCategory === key;
+            const meta = (TAXONOMY.marineCommonCategories || []).find((p) => p.id === key);
+            const cnt = countMap.get(key) || 0;
+            return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-common-cat="${escapeHtml(key)}" title="${escapeHtml(meta?.hint || key)}"><span>${escapeHtml(key)}</span> <span class="chip-sub">${cnt}</span></button>`;
+          })
+        ];
+        commonCatContainer.innerHTML = commonButtons.join('');
+        commonCatContainer.querySelectorAll('[data-common-cat]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.filters.commonCategory = btn.dataset.commonCat;
+            if (state.filters.commonCategory !== 'all' && state.filters.kind === 'all') {
+              state.filters.kind = 'marine';
+            }
+            renderAll();
+          });
+        });
+      }
     }
 
     renderBioFilters();
@@ -772,6 +848,7 @@
       state.filters.search.trim() !== '' ||
       state.filters.kind !== 'all' ||
       state.filters.category !== 'all' ||
+      state.filters.commonCategory !== 'all' ||
       state.filters.tag !== 'all' ||
       activeBioFilterCount() > 0;
 
@@ -796,6 +873,10 @@
         const imgSrc = thumb.type === 'image' ? thumb.src : './assets/icons/icon.svg';
         const realmLabel = sp.realm === 'marine' ? '海洋' : '陸生';
         const badgeCls = sp.realm === 'marine' ? 'badge-glass-marine' : 'badge-glass-land';
+        const commonBadge =
+          sp.realm === 'marine' && sp.commonCategory && sp.commonCategory !== sp.category
+            ? `<span class="badge badge-glass-common"><span>${escapeHtml(sp.commonCategory)}</span></span>`
+            : '';
         const tagsHtml = (sp.tags || [])
           .slice(0, 3)
           .map((t) => `<span class="tag-pill">#${escapeHtml(t)}</span>`)
@@ -811,6 +892,7 @@
               <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(sp.name)}" loading="lazy" />
               <div class="card-badges">
                 <span class="badge ${badgeCls}">${ICONS.get(sp.category)}<span>${realmLabel}・${escapeHtml(sp.category)}</span></span>
+                ${commonBadge}
               </div>
             </div>
             <div class="card-body">
@@ -859,6 +941,7 @@
       search: '',
       kind: 'all',
       category: 'all',
+      commonCategory: 'all',
       tag: 'all',
       bio: { kingdom: 'all', phylum: 'all', class: 'all', order: 'all', family: 'all', genus: 'all' }
     };
@@ -1083,6 +1166,10 @@
             ${ICONS.get(sp.category)}
             <span>${sp.realm === 'marine' ? '海洋生物' : '陸生生物'}・${escapeHtml(sp.category)}</span>
           </span>
+          ${sp.realm === 'marine' && sp.commonCategory ? `
+            <button type="button" class="badge badge-coral" style="border:0;cursor:pointer;" data-jump-common-cat="${escapeHtml(sp.commonCategory)}" title="一般的な分類「${escapeHtml(sp.commonCategory)}」で絞り込む">
+              <span>${escapeHtml(sp.commonCategory)}</span>
+            </button>` : ''}
         </div>
         <div>
           <h3 class="detail-name">
@@ -1106,6 +1193,13 @@
           <div class="info-cell-label">学名</div>
           <div class="info-cell-value" style="font-family:var(--font-serif);font-style:italic;">${escapeHtml(sp.scientificName || '未登録')}</div>
         </div>
+        ${sp.realm === 'marine' ? `
+        <div class="info-cell" style="grid-column: 1 / -1;">
+          <div class="info-cell-label">一般的な分類（海の生き物）</div>
+          <div class="info-cell-value">${sp.commonCategory
+            ? `<button type="button" class="tax-step" data-jump-common-cat="${escapeHtml(sp.commonCategory)}"><span class="tax-step-val">${escapeHtml(sp.commonCategory)}</span></button>`
+            : '未登録'}</div>
+        </div>` : ''}
       </div>
 
       <!-- 6-Stage Biological Taxonomy (Interactive) -->
@@ -1325,6 +1419,18 @@
       });
     });
 
+    // Common category jump
+    body.querySelectorAll('[data-jump-common-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.filters.kind = 'marine';
+        state.filters.category = 'all';
+        state.filters.commonCategory = btn.dataset.jumpCommonCat;
+        closeDetailModal();
+        renderAll();
+        showToast(`一般的な分類「${btn.dataset.jumpCommonCat}」で絞り込みました`);
+      });
+    });
+
     // Tag jump / remove / add
     body.querySelectorAll('[data-jump-tag]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1390,6 +1496,54 @@
   // =========================================================================
   // Add / Edit Species Modal (with AI Auto-Fill & Multi-Media Thumbnail Picker)
   // =========================================================================
+  function renderEditorCommonCategoryPresets() {
+    const realm = document.getElementById('edit-realm')?.value || 'marine';
+    const wrap = document.getElementById('edit-common-category-wrap');
+    if (!wrap) return;
+    wrap.classList.toggle('hidden', realm !== 'marine');
+    if (realm !== 'marine') return;
+
+    const selectedCat = document.getElementById('edit-category')?.value || '';
+    const inputEl = document.getElementById('edit-common-category');
+    const currentVal = inputEl?.value.trim() || '';
+    const datalist = document.getElementById('marine-common-category-datalist');
+    const presetsBox = document.getElementById('edit-common-category-presets');
+
+    const allPresets = TAXONOMY.marineCommonCategories || [];
+    const existingCustom = Array.from(
+      new Set(
+        state.species
+          .filter((s) => s.realm === 'marine' && s.commonCategory)
+          .map((s) => s.commonCategory.trim())
+      )
+    ).filter((v) => !allPresets.some((p) => p.id === v));
+
+    if (datalist) {
+      datalist.innerHTML = [
+        ...allPresets.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.hint || '')}</option>`),
+        ...existingCustom.map((v) => `<option value="${escapeHtml(v)}"></option>`)
+      ].join('');
+    }
+
+    if (!presetsBox) return;
+    const matched = allPresets.filter((p) => p.parentCategory === selectedCat);
+    const listToShow = matched.length > 0 ? matched : allPresets.slice(0, 12);
+    presetsBox.innerHTML = listToShow
+      .map((p) => {
+        const isActive = currentVal === p.id;
+        return `<button type="button" class="common-cat-preset-btn ${isActive ? 'active' : ''}" data-common-preset="${escapeHtml(p.id)}" title="${escapeHtml(p.hint || '')}">${escapeHtml(p.label)}</button>`;
+      })
+      .join('');
+
+    presetsBox.querySelectorAll('[data-common-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!inputEl) return;
+        inputEl.value = btn.dataset.commonPreset;
+        renderEditorCommonCategoryPresets();
+      });
+    });
+  }
+
   function populateEditorCategories(realm, selectedCat) {
     const select = document.getElementById('edit-category');
     const cats = realm === 'marine' ? TAXONOMY.marineCategories : TAXONOMY.terrestrialCategories;
@@ -1399,6 +1553,7 @@
     if (selectedCat && cats.some((c) => c.id === selectedCat)) {
       select.value = selectedCat;
     }
+    renderEditorCommonCategoryPresets();
   }
 
   function hasRealImage(mediaList) {
@@ -1619,6 +1774,8 @@
       document.getElementById('edit-size').value = speciesToEdit.size || '';
       document.getElementById('edit-realm').value = speciesToEdit.realm || 'marine';
       populateEditorCategories(speciesToEdit.realm || 'marine', speciesToEdit.category);
+      document.getElementById('edit-common-category').value = speciesToEdit.commonCategory || '';
+      renderEditorCommonCategoryPresets();
       document.getElementById('edit-tax-kingdom').value = speciesToEdit.taxonomy?.kingdom || '';
       document.getElementById('edit-tax-phylum').value = speciesToEdit.taxonomy?.phylum || '';
       document.getElementById('edit-tax-class').value = speciesToEdit.taxonomy?.class || '';
@@ -1643,6 +1800,9 @@
       const defaultRealm = isLandTab ? 'terrestrial' : 'marine';
       document.getElementById('edit-realm').value = defaultRealm;
       populateEditorCategories(defaultRealm, isLandTab ? state.filters.kind : undefined);
+      document.getElementById('edit-common-category').value =
+        defaultRealm === 'marine' && state.filters.commonCategory !== 'all' ? state.filters.commonCategory : '';
+      renderEditorCommonCategoryPresets();
       state.editorMedia = [];
     }
 
@@ -1680,6 +1840,11 @@
     if (d.realm) {
       document.getElementById('edit-realm').value = d.realm;
       populateEditorCategories(d.realm, d.category);
+    }
+    const commonEl = document.getElementById('edit-common-category');
+    if (commonEl) {
+      commonEl.value = d.realm === 'marine' ? (d.commonCategory || '') : '';
+      renderEditorCommonCategoryPresets();
     }
 
     document.getElementById('edit-tax-kingdom').value = d.taxonomy?.kingdom || '';
@@ -1845,6 +2010,7 @@
       localName: document.getElementById('edit-local-name').value.trim(),
       realm,
       category: document.getElementById('edit-category').value,
+      commonCategory: realm === 'marine' ? (document.getElementById('edit-common-category')?.value.trim() || '') : '',
       marineZone: null,
       size: document.getElementById('edit-size').value.trim(),
       taxonomy: {
@@ -2411,6 +2577,12 @@
     document.getElementById('edit-realm').addEventListener('change', (e) => {
       populateEditorCategories(e.target.value);
     });
+    document.getElementById('edit-category').addEventListener('change', () => {
+      renderEditorCommonCategoryPresets();
+    });
+    document.getElementById('edit-common-category')?.addEventListener('input', () => {
+      renderEditorCommonCategoryPresets();
+    });
     document.getElementById('ai-autofill-btn').addEventListener('click', handleAiAutofill);
 
     // Google Image Search panel controls inside editor
@@ -2533,7 +2705,15 @@
         return;
       }
       if (remote.length > 0) {
-        state.species = remote.map(normalizeSpeciesItem);
+        const localCommonBySlug = new Map(
+          state.species.filter((s) => s.commonCategory).map((s) => [s.id, s.commonCategory])
+        );
+        state.species = remote.map((r) =>
+          normalizeSpeciesItem({
+            ...r,
+            commonCategory: r.commonCategory || localCommonBySlug.get(r.id) || getDefaultCommonCategory(r)
+          })
+        );
         safeStorageSet(KEYS.species, JSON.stringify(state.species));
         renderAll();
         updateDataSummary();

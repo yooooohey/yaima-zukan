@@ -520,8 +520,8 @@ window.YAEYAMA_SERVICES = (function () {
     return Boolean(settings.supabaseUrl && settings.supabaseAnonKey);
   }
 
-  function speciesToRow(sp) {
-    return {
+  function speciesToRow(sp, includeCommonCategory = true) {
+    const row = {
       slug: sp.id,
       name: sp.name,
       reading: sp.reading || '',
@@ -545,6 +545,28 @@ window.YAEYAMA_SERVICES = (function () {
       caution: sp.caution || '',
       tags: sp.tags || []
     };
+    if (includeCommonCategory) {
+      row.common_category = sp.realm === 'marine' ? (sp.commonCategory || '') : '';
+    }
+    return row;
+  }
+
+  async function upsertSpeciesRows(base, headers, speciesList) {
+    const postRows = (includeCommon) =>
+      fetch(`${base}/rest/v1/species?on_conflict=slug`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(speciesList.map((sp) => speciesToRow(sp, includeCommon)))
+      });
+
+    let res = await postRows(true);
+    if (!res.ok && res.status === 400) {
+      const errText = await res.clone().text().catch(() => '');
+      if (errText.includes('common_category')) {
+        res = await postRows(false);
+      }
+    }
+    return res;
   }
 
   async function syncRelationsForSpecies(base, headers, speciesUuid, sp) {
@@ -636,11 +658,7 @@ window.YAEYAMA_SERVICES = (function () {
     if (!isSupabaseReady(settings) || !sp) return false;
     const base = settings.supabaseUrl.replace(/\/+$/, '');
     const headers = getSupabaseHeaders(settings);
-    const res = await fetch(`${base}/rest/v1/species?on_conflict=slug`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify([speciesToRow(sp)])
-    });
+    const res = await upsertSpeciesRows(base, headers, [sp]);
     if (!res.ok) throw new Error(`Supabase自動同期エラー (HTTP ${res.status})`);
     const saved = await res.json();
     if (Array.isArray(saved) && saved[0]?.id) {
@@ -668,12 +686,7 @@ window.YAEYAMA_SERVICES = (function () {
     const base = settings.supabaseUrl.replace(/\/+$/, '');
     const headers = getSupabaseHeaders(settings);
 
-    const rows = speciesList.map(speciesToRow);
-    const res = await fetch(`${base}/rest/v1/species?on_conflict=slug`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(rows)
-    });
+    const res = await upsertSpeciesRows(base, headers, speciesList);
     if (!res.ok) {
       throw new Error(`Supabase同期エラー (HTTP ${res.status})`);
     }
@@ -685,7 +698,7 @@ window.YAEYAMA_SERVICES = (function () {
         await syncRelationsForSpecies(base, headers, uuid, sp);
       }
     }
-    return rows.length;
+    return speciesList.length;
   }
 
   async function pullAllFromSupabase(settings) {
@@ -729,6 +742,7 @@ window.YAEYAMA_SERVICES = (function () {
         localName: r.local_name || '',
         realm: r.realm,
         category: r.category,
+        commonCategory: r.common_category || '',
         marineZone: r.marine_zone || null,
         size: r.size || '',
         taxonomy: {
@@ -779,6 +793,7 @@ window.YAEYAMA_SERVICES = (function () {
       localName: clean(raw?.localName),
       realm: raw?.realm === 'marine' || raw?.realm === 'terrestrial' ? raw.realm : '',
       category: clean(raw?.category),
+      commonCategory: clean(raw?.commonCategory),
       marineZone: ['プランクトン', 'ネクトン', 'ベントス'].includes(raw?.marineZone) ? raw.marineZone : '',
       size: clean(raw?.size),
       taxonomy: {

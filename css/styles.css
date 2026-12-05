@@ -2116,4 +2116,41 @@ body:not([data-admin="true"]) .admin-only {
   color: var(--accent-land-text);
 }
 
+/* Marine Common Category Presets & Badges (ぼうずコンニャク風 一般分類) */
+.common-cat-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.common-cat-preset-btn {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.common-cat-preset-btn:hover {
+  border-color: var(--accent-marine);
+  color: var(--accent-marine-text);
+}
+
+.common-cat-preset-btn.active {
+  background: var(--accent-marine);
+  border-color: var(--accent-marine);
+  color: var(--text-inverse);
+}
+
+.badge-glass-common {
+  background: rgba(14, 124, 123, 0.78);
+  color: #ffffff;
+  backdrop-filter: blur(6px);
+}
+
+
 

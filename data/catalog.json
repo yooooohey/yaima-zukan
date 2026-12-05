@@ -70,7 +70,8 @@
         "回遊",
         "外洋"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": "イルカ・クジラ"
     },
     {
       "id": "kakure-kumanomi",
@@ -139,7 +140,8 @@
         "共生",
         "サンゴ礁"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": "スズメダイ・熱帯魚"
     },
     {
       "id": "ao-umigame",
@@ -209,7 +211,8 @@
         "シュノーケリング",
         "絶滅危惧種"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": "ウミガメ"
     },
     {
       "id": "otohime-ebi",
@@ -278,7 +281,8 @@
         "共生",
         "マクロ撮影"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": "エビ"
     },
     {
       "id": "ao-umiushi",
@@ -346,7 +350,8 @@
         "磯観察",
         "サンゴ礁"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": "ウミウシ"
     },
     {
       "id": "ao-hitode",
@@ -415,7 +420,8 @@
         "シュノーケリング",
         "ヒトデ"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": "ヒトデ"
     },
     {
       "id": "kushihada-midoriishi",
@@ -484,7 +490,8 @@
         "一斉産卵",
         "サンゴ礁"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": "サンゴ"
     },
     {
       "id": "habu-kurage",
@@ -547,7 +554,8 @@
         "夏",
         "海水浴"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": "クラゲ"
     },
     {
       "id": "umibudou",
@@ -616,7 +624,8 @@
         "単細胞",
         "石垣島"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": "海藻・海草"
     },
     {
       "id": "iriomote-yamaneko",
@@ -686,7 +695,8 @@
         "夜行性",
         "世界自然遺産"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": ""
     },
     {
       "id": "nanyou-manta",
@@ -756,7 +766,8 @@
         "ダイビング",
         "絶滅危惧種"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": "サメ・エイ"
     },
     {
       "id": "sagaribana",
@@ -829,7 +840,8 @@
         "夜咲き",
         "カヤック"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": ""
     },
     {
       "id": "kanmuriwashi",
@@ -899,7 +911,8 @@
         "猛禽類",
         "固有亜種"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": ""
     },
     {
       "id": "oogomadara",
@@ -968,7 +981,8 @@
         "黄金のサナギ",
         "年間観察"
       ],
-      "comments": []
+      "comments": [],
+      "commonCategory": ""
     }
   ]
 }
