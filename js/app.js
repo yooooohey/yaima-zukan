@@ -65,7 +65,7 @@
     },
     filters: {
       search: '',
-      kind: 'all',
+      kind: 'marine',
       category: 'all',
       commonCategory: 'all',
       tag: 'all',
@@ -812,7 +812,7 @@
     }
 
     // mode === 'category' (分類順: 種類 → 生物分類 → 一般的な分類プリセット順 → 言語別名前順)
-    const kindOrder = { marine: 0, 動物: 1, 昆虫: 2, 植物: 3, 鳥: 4 };
+    const kindOrder = { marine: 0, 昆虫: 1, 植物: 2, 動物: 3, 鳥: 4 };
     const marineCatOrder = new Map((TAXONOMY.marineCategories || []).map((c, i) => [c.id, i]));
     const marineCommonOrder = new Map((TAXONOMY.marineCommonCategories || []).map((p, i) => [p.id, i]));
     const landCommonOrderByKind = new Map();
@@ -845,6 +845,86 @@
       }
       return compareNames(a, b);
     });
+  }
+
+  function getJapaneseGojuonRow(str) {
+    const hira = katakanaToHiragana(String(str || '').trim());
+    if (!hira) return 'その他';
+    const ch = hira[0];
+    if ('あいうえおぁぃぅぇぉ'.includes(ch)) return 'あ行';
+    if ('かきくけこがぎぐげご'.includes(ch)) return 'か行';
+    if ('さしすせそざじずぜぞ'.includes(ch)) return 'さ行';
+    if ('たちつてとだぢづでどっ'.includes(ch)) return 'た行';
+    if ('なにぬねの'.includes(ch)) return 'な行';
+    if ('はひふへほばびぶべぼぱぴぷぺぽ'.includes(ch)) return 'は行';
+    if ('まみむめも'.includes(ch)) return 'ま行';
+    if ('やゆよゃゅょ'.includes(ch)) return 'や行';
+    if ('らりるれろ'.includes(ch)) return 'ら行';
+    if ('わをんゎ'.includes(ch)) return 'わ行';
+    if (/[a-zA-Z]/.test(ch)) return ch.toUpperCase();
+    return 'その他';
+  }
+
+  function getKoreanChoseong(str) {
+    const s = String(str || '').trim();
+    if (!s) return '#';
+    const code = s.charCodeAt(0);
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      const choseong = ['ㄱ', 'ㄱ', 'ㄴ', 'ㄷ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅂ', 'ㅅ', 'ㅅ', 'ㅇ', 'ㅈ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+      const idx = Math.floor((code - 0xac00) / 588);
+      return choseong[idx] || '#';
+    }
+    const ch = s[0].toUpperCase();
+    return /[A-Z]/.test(ch) ? ch : '#';
+  }
+
+  function getSpeciesDividerGroup(sp) {
+    const mode = state.sortBy || 'category';
+    if (mode === 'default') return null;
+
+    if (mode === 'category') {
+      const cc = (sp.commonCategory || '').trim();
+      if (cc) {
+        const label = I18N ? I18N.tCommonCategory(state.lang, cc) : cc;
+        return { key: `cat:${sp.realm}:${sp.category}:${cc}`, label, isLand: sp.realm !== 'marine' };
+      }
+      const cat = (sp.category || '').trim();
+      const label = cat ? (I18N ? I18N.tCategory(state.lang, cat) : cat) : t('detailUnregistered');
+      return { key: `cat:${sp.realm}:${cat}`, label, isLand: sp.realm !== 'marine' };
+    }
+
+    // name-asc / name-desc
+    const sortKey = getSortKeyForName(sp);
+    const isLand = sp.realm !== 'marine';
+    if (state.lang === 'ja') {
+      const row = getJapaneseGojuonRow(sortKey);
+      return { key: `ja:${row}`, label: row, isLand };
+    }
+    if (state.lang === 'ko') {
+      const ch = getKoreanChoseong(sortKey);
+      return { key: `ko:${ch}`, label: ch, isLand };
+    }
+    const trimmed = String(sortKey || '').trim();
+    if (!trimmed) return { key: 'alpha:#', label: '#', isLand };
+
+    if (state.lang === 'ru') {
+      const ch = trimmed[0].toUpperCase();
+      const normalized = ch === 'Ё' ? 'Е' : ch;
+      return { key: `ru:${normalized}`, label: normalized, isLand };
+    }
+    if (['en', 'fr', 'es', 'de', 'it', 'pt', 'tr'].includes(state.lang)) {
+      const base = trimmed
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase();
+      const ch = base[0] || '#';
+      const label = /[A-Z]/.test(ch) ? ch : '#';
+      return { key: `latin:${label}`, label, isLand };
+    }
+    // ar, hi, zh
+    const firstChar = Array.from(trimmed)[0] || '#';
+    const label = /[a-zA-Z]/.test(firstChar) ? firstChar.toUpperCase() : firstChar;
+    return { key: `${state.lang}:${label}`, label, isLand };
   }
 
   function getFilteredSpecies() {
@@ -1209,6 +1289,7 @@
     const drawerResetBtn = document.getElementById('search-drawer-reset-btn');
     const filterDot = document.getElementById('search-filter-dot');
     const list = getFilteredSpecies();
+    const kindTotal = state.species.filter((sp) => matchesKind(sp, state.filters.kind)).length;
 
     const hasSearchDrawerFilters =
       state.filters.search.trim() !== '' ||
@@ -1217,12 +1298,12 @@
       state.filters.tag !== 'all' ||
       activeBioFilterCount() > 0;
 
-    const hasActiveFilters = hasSearchDrawerFilters || state.filters.kind !== 'all';
+    const hasActiveFilters = hasSearchDrawerFilters;
 
     resetBtn?.classList.toggle('hidden', !hasActiveFilters);
     drawerResetBtn?.classList.toggle('hidden', !hasActiveFilters);
     filterDot?.classList.toggle('hidden', !hasSearchDrawerFilters);
-    countEl.innerHTML = t('resultsSummary', { total: state.species.length, shown: list.length });
+    countEl.innerHTML = t('resultsSummary', { total: kindTotal, shown: list.length });
     if (drawerCountEl) {
       drawerCountEl.innerHTML = t('drawerMatches', { shown: list.length });
     }
@@ -1239,25 +1320,57 @@
       return;
     }
 
-    grid.innerHTML = list
-      .map((sp) => {
-        const thumb = getThumbnailMedia(sp);
-        const imgSrc = thumb.type === 'image' ? thumb.src : './assets/icons/icon.svg';
-        const localized = getLocalizedName(sp);
-        const nameCls = localized.isScientific ? 'card-name is-scientific' : 'card-name';
+    const renderCardHtml = (sp) => {
+      const thumb = getThumbnailMedia(sp);
+      const imgSrc = thumb.type === 'image' ? thumb.src : './assets/icons/icon.svg';
+      const localized = getLocalizedName(sp);
+      const nameCls = localized.isScientific ? 'card-name is-scientific' : 'card-name';
 
-        return `
-          <article class="species-card species-card-minimal" tabindex="0" role="button" data-species-id="${escapeHtml(sp.id)}" aria-label="${escapeHtml(localized.displayName)}">
-            <div class="card-media">
-              <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(localized.displayName)}" loading="lazy" />
-            </div>
-            <div class="card-body">
-              <h2 class="${nameCls}">${escapeHtml(localized.displayName)}</h2>
-            </div>
-          </article>
-        `;
-      })
-      .join('');
+      return `
+        <article class="species-card species-card-minimal" tabindex="0" role="button" data-species-id="${escapeHtml(sp.id)}" aria-label="${escapeHtml(localized.displayName)}">
+          <div class="card-media">
+            <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(localized.displayName)}" loading="lazy" />
+          </div>
+          <div class="card-body">
+            <h2 class="${nameCls}">${escapeHtml(localized.displayName)}</h2>
+          </div>
+        </article>
+      `;
+    };
+
+    if ((state.sortBy || 'category') === 'default') {
+      grid.innerHTML = list.map(renderCardHtml).join('');
+    } else {
+      const sections = [];
+      list.forEach((sp) => {
+        const grp = getSpeciesDividerGroup(sp);
+        const key = grp ? grp.key : 'all';
+        const last = sections[sections.length - 1];
+        if (last && last.key === key) {
+          last.items.push(sp);
+        } else {
+          sections.push({
+            key,
+            label: grp ? grp.label : '',
+            isLand: grp ? grp.isLand : false,
+            items: [sp]
+          });
+        }
+      });
+
+      grid.innerHTML = sections
+        .map((sec) => {
+          const dividerHtml = sec.label
+            ? `<div class="grid-section-divider ${sec.isLand ? 'is-land' : ''}" role="separator" aria-label="${escapeHtml(sec.label)}">
+                <span class="grid-section-label">${escapeHtml(sec.label)}</span>
+                <span class="grid-section-line" aria-hidden="true"></span>
+                <span class="grid-section-count">${sec.items.length}</span>
+              </div>`
+            : '';
+          return dividerHtml + sec.items.map(renderCardHtml).join('');
+        })
+        .join('');
+    }
 
     grid.querySelectorAll('[data-species-id]').forEach((card) => {
       const open = () => {
@@ -1280,9 +1393,10 @@
   }
 
   function resetFilters() {
+    const keepKind = state.filters.kind && state.filters.kind !== 'all' ? state.filters.kind : 'marine';
     state.filters = {
       search: '',
-      kind: 'all',
+      kind: keepKind,
       category: 'all',
       commonCategory: 'all',
       tag: 'all',
@@ -3597,9 +3711,9 @@
   // =========================================================================
   const CCM_KINDS = [
     { id: 'marine', label: '海の生き物', desc: '海の生き物の「一般的な分類」を追加・変更・並べ替えできます。検索や登録画面の候補順にも反映されます。', isLand: false },
-    { id: '動物', label: '動物', desc: '動物の「体の形が似ている仲間」を追加・変更・並べ替えできます。', isLand: true },
     { id: '昆虫', label: '昆虫', desc: '昆虫の「体の形が似ている仲間」を追加・変更・並べ替えできます。', isLand: true },
     { id: '植物', label: '植物', desc: '植物の「分かりやすい分類」を追加・変更・並べ替えできます。', isLand: true },
+    { id: '動物', label: '動物', desc: '動物の「体の形が似ている仲間」を追加・変更・並べ替えできます。', isLand: true },
     { id: '鳥', label: '鳥', desc: '鳥の「分かりやすい分類」を追加・変更・並べ替えできます。', isLand: true }
   ];
 

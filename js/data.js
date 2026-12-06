@@ -5,7 +5,7 @@
 
 window.YAEYAMA_CONFIG = {
   appName: '八重山生き物図鑑',
-  version: '3.3',
+  version: '3.4',
   fixedPassword: '8800', // 変更不可・端末の初回起動時のみ要求
   defaultTheme: 'light',
   defaultFontSize: 'medium',
@@ -22,11 +22,10 @@ window.YAEYAMA_TAXONOMY = {
     { id: 'terrestrial', label: '陸生生物' }
   ],
   kinds: [
-    { id: 'all', label: 'すべて', icon: 'all' },
     { id: 'marine', label: '海の生き物', icon: '海の生き物' },
-    { id: '動物', label: '動物', icon: '動物' },
     { id: '昆虫', label: '昆虫', icon: '昆虫' },
     { id: '植物', label: '植物', icon: '植物' },
+    { id: '動物', label: '動物', icon: '動物' },
     { id: '鳥', label: '鳥', icon: '鳥' }
   ],
   marineCategories: [
@@ -83,9 +82,9 @@ window.YAEYAMA_TAXONOMY = {
     { id: 'ベントス', label: 'ベントス（底生生物）', short: 'ベントス', desc: '海底や岩にくっついて住む（サンゴ、貝、カニ、ウニなど）' }
   ],
   terrestrialCategories: [
-    { id: '動物', label: '動物', hint: 'ヤマネコ・コウモリ・トカゲ・カメなど' },
-    { id: '植物', label: '植物', hint: 'サガリバナ・マングローブ・ランなど' },
     { id: '昆虫', label: '昆虫', hint: 'チョウ・トンボ・クワガタ・ホタルなど' },
+    { id: '植物', label: '植物', hint: 'サガリバナ・マングローブ・ランなど' },
+    { id: '動物', label: '動物', hint: 'ヤマネコ・コウモリ・トカゲ・カメなど' },
     { id: '鳥', label: '鳥', hint: 'カンムリワシ・アカショウビンなど' }
   ],
   terrestrialCommonCategories: {
