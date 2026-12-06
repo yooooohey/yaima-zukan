@@ -1152,11 +1152,11 @@
       if (headingEl && state.lang === 'ja') {
         const headingByKind = {
           marine: '一般的な分類（水生生物）',
-          動物: '体の形が似ている仲間（動物）',
-          昆虫: '体の形が似ている仲間（昆虫）',
-          植物: '分かりやすい分類（植物）',
-          鳥: '分かりやすい分類（鳥）',
-          all: '一般的な分類・体の形が似ている仲間'
+          昆虫: '分類グループ（昆虫）',
+          植物: '分類グループ（植物）',
+          動物: '分類グループ（動物）',
+          鳥: '分類グループ（鳥）',
+          all: '一般的な分類・分類グループ'
         };
         headingEl.textContent = headingByKind[activeKind] || headingByKind.all;
       }
@@ -1636,9 +1636,7 @@
             state.lang === 'ja'
               ? sp.realm === 'marine'
                 ? '一般的な分類（水生生物）'
-                : sp.category === '動物' || sp.category === '昆虫'
-                ? `体の形が似ている仲間（${sp.category}）`
-                : `分かりやすい分類（${sp.category}）`
+                : `分類グループ（${sp.category}）`
               : t('detailCommonCategory')
           )}</div>
           <div class="info-cell-value">${sp.commonCategory
@@ -1895,11 +1893,12 @@
     const majorVal = document.getElementById('edit-realm')?.value || 'marine';
     const wrap = document.getElementById('edit-common-category-wrap');
     if (!wrap) return;
-    wrap.classList.remove('hidden');
 
     const isAquatic = majorVal === 'marine';
+    wrap.classList.toggle('hidden', !isAquatic);
+    if (!isAquatic) return;
+
     const selectedAquaticCat = document.getElementById('edit-category')?.value || '魚類';
-    const activeLandCat = isAquatic ? '' : majorVal;
     const labelEl = document.getElementById('edit-common-category-label');
     const inputEl = document.getElementById('edit-common-category');
     const currentVal = inputEl?.value.trim() || '';
@@ -1907,45 +1906,19 @@
     const presetsBox = document.getElementById('edit-common-category-presets');
 
     if (labelEl) {
-      if (isAquatic) {
-        labelEl.textContent = `一般的な分類・${selectedAquaticCat}（候補から選択または自由入力）`;
-      } else if (activeLandCat === '動物') {
-        labelEl.textContent = '体の形が似ている仲間・動物（候補から選択または自由入力）';
-      } else if (activeLandCat === '昆虫') {
-        labelEl.textContent = '体の形が似ている仲間・昆虫（候補から選択または自由入力）';
-      } else if (activeLandCat === '植物') {
-        labelEl.textContent = '分かりやすい分類・植物（候補から選択または自由入力）';
-      } else if (activeLandCat === '鳥') {
-        labelEl.textContent = '分かりやすい分類・鳥（候補から選択または自由入力）';
-      } else {
-        labelEl.textContent = '一般的な分類・分かりやすい仲間（候補から選択または自由入力）';
-      }
+      labelEl.textContent = `一般的な分類・${selectedAquaticCat}（候補から選択または自由入力）`;
     }
 
     if (inputEl) {
-      const placeholderMap = {
-        動物: '例: ネコ・ケモノの仲間 / トカゲ・ヤモリの仲間 / カメの仲間 など',
-        昆虫: '例: チョウの仲間 / トンボの仲間 / カブトムシ・クワガタの仲間 など',
-        植物: '例: マングローブ・海辺の植物 / 亜熱帯の森の木・高木 / ランの仲間 など',
-        鳥: '例: ワシ・タカ・フクロウ（猛禽類） / カワセミ・アカショウビンの仲間 / スズメ・メジロ・ウグイス（小鳥） など'
-      };
-      inputEl.placeholder = isAquatic
-        ? '例: エイ / アジ / サメ / タコ / ヤドカリ / ウニ など'
-        : (placeholderMap[activeLandCat] || '候補から選択または自由入力');
+      inputEl.placeholder = '例: エイ / アジ / サメ / タコ / ヤドカリ / ウニ など';
     }
 
-    const allPresets = isAquatic
-      ? (TAXONOMY.marineCommonCategories || []).filter((p) => p.group === selectedAquaticCat)
-      : ((TAXONOMY.terrestrialCommonCategories && TAXONOMY.terrestrialCommonCategories[activeLandCat]) || []);
+    const allPresets = (TAXONOMY.marineCommonCategories || []).filter((p) => p.group === selectedAquaticCat);
 
     const existingCustom = Array.from(
       new Set(
         state.species
-          .filter((s) =>
-            isAquatic
-              ? (s.realm === 'marine' && s.category === selectedAquaticCat && s.commonCategory)
-              : (s.realm === 'terrestrial' && s.category === activeLandCat && s.commonCategory)
-          )
+          .filter((s) => s.realm === 'marine' && s.category === selectedAquaticCat && s.commonCategory)
           .map((s) => s.commonCategory.trim())
       )
     ).filter((v) => !allPresets.some((p) => p.id === v));
@@ -1998,20 +1971,52 @@
     });
   }
 
-  function populateEditorCategories(majorVal, selectedAquaticCat) {
+  function populateEditorCategories(majorVal, selectedSubCat) {
     const isAquatic = majorVal === 'marine';
     const wrap = document.getElementById('edit-category-wrap');
     const select = document.getElementById('edit-category');
-    if (wrap) wrap.classList.toggle('hidden', !isAquatic);
+    const landManageBtn = document.getElementById('open-land-cat-manager-from-editor-btn');
+
+    if (wrap) wrap.classList.remove('hidden');
+    if (landManageBtn) landManageBtn.classList.toggle('hidden', isAquatic);
+
     if (select) {
-      select.required = isAquatic;
       if (isAquatic) {
+        select.required = true;
         const cats = TAXONOMY.marineCategories || [];
         select.innerHTML = cats
           .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}（${escapeHtml(c.hint)}）</option>`)
           .join('');
-        if (selectedAquaticCat && cats.some((c) => c.id === selectedAquaticCat)) {
-          select.value = selectedAquaticCat;
+        if (selectedSubCat && cats.some((c) => c.id === selectedSubCat)) {
+          select.value = selectedSubCat;
+        }
+      } else {
+        select.required = false;
+        const presets = (TAXONOMY.terrestrialCommonCategories && TAXONOMY.terrestrialCommonCategories[majorVal]) || [];
+        const existingCustom = Array.from(
+          new Set(
+            state.species
+              .filter((s) => s.realm === 'terrestrial' && s.category === majorVal && s.commonCategory)
+              .map((s) => s.commonCategory.trim())
+          )
+        ).filter((v) => !presets.some((p) => p.id === v));
+
+        const opts = [...presets, ...existingCustom.map((v) => ({ id: v, label: v, hint: '' }))];
+        if (selectedSubCat && !opts.some((p) => p.id === selectedSubCat)) {
+          opts.push({ id: selectedSubCat, label: selectedSubCat, hint: '' });
+        }
+
+        select.innerHTML = [
+          `<option value="">— 未選択 —</option>`,
+          ...opts.map((c) =>
+            `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}${c.hint ? `（${escapeHtml(c.hint)}）` : ''}</option>`
+          )
+        ].join('');
+
+        if (selectedSubCat !== undefined) {
+          select.value = selectedSubCat || '';
+        } else if (opts.length > 0) {
+          select.value = opts[0].id;
         }
       }
     }
@@ -2312,8 +2317,12 @@
       document.getElementById('edit-size').value = speciesToEdit.size || '';
       const majorVal = speciesToEdit.realm === 'marine' ? 'marine' : (speciesToEdit.category || '昆虫');
       document.getElementById('edit-realm').value = majorVal;
-      populateEditorCategories(majorVal, speciesToEdit.realm === 'marine' ? speciesToEdit.category : undefined);
-      document.getElementById('edit-common-category').value = speciesToEdit.commonCategory || '';
+      populateEditorCategories(
+        majorVal,
+        majorVal === 'marine' ? speciesToEdit.category : (speciesToEdit.commonCategory || '')
+      );
+      document.getElementById('edit-common-category').value =
+        majorVal === 'marine' ? (speciesToEdit.commonCategory || '') : '';
       renderEditorCommonCategoryPresets();
       document.getElementById('edit-tax-kingdom').value = speciesToEdit.taxonomy?.kingdom || '';
       document.getElementById('edit-tax-phylum').value = speciesToEdit.taxonomy?.phylum || '';
@@ -2339,10 +2348,12 @@
       document.getElementById('edit-realm').value = activeKind;
       populateEditorCategories(
         activeKind,
-        activeKind === 'marine' && state.filters.category !== 'all' ? state.filters.category : undefined
+        activeKind === 'marine'
+          ? (state.filters.category !== 'all' ? state.filters.category : undefined)
+          : (state.filters.commonCategory !== 'all' ? state.filters.commonCategory : undefined)
       );
       document.getElementById('edit-common-category').value =
-        state.filters.commonCategory !== 'all' ? state.filters.commonCategory : '';
+        activeKind === 'marine' && state.filters.commonCategory !== 'all' ? state.filters.commonCategory : '';
       renderEditorCommonCategoryPresets();
       state.editorMedia = [];
     }
@@ -2407,11 +2418,14 @@
     if (d.realm) {
       const majorVal = d.realm === 'marine' ? 'marine' : (d.category || '動物');
       document.getElementById('edit-realm').value = majorVal;
-      populateEditorCategories(majorVal, d.realm === 'marine' ? d.category : undefined);
+      populateEditorCategories(
+        majorVal,
+        d.realm === 'marine' ? d.category : (d.commonCategory || '')
+      );
     }
     const commonEl = document.getElementById('edit-common-category');
     if (commonEl) {
-      commonEl.value = d.commonCategory || '';
+      commonEl.value = d.realm === 'marine' ? (d.commonCategory || '') : '';
       renderEditorCommonCategoryPresets();
     }
 
@@ -2548,7 +2562,11 @@
     const majorVal = document.getElementById('edit-realm').value;
     const isAquatic = majorVal === 'marine';
     const realm = isAquatic ? 'marine' : 'terrestrial';
-    const category = isAquatic ? (document.getElementById('edit-category').value || '魚類') : majorVal;
+    const selectedCategoryDropdown = document.getElementById('edit-category').value.trim();
+    const category = isAquatic ? (selectedCategoryDropdown || '魚類') : majorVal;
+    const commonCategory = isAquatic
+      ? (document.getElementById('edit-common-category')?.value.trim() || '')
+      : selectedCategoryDropdown;
     const foreignRaw = document.getElementById('edit-foreign-names').value.trim();
     const foreignNames = foreignRaw
       ? foreignRaw
@@ -2581,7 +2599,7 @@
       localName: document.getElementById('edit-local-name').value.trim(),
       realm,
       category,
-      commonCategory: document.getElementById('edit-common-category')?.value.trim() || '',
+      commonCategory,
       marineZone: null,
       size: document.getElementById('edit-size').value.trim(),
       taxonomy: {
@@ -3752,7 +3770,13 @@
     renderAll();
     const editorModal = document.getElementById('editor-modal');
     if (editorModal && !editorModal.classList.contains('hidden')) {
-      renderEditorCommonCategoryPresets(false);
+      const majorVal = document.getElementById('edit-realm')?.value || 'marine';
+      if (majorVal === 'marine') {
+        renderEditorCommonCategoryPresets();
+      } else {
+        const curSel = document.getElementById('edit-category')?.value || '';
+        populateEditorCategories(majorVal, curSel);
+      }
     }
     renderCommonCatManager();
   }
@@ -4265,8 +4289,8 @@
       openCommonCatManagerModal(kind, marineGrp);
     });
 
-    // Open from Species Editor Modal
-    document.getElementById('open-common-cat-manager-from-editor-btn')?.addEventListener('click', () => {
+    // Open from Species Editor Modal (aquatic common category & terrestrial classification group)
+    const openManagerFromEditor = () => {
       const majorVal = document.getElementById('edit-realm')?.value || 'marine';
       if (majorVal === 'marine') {
         const selectedAquaticCat = document.getElementById('edit-category')?.value || '魚類';
@@ -4274,7 +4298,9 @@
       } else {
         openCommonCatManagerModal(majorVal);
       }
-    });
+    };
+    document.getElementById('open-common-cat-manager-from-editor-btn')?.addEventListener('click', openManagerFromEditor);
+    document.getElementById('open-land-cat-manager-from-editor-btn')?.addEventListener('click', openManagerFromEditor);
 
     // Close modal
     document.getElementById('close-common-cat-manager-btn')?.addEventListener('click', closeCommonCatManagerModal);
