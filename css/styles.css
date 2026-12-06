@@ -3148,3 +3148,114 @@ body:not([data-admin="true"]) .admin-only {
     border-top: 1px dashed var(--border-hairline);
   }
 }
+
+/* ==========================================================================
+   v3.2: Sort Selector & Scientific Name TTS Button
+   ========================================================================== */
+.results-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sort-select {
+  width: auto;
+  min-width: 132px;
+  max-width: 196px;
+  padding: 5px 28px 5px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-hairline);
+  cursor: pointer;
+}
+
+.sort-select:focus {
+  outline: none;
+  border-color: var(--accent-marine);
+}
+
+.sci-tts-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 8px;
+  margin-top: 2px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.96rem;
+  cursor: pointer;
+  max-width: 100%;
+  text-align: left;
+  transition: border-color var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+}
+
+.sci-tts-btn:hover {
+  border-color: var(--accent-marine);
+  background: var(--accent-marine-soft);
+  color: var(--accent-marine-text);
+}
+
+.sci-tts-btn.playing {
+  border-color: var(--accent-marine);
+  background: var(--accent-marine-soft);
+  color: var(--accent-marine-text);
+}
+
+.sci-tts-btn-cell {
+  margin-top: 0;
+  font-size: 0.88rem;
+  padding: 3px 8px;
+}
+
+.sci-tts-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  color: var(--accent-marine);
+  flex-shrink: 0;
+  font-style: normal;
+}
+
+.sci-tts-btn.playing .sci-tts-icon {
+  background: var(--accent-marine);
+  border-color: var(--accent-marine);
+  color: var(--text-inverse);
+}
+
+.detail-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sci-tts-icon-only {
+  padding: 4px;
+  width: 30px;
+  height: 30px;
+  justify-content: center;
+  margin-top: 0;
+}
+
+@media (max-width: 640px) {
+  .sort-select {
+    font-size: 0.74rem;
+    min-width: 118px;
+    max-width: 168px;
+    padding: 4px 24px 4px 9px;
+  }
+}
+

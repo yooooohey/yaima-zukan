@@ -25,7 +25,8 @@
     deviceVerified: CONFIG.storagePrefix + 'device_verified',
     adminMode: CONFIG.storagePrefix + 'admin_mode',
     cloudSettings: CONFIG.storagePrefix + 'cloud_settings',
-    commonCategories: CONFIG.storagePrefix + 'common_categories_v1'
+    commonCategories: CONFIG.storagePrefix + 'common_categories_v1',
+    sortBy: CONFIG.storagePrefix + 'sort_by'
   };
 
   // 初期プリセットの複製（区分リセット用）
@@ -42,6 +43,7 @@
     theme: CONFIG.defaultTheme, // Initial default: 'light'
     fontSize: CONFIG.defaultFontSize || 'medium', // 'small' | 'medium' | 'large'
     lang: 'ja', // 'ja' | 'en' | 'fr' | 'es' | 'de' | 'ru' | 'zh' | 'ko'
+    sortBy: 'category', // 'category' | 'name-asc' | 'name-desc' | 'default'
     gridCols: null, // Dynamic grid columns (mobile: 1-4 via pinch, desktop: 2-6)
     justPinchedUntil: 0,
     deviceVerified: false,
@@ -283,6 +285,9 @@
 
     const savedLang = safeStorageGet(KEYS.lang, 'ja');
     state.lang = I18N ? I18N.normalizeLang(savedLang) : 'ja';
+
+    const savedSort = safeStorageGet(KEYS.sortBy, 'category');
+    state.sortBy = ['category', 'name-asc', 'name-desc', 'default'].includes(savedSort) ? savedSort : 'category';
 
     // 管理者モード（設定JSON読み込み済み or PIN認証済みの管理者端末のみ有効）
     state.deviceVerified = safeStorageGet(KEYS.deviceVerified, 'false') === 'true';
@@ -590,6 +595,8 @@
       document.title = `${t('appTitle')} v${CONFIG.version}`;
     }
 
+    renderSortControl();
+
     if (rerender) {
       applyGridCols(state.gridCols || loadSavedGridCols(), { persist: false });
       renderAll();
@@ -736,9 +743,108 @@
     return state.filters.kind === 'all' || state.filters.kind === 'marine';
   }
 
+  function renderSortControl() {
+    const sel = document.getElementById('sort-select');
+    if (!sel) return;
+    const cfg = I18N
+      ? I18N.getSortOptions(state.lang)
+      : {
+          aria: '一覧の並び替え',
+          options: [
+            { value: 'category', label: '分類順' },
+            { value: 'name-asc', label: '五十音順（あ→ん）' },
+            { value: 'name-desc', label: '五十音逆順（ん→あ）' },
+            { value: 'default', label: '登録順' }
+          ]
+        };
+    sel.setAttribute('aria-label', cfg.aria);
+    sel.innerHTML = cfg.options
+      .map((opt) => `<option value="${escapeHtml(opt.value)}">${escapeHtml(opt.label)}</option>`)
+      .join('');
+    sel.value = state.sortBy || 'category';
+  }
+
+  function katakanaToHiragana(str) {
+    return String(str || '').replace(/[\u30a1-\u30f6]/g, (ch) =>
+      String.fromCharCode(ch.charCodeAt(0) - 0x60)
+    );
+  }
+
+  function getSortKeyForName(sp) {
+    if (state.lang === 'ja') {
+      const base = (sp.reading || sp.name || sp.scientificName || '').trim();
+      return katakanaToHiragana(base);
+    }
+    const loc = getLocalizedName(sp);
+    return (loc.displayName || sp.scientificName || sp.name || '').trim();
+  }
+
+  function sortSpeciesList(list) {
+    const mode = state.sortBy || 'category';
+    if (mode === 'default' || list.length <= 1) return list;
+
+    const locale = I18N ? I18N.getSortLocale(state.lang) : 'ja-JP';
+    let collator;
+    try {
+      collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
+    } catch {
+      collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+    }
+
+    const compareNames = (a, b) => {
+      const ka = getSortKeyForName(a);
+      const kb = getSortKeyForName(b);
+      const primary = collator.compare(ka, kb);
+      if (primary !== 0) return primary;
+      return collator.compare(a.name || '', b.name || '');
+    };
+
+    if (mode === 'name-asc') {
+      return [...list].sort(compareNames);
+    }
+    if (mode === 'name-desc') {
+      return [...list].sort((a, b) => compareNames(b, a));
+    }
+
+    // mode === 'category' (分類順: 種類 → 生物分類 → 一般的な分類プリセット順 → 言語別名前順)
+    const kindOrder = { marine: 0, 動物: 1, 昆虫: 2, 植物: 3, 鳥: 4 };
+    const marineCatOrder = new Map((TAXONOMY.marineCategories || []).map((c, i) => [c.id, i]));
+    const marineCommonOrder = new Map((TAXONOMY.marineCommonCategories || []).map((p, i) => [p.id, i]));
+    const landCommonOrderByKind = new Map();
+    Object.entries(TAXONOMY.terrestrialCommonCategories || {}).forEach(([k, arr]) => {
+      landCommonOrderByKind.set(k, new Map((arr || []).map((p, i) => [p.id, i])));
+    });
+
+    const getKindRank = (sp) => (sp.realm === 'marine' ? 0 : kindOrder[sp.category] ?? 99);
+    const getMarineCatRank = (sp) =>
+      sp.realm === 'marine' ? (marineCatOrder.has(sp.category) ? marineCatOrder.get(sp.category) : 999) : 0;
+    const getCommonRank = (sp) => {
+      const cc = (sp.commonCategory || '').trim();
+      if (!cc) return 999999;
+      if (sp.realm === 'marine') {
+        return marineCommonOrder.has(cc) ? marineCommonOrder.get(cc) : 500000;
+      }
+      const map = landCommonOrderByKind.get(sp.category);
+      return map && map.has(cc) ? map.get(cc) : 500000;
+    };
+
+    return [...list].sort((a, b) => {
+      const kd = getKindRank(a) - getKindRank(b);
+      if (kd !== 0) return kd;
+      const mcd = getMarineCatRank(a) - getMarineCatRank(b);
+      if (mcd !== 0) return mcd;
+      const ccd = getCommonRank(a) - getCommonRank(b);
+      if (ccd !== 0) return ccd;
+      if ((a.commonCategory || '') !== (b.commonCategory || '')) {
+        return collator.compare(a.commonCategory || '', b.commonCategory || '');
+      }
+      return compareNames(a, b);
+    });
+  }
+
   function getFilteredSpecies() {
     const q = state.filters.search.trim().toLowerCase();
-    return state.species.filter((sp) => {
+    const filtered = state.species.filter((sp) => {
       if (!matchesKind(sp, state.filters.kind)) return false;
       if (state.filters.category !== 'all') {
         if (sp.realm !== 'marine' || sp.category !== state.filters.category) return false;
@@ -783,6 +889,7 @@
       }
       return true;
     });
+    return sortSpeciesList(filtered);
   }
 
   // 各階級の候補を上位階級の選択に応じて絞り込む（カスケード）
@@ -1193,10 +1300,17 @@
     const thumbIdx = (sp.media || []).findIndex((m) => m.type === 'image' && m.isThumbnail);
     state.activeMediaIndex = thumbIdx >= 0 ? thumbIdx : 0;
     renderDetailModal(sp);
+    const modalEl = document.getElementById('detail-modal');
     const bodyEl = document.getElementById('detail-modal-body');
-    if (bodyEl) bodyEl.scrollTop = 0;
-    document.getElementById('detail-modal').classList.remove('hidden');
+    const panelEl = modalEl?.querySelector('.modal-panel');
+    modalEl?.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+    const resetTop = () => {
+      if (bodyEl) bodyEl.scrollTop = 0;
+      if (panelEl) panelEl.scrollTop = 0;
+    };
+    resetTop();
+    requestAnimationFrame(resetTop);
   }
 
   function closeDetailModal() {
@@ -1204,18 +1318,6 @@
     document.getElementById('detail-modal').classList.add('hidden');
     document.body.style.overflow = '';
     state.activeSpeciesId = null;
-  }
-
-  function setSpeciesThumbnail(sp, mediaIndex) {
-    const target = sp.media?.[mediaIndex];
-    if (!target || target.type !== 'image') return;
-    sp.media.forEach((m, i) => {
-      m.isThumbnail = i === mediaIndex;
-    });
-    persistSpecies({ type: 'upsert', species: sp });
-    renderDetailModal(sp);
-    renderSpeciesGrid();
-    showToast('サムネイル画像を変更しました');
   }
 
   function renderDetailModal(sp) {
@@ -1251,14 +1353,6 @@
         return `<button type="button" class="${cls}" data-media-idx="${i}" title="写真 ${i + 1}">${thumbMark}<img src="${escapeHtml(m.src)}" alt="" /></button>`;
       })
       .join('');
-
-    const canSetThumb = activeMedia.type === 'image' && activeMedia.id !== 'fallback';
-    const thumbBtnHtml = canSetThumb
-      ? `<button type="button" id="detail-set-thumb-btn" class="thumb-pick-btn ${activeMedia.isThumbnail ? 'active' : ''}">
-          ${activeMedia.isThumbnail ? ICONS.get('starFilled') : ICONS.get('star')}
-          <span>${activeMedia.isThumbnail ? 'サムネイル選択中' : 'サムネイルに設定'}</span>
-        </button>`
-      : '';
 
     // 6-stage biological taxonomy chain (clickable to filter)
     const taxSteps = TAXONOMY.bioRanks
@@ -1331,14 +1425,8 @@
       .map((isl) => `<option value="${escapeHtml(isl)}">${escapeHtml(isl)}</option>`)
       .join('');
 
-    const driveOpenUrl = isAdmin
-      ? (activeMedia.providerFileId
-          ? `https://drive.google.com/file/d/${encodeURIComponent(activeMedia.providerFileId)}/view`
-          : SERVICES.getDriveFolderUrl(state.settings.driveFolderId))
-      : '';
-
-    const showMediaBar = mediaList.length > 1 || isAdmin;
-    const showMemoRow = activeMedia.id !== 'fallback' && (isAdmin || Boolean(activeMedia.caption));
+    const showMediaBar = mediaList.length > 1;
+    const showMemoRow = activeMedia.id !== 'fallback' && Boolean(activeMedia.caption);
 
     const localized = getLocalizedName(sp);
     const detailNameCls = localized.isScientific ? 'detail-name is-scientific' : 'detail-name';
@@ -1346,56 +1434,22 @@
     const catLabel = I18N ? I18N.tCategory(state.lang, sp.category) : sp.category;
     const commonLabel = sp.commonCategory && I18N ? I18N.tCommonCategory(state.lang, sp.commonCategory) : sp.commonCategory;
     const unregistered = t('detailUnregistered');
+    const sciName = (sp.scientificName || '').trim();
 
     body.innerHTML = `
-      <!-- Multi-Media Stage (Google Drive Managed Photos & Videos + Thumbnail Picker) -->
+      <!-- Multi-Media Stage (Viewing Only; edit via Edit modal) -->
       <div class="detail-media-stage">
         <div class="detail-stage-main">${stageHtml}</div>
         ${showMediaBar ? `
         <div class="detail-media-bar">
           <div class="media-thumbs">${thumbsHtml}</div>
-          ${isAdmin ? `
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <label class="btn btn-sm" style="margin:0;">
-              + 写真・動画追加（複数可）
-              <input type="file" id="detail-add-media-files" accept="image/*,video/*" multiple class="sr-only" />
-            </label>
-            <button type="button" id="detail-add-video-url-btn" class="btn btn-sm">+ Drive/URL</button>
-          </div>` : ''}
-        </div>` : ''}
-        ${isAdmin ? `
-        <form id="detail-video-url-form" class="inline-add-row hidden" style="padding:8px 12px;margin:0;background:var(--bg-page);border-top:1px solid var(--border-hairline);">
-          <select id="detail-media-url-type" class="select" style="width:auto;min-width:74px;" aria-label="メディア種別">
-            <option value="image">写真</option>
-            <option value="video">動画</option>
-          </select>
-          <input type="url" id="detail-video-url-input" class="input" placeholder="Googleドライブ共有リンク / 動画・画像URL..." required />
-          <button type="submit" class="btn btn-primary btn-sm">追加</button>
-          <button type="button" id="detail-video-url-cancel" class="btn btn-sm">閉じる</button>
-        </form>
-        <div class="media-stage-meta">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="provider-pill">${ICONS.get('cloud')} ${escapeHtml(providerLabel(activeMedia.storageProvider))}</span>
-            ${activeMedia.storageProvider === 'google_drive' && driveOpenUrl ? `<a href="${escapeHtml(driveOpenUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem;font-weight:600;color:var(--accent-marine);text-decoration:none;">Driveで開く ↗</a>` : ''}
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            ${thumbBtnHtml}
-            ${mediaList.length > 1 && activeMedia.id !== 'fallback' ? `<button type="button" id="detail-remove-media-btn" class="btn btn-danger btn-sm" style="padding:3px 8px;font-size:0.72rem;">このメディアを削除</button>` : ''}
-          </div>
         </div>` : ''}
         ${showMemoRow ? `
         <div class="detail-memo-row">
-          <div class="detail-memo-display ${activeMedia.caption ? '' : 'detail-memo-empty'}">
-            📝 ${escapeHtml(t('detailMemoPrefix'))}: ${activeMedia.caption ? escapeHtml(activeMedia.caption) : escapeHtml(t('detailNoMemo'))}
+          <div class="detail-memo-display">
+            📝 ${escapeHtml(t('detailMemoPrefix'))}: ${escapeHtml(activeMedia.caption)}
           </div>
-          ${isAdmin ? `<button type="button" id="detail-edit-memo-btn" class="btn btn-sm" style="padding:3px 9px;font-size:0.74rem;">メモを編集</button>` : ''}
-        </div>
-        ${isAdmin ? `
-        <form id="detail-media-memo-form" class="inline-add-row hidden" style="padding:8px 12px 10px;margin:0;background:var(--bg-page);border-top:1px solid var(--border-hairline);">
-          <input type="text" id="detail-media-memo-input" class="input" placeholder="この写真・動画のメモ（撮影場所・日時・特徴など）" value="${escapeHtml(activeMedia.caption || '')}" />
-          <button type="submit" class="btn btn-primary btn-sm">保存</button>
-          <button type="button" id="detail-media-memo-cancel" class="btn btn-sm">閉じる</button>
-        </form>` : ''}` : ''}
+        </div>` : ''}
       </div>
 
       <!-- Title & Icon Badges -->
@@ -1411,11 +1465,24 @@
             </button>` : ''}
         </div>
         <div>
-          <h3 class="${detailNameCls}">
-            ${escapeHtml(localized.displayName)}
-            ${state.lang === 'ja' && sp.reading ? `<span class="detail-reading">（${escapeHtml(sp.reading)}）</span>` : ''}
-          </h3>
-          ${!localized.isScientific ? `<div class="detail-sci">${escapeHtml(sp.scientificName || unregistered)}</div>` : ''}
+          <div class="detail-name-row">
+            <h3 class="${detailNameCls}">
+              ${escapeHtml(localized.displayName)}
+              ${state.lang === 'ja' && sp.reading ? `<span class="detail-reading">（${escapeHtml(sp.reading)}）</span>` : ''}
+            </h3>
+            ${localized.isScientific && sciName ? `
+              <button type="button" class="sci-tts-btn sci-tts-icon-only" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}" aria-label="${escapeHtml(sciName)}">
+                <span class="sci-tts-icon">${ICONS.get('speaker')}</span>
+              </button>` : ''}
+          </div>
+          ${!localized.isScientific
+            ? sciName
+              ? `<button type="button" class="sci-tts-btn" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}">
+                  <span>${escapeHtml(sciName)}</span>
+                  <span class="sci-tts-icon">${ICONS.get('speaker')}</span>
+                </button>`
+              : `<div class="detail-sci">${escapeHtml(unregistered)}</div>`
+            : ''}
           ${state.lang !== 'ja' && sp.name ? `<div style="font-size:0.84rem;color:var(--text-secondary);margin-top:2px;">${escapeHtml(t('detailJpName'))}: ${escapeHtml(sp.name)}${sp.reading ? ` (${escapeHtml(sp.reading)})` : ''}</div>` : ''}
           ${sp.localName ? `<div style="font-size:0.82rem;color:var(--text-secondary);margin-top:2px;">${escapeHtml(t('detailLocalName'))}: ${escapeHtml(sp.localName)}</div>` : ''}
         </div>
@@ -1431,7 +1498,12 @@
         </div>
         <div class="info-cell">
           <div class="info-cell-label">${escapeHtml(t('detailScientific'))}</div>
-          <div class="info-cell-value" style="font-family:var(--font-serif);font-style:italic;">${escapeHtml(sp.scientificName || unregistered)}</div>
+          <div class="info-cell-value">${sciName
+            ? `<button type="button" class="sci-tts-btn sci-tts-btn-cell" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}">
+                <span>${escapeHtml(sciName)}</span>
+                <span class="sci-tts-icon">${ICONS.get('speaker')}</span>
+              </button>`
+            : `<span style="font-family:var(--font-serif);font-style:italic;">${escapeHtml(unregistered)}</span>`}</div>
         </div>
         <div class="info-cell" style="grid-column: 1 / -1;">
           <div class="info-cell-label">${escapeHtml(
@@ -1525,108 +1597,6 @@
       });
     });
 
-    // Set Thumbnail button
-    body.querySelector('#detail-set-thumb-btn')?.addEventListener('click', () => {
-      setSpeciesThumbnail(sp, safeIdx);
-    });
-
-    // Inline photo/video memo edit
-    const memoForm = body.querySelector('#detail-media-memo-form');
-    const memoInput = body.querySelector('#detail-media-memo-input');
-    body.querySelector('#detail-edit-memo-btn')?.addEventListener('click', () => {
-      memoForm?.classList.toggle('hidden');
-      if (!memoForm?.classList.contains('hidden')) memoInput?.focus();
-    });
-    body.querySelector('#detail-media-memo-cancel')?.addEventListener('click', () => {
-      memoForm?.classList.add('hidden');
-    });
-    memoForm?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (!sp.media?.[safeIdx]) return;
-      sp.media[safeIdx].caption = (memoInput?.value || '').trim();
-      persistSpecies({ type: 'upsert', species: sp });
-      renderDetailModal(sp);
-      showToast('写真・動画のメモを保存しました');
-    });
-
-    // Delete current media item
-    body.querySelector('#detail-remove-media-btn')?.addEventListener('click', () => {
-      const removed = sp.media.splice(safeIdx, 1)[0];
-      if (removed?.isThumbnail) {
-        const nextImg = sp.media.find((m) => m.type === 'image');
-        if (nextImg) nextImg.isThumbnail = true;
-      }
-      state.activeMediaIndex = Math.max(0, safeIdx - 1);
-      persistSpecies({ type: 'upsert', species: sp });
-      renderDetailModal(sp);
-      renderSpeciesGrid();
-      showToast('メディアを削除しました');
-    });
-
-    // Multi-file photo/video upload
-    body.querySelector('#detail-add-media-files')?.addEventListener('change', async (e) => {
-      const files = Array.from(e.target.files || []);
-      if (files.length === 0) return;
-      showToast(`${files.length}件のメディアを処理中...`);
-      sp.media = sp.media || [];
-      let addedCount = 0;
-      let driveCount = 0;
-      let lastWarn = '';
-      for (const file of files) {
-        try {
-          const item = await SERVICES.uploadMediaFile(file, state.settings, formatNow());
-          if (item.uploadWarning) {
-            lastWarn = item.uploadWarning;
-            delete item.uploadWarning;
-          }
-          if (item.storageProvider === 'google_drive') driveCount++;
-          if (item.type === 'image' && !sp.media.some((m) => m.type === 'image' && m.isThumbnail)) {
-            item.isThumbnail = true;
-          }
-          sp.media.push(item);
-          addedCount++;
-        } catch {}
-      }
-      if (addedCount > 0) {
-        state.activeMediaIndex = sp.media.length - 1;
-        persistSpecies({ type: 'upsert', species: sp });
-        renderDetailModal(sp);
-        renderSpeciesGrid();
-        showToast(
-          lastWarn || (driveCount === addedCount ? `${addedCount}件をGoogleドライブへ保存しました` : `${addedCount}件の写真・動画を追加しました`)
-        );
-      }
-      e.target.value = '';
-    });
-
-    // Google Drive / URL inline form (photo & video)
-    const videoUrlForm = body.querySelector('#detail-video-url-form');
-    const videoUrlInput = body.querySelector('#detail-video-url-input');
-    const mediaUrlType = body.querySelector('#detail-media-url-type');
-    body.querySelector('#detail-add-video-url-btn')?.addEventListener('click', () => {
-      videoUrlForm?.classList.toggle('hidden');
-      if (!videoUrlForm?.classList.contains('hidden')) videoUrlInput?.focus();
-    });
-    body.querySelector('#detail-video-url-cancel')?.addEventListener('click', () => {
-      videoUrlForm?.classList.add('hidden');
-    });
-    videoUrlForm?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const url = videoUrlInput?.value.trim();
-      if (!url) return;
-      const item = buildMediaItemFromUrl(url, mediaUrlType?.value || 'image');
-      sp.media = sp.media || [];
-      if (item.type === 'image' && !sp.media.some((m) => m.type === 'image' && m.isThumbnail)) {
-        item.isThumbnail = true;
-      }
-      sp.media.push(item);
-      state.activeMediaIndex = sp.media.length - 1;
-      persistSpecies({ type: 'upsert', species: sp });
-      renderDetailModal(sp);
-      renderSpeciesGrid();
-      showToast(item.storageProvider === 'google_drive' ? 'Googleドライブのメディアを追加しました' : 'メディアURLを追加しました');
-    });
-
     // Interactive 6-stage taxonomy jump
     body.querySelectorAll('[data-jump-bio-rank]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1650,11 +1620,35 @@
           showToast('音声再生がオフになっています（設定から変更できます）');
           return;
         }
-        body.querySelectorAll('.foreign-name-btn.playing').forEach((b) => b.classList.remove('playing'));
+        body.querySelectorAll('.foreign-name-btn.playing, .sci-tts-btn.playing').forEach((b) => b.classList.remove('playing'));
         btn.classList.add('playing');
         try {
           const langCode = item.langCode || SERVICES.inferLangCode(item.language, item.country);
           const result = await SERVICES.speak(item.name, langCode, state.settings);
+          if (result.fallback && result.fallbackReason) {
+            showToast(result.fallbackReason);
+          }
+        } catch (err) {
+          showToast(`音声再生できませんでした: ${err.message}`);
+        } finally {
+          btn.classList.remove('playing');
+        }
+      });
+    });
+
+    // Scientific Name (Latin) TTS tap playback (it-IT closely matches classical/biological Latin)
+    body.querySelectorAll('[data-tts-sci]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const sciText = (btn.dataset.ttsSci || '').trim();
+        if (!sciText) return;
+        if (state.settings.ttsEngine === 'off') {
+          showToast('音声再生がオフになっています（設定から変更できます）');
+          return;
+        }
+        body.querySelectorAll('.foreign-name-btn.playing, .sci-tts-btn.playing').forEach((b) => b.classList.remove('playing'));
+        btn.classList.add('playing');
+        try {
+          const result = await SERVICES.speak(sciText, 'it-IT', state.settings);
           if (result.fallback && result.fallbackReason) {
             showToast(result.fallbackReason);
           }
@@ -2241,7 +2235,10 @@
 
     renderEditorMediaManager();
     updateDriveShortcutLinks(state.settings.driveFolderId);
-    document.getElementById('editor-modal').classList.remove('hidden');
+    const editorModalEl = document.getElementById('editor-modal');
+    const editorBodyEl = editorModalEl?.querySelector('.modal-body');
+    const editorPanelEl = editorModalEl?.querySelector('.modal-panel');
+    editorModalEl?.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
 
     // 画像がない場合は自動で Google イメージ検索パネルを開く（撮影から自動入力時は除く）
@@ -2250,6 +2247,29 @@
       openImageSearchPanel(Boolean(speciesToEdit && speciesToEdit.name));
     } else {
       searchPanel?.classList.add('hidden');
+    }
+
+    // 起動時は必ず上部から表示し、新規登録時は上から入力できるよう名前欄にフォーカス
+    const focusAndResetTop = () => {
+      if (editorBodyEl) editorBodyEl.scrollTop = 0;
+      if (editorPanelEl) editorPanelEl.scrollTop = 0;
+      if (!speciesToEdit) {
+        const nameEl = document.getElementById('edit-name');
+        if (nameEl) {
+          try {
+            nameEl.focus({ preventScroll: true });
+          } catch {
+            nameEl.focus();
+          }
+        }
+      }
+      if (editorBodyEl) editorBodyEl.scrollTop = 0;
+      if (editorPanelEl) editorPanelEl.scrollTop = 0;
+    };
+    focusAndResetTop();
+    requestAnimationFrame(focusAndResetTop);
+    if (!speciesToEdit) {
+      setTimeout(focusAndResetTop, 60);
     }
   }
 
@@ -4286,6 +4306,15 @@
     });
 
     document.getElementById('reset-filters-btn').addEventListener('click', resetFilters);
+
+    document.getElementById('sort-select')?.addEventListener('change', (e) => {
+      const next = e.target.value;
+      if (['category', 'name-asc', 'name-desc', 'default'].includes(next)) {
+        state.sortBy = next;
+        safeStorageSet(KEYS.sortBy, state.sortBy);
+        renderSpeciesGrid();
+      }
+    });
 
     // Detail modal
     document.getElementById('close-detail-btn').addEventListener('click', closeDetailModal);
