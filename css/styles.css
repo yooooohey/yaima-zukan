@@ -3495,5 +3495,20 @@ body:not([data-admin="true"]) .admin-only {
   flex-shrink: 0;
 }
 
+.chip.is-empty:not(.active):not(.active-land) {
+  opacity: 0.58;
+}
+
+.chip.is-empty:hover {
+  opacity: 0.92;
+}
+
+.chip.active-land {
+  background: var(--accent-land);
+  border-color: var(--accent-land);
+  color: var(--text-inverse);
+}
+
+
 
 

@@ -735,9 +735,10 @@
   // =========================================================================
   // Filtering & Taxonomy Helpers
   // =========================================================================
-  function getAllTags() {
+  function getAllTags(kind = 'all') {
     const counts = new Map();
     state.species.forEach((item) => {
+      if (kind && kind !== 'all' && !matchesKind(item, kind)) return;
       (item.tags || []).forEach((t) => counts.set(t, (counts.get(t) || 0) + 1));
     });
     return Array.from(counts.entries())
@@ -993,6 +994,12 @@
     const rankKey = TAXONOMY.bioRanks[rankIndex].key;
     const pool = state.species.filter((sp) => {
       if (!matchesKind(sp, state.filters.kind)) return false;
+      if (state.filters.category !== 'all' && (sp.realm !== 'marine' || sp.category !== state.filters.category)) {
+        return false;
+      }
+      if (state.filters.commonCategory !== 'all' && (sp.commonCategory || '') !== state.filters.commonCategory) {
+        return false;
+      }
       for (let i = 0; i < rankIndex; i++) {
         const upperKey = TAXONOMY.bioRanks[i].key;
         const upperVal = state.filters.bio[upperKey];
@@ -1014,6 +1021,11 @@
     state.filters.kind = kindId;
     state.filters.category = 'all';
     state.filters.commonCategory = 'all';
+    state.filters.tag = 'all';
+    state.filters.bio = { kingdom: 'all', phylum: 'all', class: 'all', order: 'all', family: 'all', genus: 'all' };
+    state.expandedChipGroups.category = false;
+    state.expandedChipGroups.commonCategory = false;
+    state.expandedChipGroups.tag = false;
     renderAll();
   }
 
@@ -1115,21 +1127,52 @@
   function renderFilterChips() {
     renderKindTabs();
 
+    const kindContainer = document.getElementById('search-kind-chips');
     const marineCatGroup = document.getElementById('marine-category-group');
     const catContainer = document.getElementById('category-chips');
     const commonCatGroup = document.getElementById('marine-common-category-group');
     const commonCatContainer = document.getElementById('common-category-chips');
     const tagContainer = document.getElementById('tag-chips');
+    const activeKind = state.filters.kind && state.filters.kind !== 'all' ? state.filters.kind : 'marine';
+    const isAquatic = activeKind === 'marine';
 
-    const showMarineSub = isMarineKindActive();
-    marineCatGroup.classList.toggle('hidden', !showMarineSub);
-    if (showMarineSub) {
+    // 1. 大区分（水生生物 / 昆虫 / 植物 / 動物 / 鳥）
+    if (kindContainer) {
+      kindContainer.innerHTML = TAXONOMY.kinds
+        .map((k) => {
+          const isActive = activeKind === k.id;
+          const isLand = k.id !== 'marine';
+          const activeCls = isActive ? (isLand ? 'active-land' : 'active') : '';
+          const cnt = state.species.filter((sp) => matchesKind(sp, k.id)).length;
+          const label = I18N ? I18N.tKind(state.lang, k.id) : k.label;
+          return `<button type="button" class="chip ${activeCls}" data-search-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(label)}</span> <span class="chip-sub">${cnt}</span></button>`;
+        })
+        .join('');
+      kindContainer.querySelectorAll('[data-search-kind]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectKind(btn.dataset.searchKind);
+        });
+      });
+    }
+
+    // 2. 分類グループ（水生生物選択時: 魚類〜その他 + 件数）
+    marineCatGroup.classList.toggle('hidden', !isAquatic);
+    if (isAquatic) {
+      const catCounts = new Map();
+      state.species
+        .filter((sp) => sp.realm === 'marine')
+        .forEach((sp) => {
+          const c = (sp.category || '').trim();
+          if (c) catCounts.set(c, (catCounts.get(c) || 0) + 1);
+        });
+
       const catButtons = [
         `<button type="button" class="chip ${state.filters.category === 'all' ? 'active' : ''}" data-cat="all">${escapeHtml(t('all'))}</button>`,
         ...TAXONOMY.marineCategories.map((c) => {
           const isActive = state.filters.category === c.id;
+          const cnt = catCounts.get(c.id) || 0;
           const catLabel = I18N ? I18N.tCategory(state.lang, c.id) : c.label;
-          return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-cat="${escapeHtml(c.id)}" title="${escapeHtml(c.hint)}">${ICONS.get(c.id)}<span>${escapeHtml(catLabel)}</span></button>`;
+          return `<button type="button" class="chip ${isActive ? 'active' : ''} ${cnt === 0 ? 'is-empty' : ''}" data-cat="${escapeHtml(c.id)}" title="${escapeHtml(c.hint)}">${ICONS.get(c.id)}<span>${escapeHtml(catLabel)}</span> <span class="chip-sub">${cnt}</span></button>`;
         })
       ];
       catContainer.innerHTML = catButtons.join('');
@@ -1137,33 +1180,33 @@
         btn.addEventListener('click', () => {
           state.filters.category = btn.dataset.cat;
           state.filters.commonCategory = 'all';
-          if (state.filters.category !== 'all' && state.filters.kind === 'all') {
-            state.filters.kind = 'marine';
-          }
+          state.expandedChipGroups.commonCategory = false;
           renderAll();
         });
       });
     }
 
-    // Common / Shape-Based Category Chips (海・動物・昆虫・植物・鳥すべてに対応)
+    // 3. 一般的な分類（水生生物） / 分類グループ（昆虫・植物・動物・鳥）
     if (commonCatGroup && commonCatContainer) {
-      const activeKind = state.filters.kind;
       const headingEl = document.getElementById('common-category-heading');
-      if (headingEl && state.lang === 'ja') {
-        const headingByKind = {
-          marine: '一般的な分類（水生生物）',
-          昆虫: '分類グループ（昆虫）',
-          植物: '分類グループ（植物）',
-          動物: '分類グループ（動物）',
-          鳥: '分類グループ（鳥）',
-          all: '一般的な分類・分類グループ'
-        };
-        headingEl.textContent = headingByKind[activeKind] || headingByKind.all;
+      if (headingEl) {
+        if (state.lang === 'ja') {
+          if (isAquatic) {
+            headingEl.textContent =
+              state.filters.category !== 'all'
+                ? `一般的な分類（${state.filters.category}）`
+                : '一般的な分類（水生生物）';
+          } else {
+            headingEl.textContent = `分類グループ（${activeKind}）`;
+          }
+        } else {
+          headingEl.textContent = isAquatic ? t('marineCommonHeading') : t('marineCategoryHeading');
+        }
       }
 
       const pool = state.species.filter((sp) => {
         if (!matchesKind(sp, activeKind)) return false;
-        if (state.filters.category !== 'all' && (sp.realm !== 'marine' || sp.category !== state.filters.category)) {
+        if (isAquatic && state.filters.category !== 'all' && sp.category !== state.filters.category) {
           return false;
         }
         return Boolean(sp.commonCategory);
@@ -1173,21 +1216,38 @@
         const key = sp.commonCategory.trim();
         if (key) countMap.set(key, (countMap.get(key) || 0) + 1);
       });
-      if (state.filters.commonCategory !== 'all' && !countMap.has(state.filters.commonCategory)) {
-        countMap.set(state.filters.commonCategory, 0);
-      }
 
       const allPresetMeta = [
         ...(TAXONOMY.marineCommonCategories || []),
         ...Object.values(TAXONOMY.terrestrialCommonCategories || {}).flat()
       ];
-      const activePresets =
-        activeKind === 'marine'
-          ? TAXONOMY.marineCommonCategories || []
-          : TAXONOMY.terrestrialCommonCategories?.[activeKind] || allPresetMeta;
-      const presetOrder = activePresets.map((p) => p.id);
 
-      const orderedKeys = Array.from(countMap.keys()).sort((a, b) => {
+      let basePresets = [];
+      if (isAquatic) {
+        if (state.filters.category !== 'all') {
+          // 特定の分類グループ選択中はそのグループの全プリセットを表示
+          basePresets = (TAXONOMY.marineCommonCategories || []).filter((p) => p.group === state.filters.category);
+        } else {
+          // 分類グループ＝すべて時は登録済み項目をプリセット順で表示
+          basePresets = [];
+        }
+      } else {
+        // 昆虫・植物・動物・鳥は全分類グループを表示
+        basePresets = (TAXONOMY.terrestrialCommonCategories && TAXONOMY.terrestrialCommonCategories[activeKind]) || [];
+      }
+
+      const keySet = new Set([...basePresets.map((p) => p.id), ...countMap.keys()]);
+      if (state.filters.commonCategory !== 'all') {
+        keySet.add(state.filters.commonCategory);
+      }
+
+      const presetOrder = (
+        isAquatic
+          ? (TAXONOMY.marineCommonCategories || [])
+          : ((TAXONOMY.terrestrialCommonCategories && TAXONOMY.terrestrialCommonCategories[activeKind]) || [])
+      ).map((p) => p.id);
+
+      const orderedKeys = Array.from(keySet).sort((a, b) => {
         const ia = presetOrder.indexOf(a);
         const ib = presetOrder.indexOf(b);
         if (ia !== -1 && ib !== -1) return ia - ib;
@@ -1196,17 +1256,18 @@
         return a.localeCompare(b, 'ja');
       });
 
-      const showCommonGroup = orderedKeys.length > 0;
+      const showCommonGroup = orderedKeys.length > 0 || state.adminMode;
       commonCatGroup.classList.toggle('hidden', !showCommonGroup);
       if (showCommonGroup) {
+        const activeCls = isAquatic ? 'active' : 'active-land';
         const commonButtons = [
-          `<button type="button" class="chip ${state.filters.commonCategory === 'all' ? 'active' : ''}" data-common-cat="all">${escapeHtml(t('all'))}</button>`,
+          `<button type="button" class="chip ${state.filters.commonCategory === 'all' ? activeCls : ''}" data-common-cat="all">${escapeHtml(t('all'))}</button>`,
           ...orderedKeys.map((key) => {
             const isActive = state.filters.commonCategory === key;
             const meta = allPresetMeta.find((p) => p.id === key);
             const cnt = countMap.get(key) || 0;
             const commonLabel = I18N ? I18N.tCommonCategory(state.lang, key) : key;
-            return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-common-cat="${escapeHtml(key)}" title="${escapeHtml(meta?.hint || key)}"><span>${escapeHtml(commonLabel)}</span> <span class="chip-sub">${cnt}</span></button>`;
+            return `<button type="button" class="chip ${isActive ? activeCls : ''} ${cnt === 0 ? 'is-empty' : ''}" data-common-cat="${escapeHtml(key)}" title="${escapeHtml(meta?.hint || key)}"><span>${escapeHtml(commonLabel)}</span> <span class="chip-sub">${cnt}</span></button>`;
           })
         ];
         commonCatContainer.innerHTML = commonButtons.join('');
@@ -1221,13 +1282,14 @@
 
     renderBioFilters();
 
-    // Tags
-    const allTags = getAllTags();
+    // 4. Tags (現在選択中の大区分に属する生き物のタグのみ表示)
+    const allTags = getAllTags(activeKind);
+    const tagActiveCls = isAquatic ? 'active' : 'active-land';
     const tagButtons = [
-      `<button type="button" class="chip ${state.filters.tag === 'all' ? 'active' : ''}" data-tag="all">${escapeHtml(t('all'))}</button>`,
+      `<button type="button" class="chip ${state.filters.tag === 'all' ? tagActiveCls : ''}" data-tag="all">${escapeHtml(t('all'))}</button>`,
       ...allTags.map(({ tag, count }) => {
         const isActive = state.filters.tag === tag;
-        return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-tag="${escapeHtml(tag)}">#${escapeHtml(tag)} <span class="chip-sub">${count}</span></button>`;
+        return `<button type="button" class="chip ${isActive ? tagActiveCls : ''}" data-tag="${escapeHtml(tag)}">#${escapeHtml(tag)} <span class="chip-sub">${count}</span></button>`;
       })
     ];
     tagContainer.innerHTML = tagButtons.join('');
