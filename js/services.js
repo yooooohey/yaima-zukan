@@ -1079,6 +1079,51 @@ window.YAEYAMA_SERVICES = (function () {
     return items.slice(0, 4);
   }
 
+  async function fetchWikimediaCommonsPhotos(scientificName, fallbackName) {
+    const sci = String(scientificName || '').trim();
+    const fallback = String(fallbackName || '').trim();
+    const q = sci || fallback;
+    if (!q) return [];
+    try {
+      const apiUrl =
+        `https://commons.wikimedia.org/w/api.php?action=query&generator=search` +
+        `&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=6` +
+        `&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=1000&format=json&origin=*`;
+      const res = await fetch(apiUrl, { mode: 'cors', credentials: 'omit' });
+      if (!res.ok) return [];
+      const data = await res.json();
+      const pages = Object.values(data?.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+      const items = [];
+      const seen = new Set();
+      for (const p of pages) {
+        const info = Array.isArray(p?.imageinfo) ? p.imageinfo[0] : null;
+        if (!info) continue;
+        const mime = String(info.mime || '').toLowerCase();
+        if (!mime.startsWith('image/jpeg') && !mime.startsWith('image/png') && !mime.startsWith('image/webp')) continue;
+        if ((info.width || 0) < 320 || (info.height || 0) < 200) continue;
+        const imageUrl = info.thumburl || info.url || '';
+        const thumbUrl = info.thumburl || imageUrl;
+        if (!isValidPhotoUrl(imageUrl) || seen.has(imageUrl)) continue;
+        seen.add(imageUrl);
+        const rawArtist = String(info?.extmetadata?.Artist?.value || '').replace(/<[^>]+>/g, '').trim();
+        const lic = String(info?.extmetadata?.LicenseShortName?.value || '').trim();
+        const attrParts = [rawArtist ? rawArtist.slice(0, 60) : '', lic].filter(Boolean);
+        items.push({
+          title: String(p.title || q).replace(/^File:/i, ''),
+          imageUrl,
+          thumbnailUrl: thumbUrl,
+          contextLink: info.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(p.title || '')}`,
+          source: 'Wikimedia Commons',
+          attribution: attrParts.length > 0 ? `Wikimedia Commons (${attrParts.join(' / ')})` : 'Wikimedia Commons'
+        });
+        if (items.length >= 4) break;
+      }
+      return items;
+    } catch {
+      return [];
+    }
+  }
+
   async function searchBioDatabasePhotos({ scientificName = '', name = '', query = '' } = {}) {
     const sci = String(scientificName || '').trim();
     const jp = String(name || '').trim();
@@ -1086,9 +1131,10 @@ window.YAEYAMA_SERVICES = (function () {
     const inatQuerySci = sci || (/^[A-Za-z][a-z]+(?:\s+[a-z-]+){1,2}$/.test(q) ? q : '');
     const inatFallback = jp || q;
 
-    const [inatRes, wikiRes] = await Promise.allSettled([
+    const [inatRes, wikiRes, commonsRes] = await Promise.allSettled([
       fetchINaturalistPhotos(inatQuerySci, inatFallback),
-      fetchWikipediaPhotos(inatQuerySci || q, jp || (!inatQuerySci ? q : ''))
+      fetchWikipediaPhotos(inatQuerySci || q, jp || (!inatQuerySci ? q : '')),
+      fetchWikimediaCommonsPhotos(inatQuerySci || q, jp || q)
     ]);
 
     const combined = [];
@@ -1113,8 +1159,550 @@ window.YAEYAMA_SERVICES = (function () {
         }
       });
     }
+    if (commonsRes.status === 'fulfilled' && commonsRes.value.length > 0) {
+      sources.push('Commons');
+      commonsRes.value.forEach((it) => {
+        if (!seen.has(it.imageUrl)) {
+          seen.add(it.imageUrl);
+          combined.push(it);
+        }
+      });
+    }
 
     return { items: combined, sources };
+  }
+
+  // =========================================================================
+  // 5b. 学名から空欄項目を一括補完（iNaturalist / Wikipedia / Commons / Google）
+  // =========================================================================
+  const WIKI_FOREIGN_LANGS = [
+    { wiki: 'en', country: 'アメリカ・イギリス', language: '英語', langCode: 'en-US' },
+    { wiki: 'fr', country: 'フランス', language: 'フランス語', langCode: 'fr-FR' },
+    { wiki: 'es', country: 'スペイン', language: 'スペイン語', langCode: 'es-ES' },
+    { wiki: 'de', country: 'ドイツ', language: 'ドイツ語', langCode: 'de-DE' },
+    { wiki: 'it', country: 'イタリア', language: 'イタリア語', langCode: 'it-IT' },
+    { wiki: 'ru', country: 'ロシア', language: 'ロシア語', langCode: 'ru-RU' },
+    { wiki: 'pt', country: 'ポルトガル・ブラジル', language: 'ポルトガル語', langCode: 'pt-PT' },
+    { wiki: 'tr', country: 'トルコ', language: 'トルコ語', langCode: 'tr-TR' },
+    { wiki: 'ar', country: 'アラブ諸国', language: 'アラビア語', langCode: 'ar-SA' },
+    { wiki: 'hi', country: 'インド', language: 'ヒンディー語', langCode: 'hi-IN' },
+    { wiki: 'zh', country: '中国・台湾', language: '中国語', langCode: 'zh-CN' },
+    { wiki: 'ko', country: '韓国', language: '韓国語', langCode: 'ko-KR' }
+  ];
+
+  function cleanWikiForeignTitle(rawTitle, scientificName) {
+    const cleaned = String(rawTitle || '')
+      .replace(/\s*\([^)]*\)\s*$/g, '')
+      .replace(/\s*（[^）]*）\s*$/g, '')
+      .trim();
+    if (!cleaned) return '';
+    if (scientificName && cleaned.toLowerCase() === String(scientificName).trim().toLowerCase()) {
+      return '';
+    }
+    return cleaned;
+  }
+
+  function trimExtractText(text, maxLen = 360) {
+    const clean = String(text || '')
+      .replace(/\[\d+\]/g, '')
+      .replace(/\n{2,}/g, '\n')
+      .replace(/[ \t]+/g, ' ')
+      .trim();
+    if (!clean) return '';
+    if (clean.length <= maxLen) return clean;
+    const sliced = clean.slice(0, maxLen);
+    const lastPeriod = Math.max(sliced.lastIndexOf('。'), sliced.lastIndexOf('. '));
+    return lastPeriod > maxLen * 0.45 ? sliced.slice(0, lastPeriod + 1).trim() : `${sliced.trim()}…`;
+  }
+
+  function parseJapaneseWikipediaSections(fullExtract) {
+    const raw = String(fullExtract || '').trim();
+    if (!raw) return {};
+    const lines = raw.split('\n');
+    const sections = [];
+    let currentTitle = '__lead__';
+    let buf = [];
+    for (const line of lines) {
+      const m = line.match(/^={2,}\s*(.+?)\s*={2,}$/);
+      if (m) {
+        sections.push({ title: currentTitle, text: buf.join('\n').trim() });
+        currentTitle = m[1].trim();
+        buf = [];
+      } else {
+        buf.push(line);
+      }
+    }
+    sections.push({ title: currentTitle, text: buf.join('\n').trim() });
+
+    const lead = sections.find((s) => s.title === '__lead__')?.text || '';
+    const findSec = (re) =>
+      sections
+        .filter((s) => s.title !== '__lead__' && re.test(s.title) && s.text)
+        .map((s) => s.text)
+        .join('\n');
+
+    // 読み仮名（例: ナンヨウマンタ（なんようまんた、...） / サガリバナ（さがりばな、...））
+    let reading = '';
+    const readMatch = lead.match(/^[^（(]{1,40}[（(]([ぁ-んー・\s]{2,30})[、,）)]/);
+    if (readMatch) {
+      reading = readMatch[1].replace(/[・\s]/g, '').trim();
+    }
+
+    const habitatRaw = findSec(/分布|生息|生育|産地/);
+    const ecologyRaw = findSec(/生態|行動|食性|繁殖|生活史|習性/);
+    const morphRaw = findSec(/形態|特徴|外観/);
+    const etymRaw = findSec(/名称|由来|語源|和名|呼称/);
+
+    // サイズ抽出（形態セクション優先、なければ冒頭リード文から体長/全長/体盤幅/樹高/体重等の記述を抽出）
+    let size = '';
+    const sizeSource = `${morphRaw}\n${lead}`;
+    const sizeSentences = sizeSource
+      .split(/(?<=。)/)
+      .map((s) => s.trim())
+      .filter((s) => /(体長|全長|体盤幅|翼開長|甲長|殻長|殻高|頭胴長|樹高|高さ|長さ|直径|幅|体重)[^。]{0,40}(\d|数)\s*(mm|cm|m|km|g|kg|トン|ミリ|センチ|メートル)/i.test(s));
+    if (sizeSentences.length > 0) {
+      size = trimExtractText(sizeSentences.slice(0, 2).join(''), 140);
+    }
+
+    return {
+      reading,
+      basicInfo: trimExtractText(lead, 340),
+      habitat: trimExtractText(habitatRaw, 300),
+      ecology: trimExtractText(ecologyRaw, 340),
+      size,
+      etymology: trimExtractText(etymRaw, 260)
+    };
+  }
+
+  async function fetchINaturalistTaxonDetails(scientificName, fallbackName) {
+    const sci = String(scientificName || '').trim();
+    const fallback = String(fallbackName || '').trim();
+    const q = sci || fallback;
+    if (!q) return null;
+
+    try {
+      const searchUrl =
+        `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(q)}` +
+        `&rank=species,subspecies,variety,genus&per_page=5&locale=ja`;
+      const res = await fetch(searchUrl, { mode: 'cors', credentials: 'omit' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const results = Array.isArray(data?.results) ? data.results : [];
+      if (results.length === 0) return null;
+
+      let taxon =
+        (sci && results.find((r) => String(r.name || '').trim().toLowerCase() === sci.toLowerCase())) ||
+        results[0];
+
+      if (taxon.id) {
+        try {
+          const detailRes = await fetch(`https://api.inaturalist.org/v1/taxa/${taxon.id}?locale=ja`, {
+            mode: 'cors',
+            credentials: 'omit'
+          });
+          if (detailRes.ok) {
+            const detailData = await detailRes.json();
+            if (detailData?.results?.[0]) taxon = detailData.results[0];
+          }
+        } catch {}
+      }
+
+      const taxonomy = { kingdom: '', phylum: '', class: '', order: '', family: '', genus: '' };
+      const allNodes = [...(Array.isArray(taxon.ancestors) ? taxon.ancestors : []), taxon];
+      allNodes.forEach((node) => {
+        const rank = String(node?.rank || '').toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(taxonomy, rank) && !taxonomy[rank]) {
+          const label = String(node.preferred_common_name || node.name || '').trim();
+          if (label) taxonomy[rank] = label;
+        }
+      });
+
+      const photos = [];
+      const rawPhotos =
+        Array.isArray(taxon.taxon_photos) && taxon.taxon_photos.length > 0
+          ? taxon.taxon_photos.map((tp) => tp?.photo).filter(Boolean)
+          : taxon.default_photo
+          ? [taxon.default_photo]
+          : [];
+      for (const ph of rawPhotos) {
+        const imageUrl = upgradeInatPhotoUrl(ph.large_url || ph.medium_url || ph.url || '', 'large');
+        if (isValidPhotoUrl(imageUrl)) {
+          photos.push({
+            imageUrl,
+            source: 'iNaturalist',
+            attribution: ph.attribution || ''
+          });
+          if (photos.length >= 3) break;
+        }
+      }
+
+      const rawSummary = String(taxon.wikipedia_summary || '').replace(/<[^>]+>/g, '').trim();
+
+      return {
+        source: 'iNaturalist',
+        scientificName: String(taxon.name || '').trim(),
+        englishName: String(taxon.english_common_name || '').trim(),
+        japaneseName: String(taxon.preferred_common_name || '').trim(),
+        taxonomy,
+        summary: trimExtractText(rawSummary, 320),
+        photos
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchWikipediaPageBundle(langSubdomain, title, fullExtract = false) {
+    const clean = String(title || '').trim();
+    if (!clean) return null;
+    try {
+      const apiUrl =
+        `https://${langSubdomain}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(clean)}` +
+        `&redirects=1&prop=extracts|pageimages|langlinks&explaintext=1` +
+        `${fullExtract ? '' : '&exintro=1'}&lllimit=100&piprop=original|thumbnail&pithumbsize=1000&format=json&origin=*`;
+      const res = await fetch(apiUrl, { mode: 'cors', credentials: 'omit' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const pages = Object.values(data?.query?.pages || {});
+      const page = pages.find((p) => p && !p.missing && p.pageid);
+      if (!page) return null;
+      return page;
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchWikipediaSpeciesDetails(scientificName, japaneseName) {
+    const sci = String(scientificName || '').trim();
+    const jp = String(japaneseName || '').trim();
+    if (!sci && !jp) return null;
+
+    const langLinksMap = new Map();
+    const photos = [];
+    const seenPhotos = new Set();
+    const addPhotoFromPage = (page, sourceLabel) => {
+      const url = page?.original?.source || page?.thumbnail?.source || '';
+      if (isValidPhotoUrl(url) && !seenPhotos.has(url)) {
+        seenPhotos.add(url);
+        photos.push({
+          imageUrl: url,
+          source: sourceLabel,
+          attribution: `${sourceLabel} (${page.title || ''})`
+        });
+      }
+    };
+
+    // 1. 英語Wikipediaを学名で引く（langlinks で ja と多言語タイトルが一気に取れる）
+    let enPage = sci ? await fetchWikipediaPageBundle('en', sci, false) : null;
+    let resolvedJaTitle = jp;
+    let enIntro = '';
+
+    if (enPage) {
+      addPhotoFromPage(enPage, 'Wikipedia (EN)');
+      enIntro = trimExtractText(enPage.extract || '', 300);
+      if (enPage.title) {
+        langLinksMap.set('en', enPage.title);
+      }
+      (enPage.langlinks || []).forEach((ll) => {
+        if (ll?.lang && ll['*']) {
+          langLinksMap.set(ll.lang, ll['*']);
+        }
+      });
+      if (!resolvedJaTitle && langLinksMap.has('ja')) {
+        resolvedJaTitle = langLinksMap.get('ja');
+      }
+    }
+
+    // 2. 日本語Wikipediaを全文取得（セクション解析で基本情報・分布・生態・サイズ・由来・読みを抽出）
+    let jaPage = null;
+    if (resolvedJaTitle) {
+      jaPage = await fetchWikipediaPageBundle('ja', resolvedJaTitle, true);
+    }
+    if (!jaPage && sci && sci !== resolvedJaTitle) {
+      jaPage = await fetchWikipediaPageBundle('ja', sci, true);
+    }
+
+    let parsedJa = {};
+    if (jaPage) {
+      addPhotoFromPage(jaPage, 'Wikipedia (JA)');
+      parsedJa = parseJapaneseWikipediaSections(jaPage.extract || '');
+      (jaPage.langlinks || []).forEach((ll) => {
+        if (ll?.lang && ll['*'] && !langLinksMap.has(ll.lang)) {
+          langLinksMap.set(ll.lang, ll['*']);
+        }
+      });
+      // 日本語ページに英語リンクがあれば en も追加
+      if (!enPage && langLinksMap.has('en')) {
+        enPage = await fetchWikipediaPageBundle('en', langLinksMap.get('en'), false);
+        if (enPage) {
+          addPhotoFromPage(enPage, 'Wikipedia (EN)');
+          (enPage.langlinks || []).forEach((ll) => {
+            if (ll?.lang && ll['*'] && !langLinksMap.has(ll.lang)) {
+              langLinksMap.set(ll.lang, ll['*']);
+            }
+          });
+        }
+      }
+    }
+
+    const foreignNames = [];
+    WIKI_FOREIGN_LANGS.forEach((meta) => {
+      const raw = langLinksMap.get(meta.wiki);
+      if (!raw) return;
+      const name = cleanWikiForeignTitle(raw, sci);
+      if (name) {
+        foreignNames.push({
+          country: meta.country,
+          language: meta.language,
+          langCode: meta.langCode,
+          name
+        });
+      }
+    });
+
+    if (!jaPage && !enPage) return null;
+
+    return {
+      source: 'Wikipedia',
+      reading: parsedJa.reading || '',
+      basicInfo: parsedJa.basicInfo || enIntro || '',
+      habitat: parsedJa.habitat || '',
+      ecology: parsedJa.ecology || '',
+      size: parsedJa.size || '',
+      etymology: parsedJa.etymology || '',
+      foreignNames,
+      photos
+    };
+  }
+
+  async function enrichSpeciesFromSources(species, options = {}, settings = {}) {
+    const sources = {
+      inaturalist: options.sources?.inaturalist !== false,
+      wikipedia: options.sources?.wikipedia !== false,
+      commons: options.sources?.commons !== false,
+      google: options.sources?.google !== false
+    };
+    const fields = {
+      photo: options.fields?.photo !== false,
+      scientificName: options.fields?.scientificName !== false,
+      reading: options.fields?.reading !== false,
+      taxonomy: options.fields?.taxonomy !== false,
+      foreignNames: options.fields?.foreignNames !== false,
+      basicInfo: options.fields?.basicInfo !== false,
+      size: options.fields?.size !== false,
+      habitat: options.fields?.habitat !== false,
+      ecology: options.fields?.ecology !== false,
+      etymology: options.fields?.etymology !== false
+    };
+
+    const sci = String(species?.scientificName || '').trim();
+    const jp = String(species?.name || '').trim();
+    if (!sci && !jp) {
+      return { ok: false, skipped: true, reason: '学名・名前が未入力', filledFields: [], sourcesUsed: [], patch: {} };
+    }
+
+    const needsPhoto =
+      fields.photo &&
+      !(species.media || []).some(
+        (m) =>
+          m &&
+          m.type === 'image' &&
+          m.src &&
+          !String(m.src).endsWith('/icon.svg') &&
+          m.caption !== '画像未設定' &&
+          m.caption !== '画像未登録'
+      );
+    const needsSci = fields.scientificName && !sci;
+    const needsReading = fields.reading && !String(species.reading || '').trim();
+    const needsTaxonomy =
+      fields.taxonomy &&
+      ['kingdom', 'phylum', 'class', 'order', 'family', 'genus'].some((k) => !String(species.taxonomy?.[k] || '').trim());
+    const existingLangCodes = new Set(
+      (species.foreignNames || []).map((f) => String(f.langCode || inferLangCode(f.language, f.country)).split('-')[0].toLowerCase())
+    );
+    const needsForeign = fields.foreignNames && existingLangCodes.size < WIKI_FOREIGN_LANGS.length;
+    const needsBasic = fields.basicInfo && !String(species.basicInfo || '').trim();
+    const needsSize = fields.size && !String(species.size || '').trim();
+    const needsHabitat = fields.habitat && !String(species.habitat || '').trim();
+    const needsEcology = fields.ecology && !String(species.ecology || '').trim();
+    const needsEtymology = fields.etymology && !String(species.etymology || '').trim();
+
+    if (
+      !needsPhoto &&
+      !needsSci &&
+      !needsReading &&
+      !needsTaxonomy &&
+      !needsForeign &&
+      !needsBasic &&
+      !needsSize &&
+      !needsHabitat &&
+      !needsEcology &&
+      !needsEtymology
+    ) {
+      return { ok: true, skipped: true, reason: '対象項目に空欄なし', filledFields: [], sourcesUsed: [], patch: {} };
+    }
+
+    const [inatRes, wikiRes, commonsRes] = await Promise.allSettled([
+      sources.inaturalist ? fetchINaturalistTaxonDetails(sci, jp) : Promise.resolve(null),
+      sources.wikipedia ? fetchWikipediaSpeciesDetails(sci, jp) : Promise.resolve(null),
+      sources.commons && needsPhoto ? fetchWikimediaCommonsPhotos(sci, jp) : Promise.resolve([])
+    ]);
+
+    const inat = inatRes.status === 'fulfilled' ? inatRes.value : null;
+    const wiki = wikiRes.status === 'fulfilled' ? wikiRes.value : null;
+    const commonsPhotos = commonsRes.status === 'fulfilled' && Array.isArray(commonsRes.value) ? commonsRes.value : [];
+
+    const patch = {};
+    const filledFields = [];
+    const sourcesUsed = new Set();
+
+    // 1. 学名
+    if (needsSci && inat?.scientificName) {
+      patch.scientificName = inat.scientificName;
+      filledFields.push('学名');
+      sourcesUsed.add('iNaturalist');
+    }
+
+    // 2. 読み仮名
+    if (needsReading && wiki?.reading) {
+      patch.reading = wiki.reading;
+      filledFields.push('読み仮名');
+      sourcesUsed.add('Wikipedia');
+    }
+
+    // 3. 生物学的グループ（6階級：空欄の階級のみ補完）
+    if (needsTaxonomy && inat?.taxonomy) {
+      const nextTax = { ...(species.taxonomy || {}) };
+      let addedTax = 0;
+      ['kingdom', 'phylum', 'class', 'order', 'family', 'genus'].forEach((k) => {
+        if (!String(nextTax[k] || '').trim() && inat.taxonomy[k]) {
+          nextTax[k] = inat.taxonomy[k];
+          addedTax += 1;
+        }
+      });
+      if (addedTax > 0) {
+        patch.taxonomy = nextTax;
+        filledFields.push(`生物学的グループ(+${addedTax})`);
+        sourcesUsed.add('iNaturalist');
+      }
+    }
+
+    // 4. 外国語名（未登録言語のみ追加）
+    if (needsForeign) {
+      const mergedForeign = Array.isArray(species.foreignNames) ? structuredClone(species.foreignNames) : [];
+      let addedForeign = 0;
+      const tryAddForeign = (entry, srcName) => {
+        if (!entry || !entry.name) return;
+        const shortCode = String(entry.langCode || inferLangCode(entry.language, entry.country)).split('-')[0].toLowerCase();
+        if (existingLangCodes.has(shortCode)) return;
+        existingLangCodes.add(shortCode);
+        mergedForeign.push(entry);
+        addedForeign += 1;
+        sourcesUsed.add(srcName);
+      };
+
+      if (wiki?.foreignNames) {
+        wiki.foreignNames.forEach((f) => tryAddForeign(f, 'Wikipedia'));
+      }
+      if (inat?.englishName) {
+        const cleanEn = cleanWikiForeignTitle(inat.englishName, sci || patch.scientificName);
+        if (cleanEn) {
+          tryAddForeign(
+            { country: 'アメリカ・イギリス', language: '英語', langCode: 'en-US', name: cleanEn },
+            'iNaturalist'
+          );
+        }
+      }
+      if (addedForeign > 0) {
+        patch.foreignNames = mergedForeign;
+        filledFields.push(`外国語名(+${addedForeign})`);
+      }
+    }
+
+    // 5. テキスト系（空欄のみ補完）
+    if (needsBasic) {
+      const val = wiki?.basicInfo || inat?.summary || '';
+      if (val) {
+        patch.basicInfo = val;
+        filledFields.push('基本情報');
+        sourcesUsed.add(wiki?.basicInfo ? 'Wikipedia' : 'iNaturalist');
+      }
+    }
+    if (needsSize && wiki?.size) {
+      patch.size = wiki.size;
+      filledFields.push('サイズ');
+      sourcesUsed.add('Wikipedia');
+    }
+    if (needsHabitat && wiki?.habitat) {
+      patch.habitat = wiki.habitat;
+      filledFields.push('生息域');
+      sourcesUsed.add('Wikipedia');
+    }
+    if (needsEcology && wiki?.ecology) {
+      patch.ecology = wiki.ecology;
+      filledFields.push('生態');
+      sourcesUsed.add('Wikipedia');
+    }
+    if (needsEtymology && wiki?.etymology) {
+      patch.etymology = wiki.etymology;
+      filledFields.push('命名由来');
+      sourcesUsed.add('Wikipedia');
+    }
+
+    // 6. 写真（iNaturalist -> Wikipedia -> Commons -> Google の優先順で未登録時のみ取得・保存）
+    if (needsPhoto) {
+      let bestPhoto =
+        (inat?.photos && inat.photos[0]) ||
+        (wiki?.photos && wiki.photos[0]) ||
+        (commonsPhotos.length > 0 ? commonsPhotos[0] : null);
+
+      if (!bestPhoto && sources.google && settings.imageSearchUrl) {
+        try {
+          const gRes = await searchImages(sci || jp, settings, {
+            scientificName: sci,
+            name: jp,
+            source: 'google'
+          });
+          if (gRes?.items && gRes.items.length > 0) {
+            bestPhoto = {
+              imageUrl: gRes.items[0].imageUrl,
+              source: 'Google',
+              attribution: gRes.items[0].title || 'Google Image Search'
+            };
+          }
+        } catch {}
+      }
+
+      if (bestPhoto && bestPhoto.imageUrl) {
+        try {
+          const mediaItem = await importImageUrlToMedia(bestPhoto.imageUrl, jp || sci, settings);
+          delete mediaItem.uploadWarning;
+          mediaItem.isThumbnail = true;
+          if (!mediaItem.caption) {
+            mediaItem.caption = bestPhoto.attribution
+              ? `出典: ${bestPhoto.source} / ${bestPhoto.attribution}`
+              : `出典: ${bestPhoto.source}`;
+          }
+          patch.media = [
+            mediaItem,
+            ...(species.media || []).filter(
+              (m) => !(m.caption === '画像未設定' || m.caption === '画像未登録' || String(m.src).endsWith('/icon.svg'))
+            )
+          ];
+          filledFields.push('写真');
+          sourcesUsed.add(bestPhoto.source.startsWith('Wikipedia') ? 'Wikipedia' : bestPhoto.source);
+        } catch {}
+      }
+    }
+
+    return {
+      ok: true,
+      skipped: filledFields.length === 0,
+      reason: filledFields.length === 0 ? '該当する新規情報なし' : '',
+      filledFields,
+      sourcesUsed: Array.from(sourcesUsed),
+      patch
+    };
   }
 
   async function autoFetchSpeciesPhoto(species, settings) {
@@ -2195,7 +2783,9 @@ window.YAEYAMA_SERVICES = (function () {
     getDriveFolderUrl,
     parseGoogleDriveUrl,
     getGoogleImageSearchPageUrl,
+    fetchWikimediaCommonsPhotos,
     searchBioDatabasePhotos,
+    enrichSpeciesFromSources,
     autoFetchSpeciesPhoto,
     searchImages,
     importImageUrlToMedia,

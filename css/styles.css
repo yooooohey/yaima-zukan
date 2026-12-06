@@ -3509,6 +3509,237 @@ body:not([data-admin="true"]) .admin-only {
   color: var(--text-inverse);
 }
 
+/* ==========================================================================
+   v3.9: Bulk Enrich Modal (複数選択・空欄一括記入)
+   ========================================================================== */
+.bulk-enrich-panel {
+  max-width: 720px;
+  width: 100%;
+}
+
+.bulk-enrich-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.bulk-enrich-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bulk-enrich-sel-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bulk-enrich-sel-count {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent-marine-text);
+  background: var(--accent-marine-soft);
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.bulk-enrich-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.bulk-enrich-check-pill input[type="checkbox"] {
+  accent-color: var(--accent-marine);
+  margin: 0;
+}
+
+.bulk-enrich-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 34vh;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+}
+
+.bulk-enrich-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.bulk-enrich-row:hover {
+  border-color: var(--accent-marine);
+}
+
+.bulk-enrich-row.is-selected {
+  border-color: var(--accent-marine);
+  background: var(--accent-marine-soft);
+}
+
+.bulk-enrich-row input[type="checkbox"] {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent-marine);
+  flex-shrink: 0;
+}
+
+.bulk-enrich-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bulk-enrich-row-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bulk-enrich-row-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.bulk-enrich-row-sci {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.bulk-enrich-missing-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.bulk-enrich-pill-missing {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  font-size: 0.67rem;
+  font-weight: 700;
+  background: rgba(224, 90, 71, 0.12);
+  color: var(--accent-coral);
+}
+
+.bulk-enrich-pill-ok {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  font-size: 0.67rem;
+  font-weight: 700;
+  background: var(--accent-land-soft);
+  color: var(--accent-land-text);
+}
+
+.bulk-enrich-options-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 10px;
+}
+
+.bulk-enrich-opt-box {
+  padding: 8px 10px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bulk-enrich-opt-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.bulk-enrich-opt-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.bulk-enrich-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+}
+
+.bulk-enrich-progress-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.bulk-enrich-progress-fill {
+  height: 100%;
+  background: var(--accent-marine);
+  transition: width 0.2s ease;
+}
+
+.bulk-enrich-progress-text {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bulk-enrich-log {
+  max-height: 130px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+@media (max-width: 640px) {
+  .bulk-enrich-options-grid {
+    grid-template-columns: 1fr;
+  }
+  .bulk-enrich-list {
+    max-height: 30vh;
+  }
+}
+
+
 
 
 

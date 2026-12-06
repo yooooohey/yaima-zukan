@@ -105,6 +105,14 @@
       index: 0,
       zoomed: false
     },
+    bulkEnrich: {
+      kindFilter: 'all',
+      search: '',
+      onlyIncomplete: false,
+      selectedIds: new Set(),
+      running: false,
+      cancelRequested: false
+    },
     syncStatus: {
       text: 'ローカル保存',
       tone: 'idle',
@@ -4421,6 +4429,343 @@
   }
 
   // =========================================================================
+  // Bulk Enrich Modal (複数選択して学名から空欄を一括検索・登録)
+  // =========================================================================
+  function getMissingFieldsForSpecies(sp) {
+    const missing = [];
+    if (!hasRealImage(sp.media)) missing.push('写真');
+    if (!String(sp.scientificName || '').trim()) missing.push('学名');
+    if (!String(sp.reading || '').trim()) missing.push('読み仮名');
+    const missingTax = TAXONOMY.bioRanks.filter((r) => !String(sp.taxonomy?.[r.key] || '').trim());
+    if (missingTax.length > 0) missing.push(`生物学的グループ(${missingTax.length}空)`);
+    if (!Array.isArray(sp.foreignNames) || sp.foreignNames.length < 4) {
+      missing.push(sp.foreignNames && sp.foreignNames.length > 0 ? `外国語名(${sp.foreignNames.length}言語)` : '外国語名');
+    }
+    if (!String(sp.basicInfo || '').trim()) missing.push('基本情報');
+    if (!String(sp.size || '').trim()) missing.push('サイズ');
+    if (!String(sp.habitat || '').trim()) missing.push('生息域');
+    if (!String(sp.ecology || '').trim()) missing.push('生態');
+    if (!String(sp.etymology || '').trim()) missing.push('命名由来');
+    return missing;
+  }
+
+  function getFilteredBulkEnrichSpecies() {
+    const q = state.bulkEnrich.search.trim().toLowerCase();
+    const kind = state.bulkEnrich.kindFilter;
+    return state.species.filter((sp) => {
+      if (kind !== 'all' && !matchesKind(sp, kind)) return false;
+      if (state.bulkEnrich.onlyIncomplete && getMissingFieldsForSpecies(sp).length === 0) return false;
+      if (q) {
+        const hay = `${sp.name || ''} ${sp.reading || ''} ${sp.scientificName || ''} ${sp.commonCategory || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function readBulkEnrichOptions() {
+    const fields = {};
+    document.querySelectorAll('#bulk-enrich-fields [data-be-field]').forEach((cb) => {
+      fields[cb.dataset.beField] = Boolean(cb.checked);
+    });
+    const sources = {};
+    document.querySelectorAll('#bulk-enrich-sources [data-be-source]').forEach((cb) => {
+      sources[cb.dataset.beSource] = Boolean(cb.checked);
+    });
+    return { fields, sources };
+  }
+
+  function openBulkEnrichModal() {
+    if (!state.adminMode) {
+      showToast('空欄の一括記入は管理者モードで行えます');
+      return;
+    }
+    closeDrawer();
+    state.bulkEnrich.kindFilter = 'all';
+    state.bulkEnrich.search = '';
+    state.bulkEnrich.onlyIncomplete = false;
+    state.bulkEnrich.running = false;
+    state.bulkEnrich.cancelRequested = false;
+
+    // 初期状態で「空欄あり」の生き物を自動選択
+    state.bulkEnrich.selectedIds = new Set(
+      state.species.filter((sp) => getMissingFieldsForSpecies(sp).length > 0).map((sp) => sp.id)
+    );
+
+    const searchEl = document.getElementById('bulk-enrich-search');
+    if (searchEl) searchEl.value = '';
+    const onlyIncEl = document.getElementById('bulk-enrich-only-incomplete');
+    if (onlyIncEl) onlyIncEl.checked = false;
+
+    const progWrap = document.getElementById('bulk-enrich-progress-wrap');
+    if (progWrap) progWrap.classList.add('hidden');
+    const logEl = document.getElementById('bulk-enrich-log');
+    if (logEl) logEl.innerHTML = '';
+
+    renderBulkEnrichModal();
+    document.getElementById('bulk-enrich-modal')?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeBulkEnrichModal() {
+    if (state.bulkEnrich.running) {
+      state.bulkEnrich.cancelRequested = true;
+      showToast('現在の種が完了次第、一括処理を停止します...');
+      return;
+    }
+    document.getElementById('bulk-enrich-modal')?.classList.add('hidden');
+    const anyModalOpen =
+      !document.getElementById('detail-modal')?.classList.contains('hidden') ||
+      !document.getElementById('editor-modal')?.classList.contains('hidden') ||
+      !document.getElementById('common-cat-manager-modal')?.classList.contains('hidden') ||
+      !document.getElementById('sheet-import-modal')?.classList.contains('hidden');
+    if (!anyModalOpen) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function updateBulkEnrichActionBar() {
+    const count = state.bulkEnrich.selectedIds.size;
+    const countEl = document.getElementById('bulk-enrich-sel-count');
+    const runBtn = document.getElementById('bulk-enrich-run-btn');
+    const cancelBtn = document.getElementById('bulk-enrich-cancel-btn');
+    if (countEl) countEl.textContent = `${count}種選択中`;
+    if (runBtn) {
+      runBtn.disabled = state.bulkEnrich.running || count === 0;
+      if (!state.bulkEnrich.running) {
+        runBtn.textContent =
+          count > 0 ? `選択した ${count} 種の空欄を一括検索・登録` : '選択した種の空欄を一括検索・登録';
+      }
+    }
+    if (cancelBtn) {
+      cancelBtn.textContent = state.bulkEnrich.running ? '停止' : '閉じる';
+    }
+  }
+
+  function renderBulkEnrichModal() {
+    const tabsEl = document.getElementById('bulk-enrich-kind-tabs');
+    if (tabsEl) {
+      const tabDefs = [{ id: 'all', label: 'すべて', isLand: false }, ...TAXONOMY.kinds.map((k) => ({ id: k.id, label: k.label, isLand: k.id !== 'marine' }))];
+      tabsEl.innerHTML = tabDefs
+        .map((tdef) => {
+          const cnt =
+            tdef.id === 'all'
+              ? state.species.length
+              : state.species.filter((sp) => matchesKind(sp, tdef.id)).length;
+          const active = state.bulkEnrich.kindFilter === tdef.id;
+          return `<button type="button" class="ccm-kind-tab ${active ? 'active' : ''} ${tdef.isLand ? 'is-land' : ''}" data-be-kind="${escapeHtml(tdef.id)}" role="tab" aria-selected="${active}" ${state.bulkEnrich.running ? 'disabled' : ''}>${escapeHtml(tdef.label)} <span class="chip-sub">${cnt}</span></button>`;
+        })
+        .join('');
+      tabsEl.querySelectorAll('[data-be-kind]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (state.bulkEnrich.running) return;
+          state.bulkEnrich.kindFilter = btn.dataset.beKind;
+          renderBulkEnrichModal();
+        });
+      });
+    }
+
+    const listEl = document.getElementById('bulk-enrich-list');
+    if (!listEl) return;
+    const filtered = getFilteredBulkEnrichSpecies();
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="ccm-empty">条件に一致する生き物がありません</div>';
+      updateBulkEnrichActionBar();
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map((sp) => {
+        const checked = state.bulkEnrich.selectedIds.has(sp.id);
+        const missing = getMissingFieldsForSpecies(sp);
+        const sciText = (sp.scientificName || '').trim();
+        const pillsHtml =
+          missing.length > 0
+            ? missing.map((m) => `<span class="bulk-enrich-pill-missing">${escapeHtml(m)}</span>`).join('')
+            : '<span class="bulk-enrich-pill-ok">主要項目入力済</span>';
+        return `
+          <label class="bulk-enrich-row ${checked ? 'is-selected' : ''}" data-be-row="${escapeHtml(sp.id)}">
+            <input type="checkbox" data-be-check="${escapeHtml(sp.id)}" ${checked ? 'checked' : ''} ${state.bulkEnrich.running ? 'disabled' : ''} />
+            <div class="bulk-enrich-row-main">
+              <div class="bulk-enrich-row-head">
+                <span class="bulk-enrich-row-name">${escapeHtml(sp.name)}</span>
+                <span class="bulk-enrich-row-sci">${escapeHtml(sciText || '（学名未入力：名前で検索）')}</span>
+              </div>
+              <div class="bulk-enrich-missing-pills">${pillsHtml}</div>
+            </div>
+          </label>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('[data-be-check]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const id = cb.dataset.beCheck;
+        if (cb.checked) {
+          state.bulkEnrich.selectedIds.add(id);
+        } else {
+          state.bulkEnrich.selectedIds.delete(id);
+        }
+        cb.closest('.bulk-enrich-row')?.classList.toggle('is-selected', cb.checked);
+        updateBulkEnrichActionBar();
+      });
+    });
+
+    updateBulkEnrichActionBar();
+  }
+
+  async function runBulkEnrich() {
+    if (state.bulkEnrich.running) return;
+    const targetIds = Array.from(state.bulkEnrich.selectedIds);
+    const targets = state.species.filter((sp) => targetIds.includes(sp.id));
+    if (targets.length === 0) {
+      showToast('対象の生き物を1種以上選択してください');
+      return;
+    }
+
+    const opts = readBulkEnrichOptions();
+    if (!Object.values(opts.sources).some(Boolean)) {
+      showToast('検索ソースを1つ以上選択してください');
+      return;
+    }
+    if (!Object.values(opts.fields).some(Boolean)) {
+      showToast('補完する項目を1つ以上選択してください');
+      return;
+    }
+
+    state.bulkEnrich.running = true;
+    state.bulkEnrich.cancelRequested = false;
+    renderBulkEnrichModal();
+
+    const progWrap = document.getElementById('bulk-enrich-progress-wrap');
+    const progFill = document.getElementById('bulk-enrich-progress-fill');
+    const progText = document.getElementById('bulk-enrich-progress-text');
+    const logEl = document.getElementById('bulk-enrich-log');
+    const runBtn = document.getElementById('bulk-enrich-run-btn');
+
+    progWrap?.classList.remove('hidden');
+    if (progFill) progFill.style.width = '0%';
+    if (logEl) logEl.innerHTML = '';
+
+    const appendLog = (line) => {
+      if (!logEl) return;
+      const div = document.createElement('div');
+      div.textContent = line;
+      logEl.appendChild(div);
+      logEl.scrollTop = logEl.scrollHeight;
+    };
+
+    let updatedCount = 0;
+    let skippedCount = 0;
+    let processedCount = 0;
+
+    for (let i = 0; i < targets.length; i++) {
+      if (state.bulkEnrich.cancelRequested) {
+        appendLog('⏹ ユーザー操作により中断しました');
+        break;
+      }
+      const sp = targets[i];
+      const queryLabel = sp.scientificName || sp.name;
+      if (runBtn) runBtn.textContent = `検索中 (${i + 1}/${targets.length})...`;
+      if (progText) {
+        progText.textContent = `${i + 1}/${targets.length}: 「${sp.name}（${queryLabel}）」を検索中...`;
+      }
+
+      try {
+        const res = await SERVICES.enrichSpeciesFromSources(sp, opts, state.settings);
+        if (res.ok && !res.skipped && res.filledFields.length > 0) {
+          Object.assign(sp, res.patch);
+          updatedCount += 1;
+          appendLog(
+            `✅ ${sp.name}: ${res.filledFields.join('・')} を補完 [${res.sourcesUsed.join(', ')}]`
+          );
+        } else {
+          skippedCount += 1;
+          appendLog(`⏭ ${sp.name}: ${res.reason || '補完対象なし'}`);
+        }
+      } catch (err) {
+        skippedCount += 1;
+        appendLog(`⚠️ ${sp.name}: 取得エラー (${err?.message || '通信失敗'})`);
+      }
+
+      processedCount += 1;
+      if (progFill) {
+        progFill.style.width = `${Math.round((processedCount / targets.length) * 100)}%`;
+      }
+      if (i < targets.length - 1 && !state.bulkEnrich.cancelRequested) {
+        await new Promise((r) => setTimeout(r, 320));
+      }
+    }
+
+    if (updatedCount > 0) {
+      persistSpecies();
+      renderAll();
+    }
+
+    state.bulkEnrich.running = false;
+    state.bulkEnrich.cancelRequested = false;
+
+    if (progText) {
+      progText.textContent = `完了: ${updatedCount}種を更新（スキップ/変更なし ${skippedCount}種）`;
+    }
+    renderBulkEnrichModal();
+    showToast(
+      updatedCount > 0
+        ? `${updatedCount}種の空欄を一括補完・保存しました`
+        : '補完できる新しい空欄項目はありませんでした'
+    );
+  }
+
+  function bindBulkEnrichEvents() {
+    document.getElementById('open-bulk-enrich-btn')?.addEventListener('click', openBulkEnrichModal);
+    document.getElementById('close-bulk-enrich-btn')?.addEventListener('click', closeBulkEnrichModal);
+    document.getElementById('bulk-enrich-cancel-btn')?.addEventListener('click', closeBulkEnrichModal);
+    const modalEl = document.getElementById('bulk-enrich-modal');
+    modalEl?.addEventListener('click', (e) => {
+      if (e.target === modalEl) closeBulkEnrichModal();
+    });
+
+    document.getElementById('bulk-enrich-search')?.addEventListener('input', (e) => {
+      if (state.bulkEnrich.running) return;
+      state.bulkEnrich.search = e.target.value;
+      renderBulkEnrichModal();
+    });
+
+    document.getElementById('bulk-enrich-only-incomplete')?.addEventListener('change', (e) => {
+      if (state.bulkEnrich.running) return;
+      state.bulkEnrich.onlyIncomplete = Boolean(e.target.checked);
+      renderBulkEnrichModal();
+    });
+
+    document.getElementById('bulk-enrich-select-incomplete-btn')?.addEventListener('click', () => {
+      if (state.bulkEnrich.running) return;
+      getFilteredBulkEnrichSpecies().forEach((sp) => {
+        if (getMissingFieldsForSpecies(sp).length > 0) {
+          state.bulkEnrich.selectedIds.add(sp.id);
+        }
+      });
+      renderBulkEnrichModal();
+    });
+
+    document.getElementById('bulk-enrich-select-all-btn')?.addEventListener('click', () => {
+      if (state.bulkEnrich.running) return;
+      getFilteredBulkEnrichSpecies().forEach((sp) => {
+        state.bulkEnrich.selectedIds.add(sp.id);
+      });
+      renderBulkEnrichModal();
+    });
+
+    document.getElementById('bulk-enrich-clear-sel-btn')?.addEventListener('click', () => {
+      if (state.bulkEnrich.running) return;
+      state.bulkEnrich.selectedIds.clear();
+      renderBulkEnrichModal();
+    });
+
+    document.getElementById('bulk-enrich-run-btn')?.addEventListener('click', runBulkEnrich);
+  }
+
+  // =========================================================================
   // PWA Setup
   // =========================================================================
   function initPWA() {
@@ -4705,9 +5050,12 @@
       }
 
       if (e.key !== 'Escape') return;
+      const bulkEnrichEl = document.getElementById('bulk-enrich-modal');
       const ccmEl = document.getElementById('common-cat-manager-modal');
       const sheetImportEl = document.getElementById('sheet-import-modal');
-      if (ccmEl && !ccmEl.classList.contains('hidden')) {
+      if (bulkEnrichEl && !bulkEnrichEl.classList.contains('hidden')) {
+        closeBulkEnrichModal();
+      } else if (ccmEl && !ccmEl.classList.contains('hidden')) {
         closeCommonCatManagerModal();
       } else if (sheetImportEl && !sheetImportEl.classList.contains('hidden')) {
         sheetImportEl.classList.add('hidden');
@@ -4891,6 +5239,7 @@
     bindLockEvents();
     bindSettingsEvents();
     bindCommonCatManagerEvents();
+    bindBulkEnrichEvents();
     bindImageLightboxEvents();
     bindMainEvents();
     initGridPinchZoom();
