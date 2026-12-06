@@ -550,7 +550,7 @@ window.YAEYAMA_SERVICES = (function () {
       tags: sp.tags || []
     };
     if (includeCommonCategory) {
-      row.common_category = sp.realm === 'marine' ? (sp.commonCategory || '') : '';
+      row.common_category = sp.commonCategory || '';
     }
     return row;
   }
@@ -1870,7 +1870,7 @@ window.YAEYAMA_SERVICES = (function () {
     });
   }
 
-  function parseSpeciesFromDelimited(rawText, taxonomy) {
+  function parseSpeciesFromDelimited(rawText, taxonomy = window.YAEYAMA_TAXONOMY) {
     const { delimiter, rows } = parseDelimitedText(rawText);
     if (rows.length < 2) {
       throw new Error('1行目にヘッダー（列名）、2行目以降にデータが必要です。');
@@ -1899,6 +1899,17 @@ window.YAEYAMA_SERVICES = (function () {
     const marineCategories = (taxonomy?.marineCategories || []).map((c) => c.id);
     const terrestrialCategories = (taxonomy?.terrestrialCategories || []).map((c) => c.id);
     const commonPresets = taxonomy?.marineCommonCategories || [];
+    const terrestrialCommonMap = taxonomy?.terrestrialCommonCategories || {};
+
+    const findTerrestrialCommonCat = (val) => {
+      if (!val) return null;
+      for (const [catId, list] of Object.entries(terrestrialCommonMap)) {
+        if ((list || []).some((p) => p.id === val || p.label === val)) {
+          return catId;
+        }
+      }
+      return null;
+    };
 
     const parsedItems = [];
     const warnings = [];
@@ -1930,6 +1941,7 @@ window.YAEYAMA_SERVICES = (function () {
       const matchedPreset = commonPresets.find(
         (p) => p.id === rawCommon || p.label === rawCommon
       );
+      const matchedTerrestrialCat = findTerrestrialCommonCat(rawCommon);
 
       if (/^(marine|海|海洋|海洋生物|海の生き物)$/i.test(rawRealm)) {
         realm = 'marine';
@@ -1944,7 +1956,7 @@ window.YAEYAMA_SERVICES = (function () {
       }
 
       if (!realm) {
-        if (terrestrialCategories.includes(category)) {
+        if (terrestrialCategories.includes(category) || matchedTerrestrialCat) {
           realm = 'terrestrial';
         } else if (marineCategories.includes(category) || matchedPreset || rawCommon) {
           realm = 'marine';
@@ -1963,11 +1975,11 @@ window.YAEYAMA_SERVICES = (function () {
         }
       } else {
         if (!terrestrialCategories.includes(category)) {
-          category = '動物';
+          category = matchedTerrestrialCat || '動物';
         }
       }
 
-      const commonCategory = realm === 'marine' ? rawCommon : '';
+      const commonCategory = rawCommon;
       const idBase = rec.id || `sp-csv-${now}-${r}`;
       const tags = rec.tags
         ? Array.from(
@@ -2087,7 +2099,7 @@ window.YAEYAMA_SERVICES = (function () {
         sp.localName || '',
         sp.realm === 'terrestrial' ? '陸生生物' : '海洋生物',
         sp.category || '',
-        sp.realm === 'marine' ? (sp.commonCategory || '') : '',
+        sp.commonCategory || '',
         sp.size || '',
         sp.scientificName || '',
         tax.kingdom || '',
@@ -2119,7 +2131,7 @@ window.YAEYAMA_SERVICES = (function () {
         localName: 'アオビチャー',
         realm: 'marine',
         category: '魚類',
-        commonCategory: 'スズメダイ・熱帯魚',
+        commonCategory: 'グルクン',
         size: '全長 約8cm',
         scientificName: 'Chromis viridis',
         taxonomy: {
@@ -2148,7 +2160,7 @@ window.YAEYAMA_SERVICES = (function () {
         localName: 'クカル',
         realm: 'terrestrial',
         category: '鳥',
-        commonCategory: '',
+        commonCategory: 'カワセミ・アカショウビンの仲間',
         size: '全長 約27cm',
         scientificName: 'Halcyon coromanda bangsi',
         taxonomy: {

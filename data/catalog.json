@@ -696,7 +696,7 @@
         "世界自然遺産"
       ],
       "comments": [],
-      "commonCategory": ""
+      "commonCategory": "ネコ・ケモノの仲間"
     },
     {
       "id": "nanyou-manta",
@@ -841,7 +841,7 @@
         "カヤック"
       ],
       "comments": [],
-      "commonCategory": ""
+      "commonCategory": "マングローブ・海辺の植物"
     },
     {
       "id": "kanmuriwashi",
@@ -912,7 +912,7 @@
         "固有亜種"
       ],
       "comments": [],
-      "commonCategory": ""
+      "commonCategory": "ワシ・タカ・フクロウ（猛禽類）"
     },
     {
       "id": "oogomadara",
@@ -982,7 +982,7 @@
         "年間観察"
       ],
       "comments": [],
-      "commonCategory": ""
+      "commonCategory": "チョウの仲間"
     }
   ]
 }

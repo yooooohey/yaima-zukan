@@ -114,7 +114,7 @@
   }
 
   function getDefaultCommonCategory(sp) {
-    if (!sp || sp.realm !== 'marine') return '';
+    if (!sp) return '';
     const seeds = Array.isArray(window.YAEYAMA_INITIAL_SPECIES) ? window.YAEYAMA_INITIAL_SPECIES : [];
     const matched = seeds.find(
       (item) => (sp.slug && item.slug === sp.slug) || (sp.id && item.id === sp.id) || (sp.name && item.name === sp.name)
@@ -153,9 +153,7 @@
 
     const rawCommonCategory = typeof sp.commonCategory === 'string' ? sp.commonCategory.trim() : '';
     const commonCategory =
-      sp.realm === 'marine'
-        ? rawCommonCategory || (sp.commonCategory === undefined ? getDefaultCommonCategory(sp) : '')
-        : '';
+      rawCommonCategory || (sp.commonCategory === undefined ? getDefaultCommonCategory(sp) : '');
 
     return {
       ...sp,
@@ -654,7 +652,7 @@
         if (sp.realm !== 'marine' || sp.category !== state.filters.category) return false;
       }
       if (state.filters.commonCategory !== 'all') {
-        if (sp.realm !== 'marine' || (sp.commonCategory || '') !== state.filters.commonCategory) return false;
+        if ((sp.commonCategory || '') !== state.filters.commonCategory) return false;
       }
       if (state.filters.tag !== 'all' && !(sp.tags || []).includes(state.filters.tag)) return false;
 
@@ -852,15 +850,31 @@
       });
     }
 
-    // Marine Common Category Chips (ぼうずコンニャク風 一般分類)
+    // Common / Shape-Based Category Chips (海・動物・昆虫・植物・鳥すべてに対応)
     if (commonCatGroup && commonCatContainer) {
-      const marinePool = state.species.filter((sp) => {
-        if (sp.realm !== 'marine') return false;
-        if (state.filters.category !== 'all' && sp.category !== state.filters.category) return false;
+      const activeKind = state.filters.kind;
+      const headingEl = document.getElementById('common-category-heading');
+      if (headingEl && state.lang === 'ja') {
+        const headingByKind = {
+          marine: '一般的な分類（海の生き物）',
+          動物: '体の形が似ている仲間（動物）',
+          昆虫: '体の形が似ている仲間（昆虫）',
+          植物: '分かりやすい分類（植物）',
+          鳥: '分かりやすい分類（鳥）',
+          all: '一般的な分類・体の形が似ている仲間'
+        };
+        headingEl.textContent = headingByKind[activeKind] || headingByKind.all;
+      }
+
+      const pool = state.species.filter((sp) => {
+        if (!matchesKind(sp, activeKind)) return false;
+        if (state.filters.category !== 'all' && (sp.realm !== 'marine' || sp.category !== state.filters.category)) {
+          return false;
+        }
         return Boolean(sp.commonCategory);
       });
       const countMap = new Map();
-      marinePool.forEach((sp) => {
+      pool.forEach((sp) => {
         const key = sp.commonCategory.trim();
         if (key) countMap.set(key, (countMap.get(key) || 0) + 1);
       });
@@ -868,7 +882,16 @@
         countMap.set(state.filters.commonCategory, 0);
       }
 
-      const presetOrder = (TAXONOMY.marineCommonCategories || []).map((p) => p.id);
+      const allPresetMeta = [
+        ...(TAXONOMY.marineCommonCategories || []),
+        ...Object.values(TAXONOMY.terrestrialCommonCategories || {}).flat()
+      ];
+      const activePresets =
+        activeKind === 'marine'
+          ? TAXONOMY.marineCommonCategories || []
+          : TAXONOMY.terrestrialCommonCategories?.[activeKind] || allPresetMeta;
+      const presetOrder = activePresets.map((p) => p.id);
+
       const orderedKeys = Array.from(countMap.keys()).sort((a, b) => {
         const ia = presetOrder.indexOf(a);
         const ib = presetOrder.indexOf(b);
@@ -878,14 +901,14 @@
         return a.localeCompare(b, 'ja');
       });
 
-      const showCommonGroup = showMarineSub && orderedKeys.length > 0;
+      const showCommonGroup = orderedKeys.length > 0;
       commonCatGroup.classList.toggle('hidden', !showCommonGroup);
       if (showCommonGroup) {
         const commonButtons = [
           `<button type="button" class="chip ${state.filters.commonCategory === 'all' ? 'active' : ''}" data-common-cat="all">${escapeHtml(t('all'))}</button>`,
           ...orderedKeys.map((key) => {
             const isActive = state.filters.commonCategory === key;
-            const meta = (TAXONOMY.marineCommonCategories || []).find((p) => p.id === key);
+            const meta = allPresetMeta.find((p) => p.id === key);
             const cnt = countMap.get(key) || 0;
             const commonLabel = I18N ? I18N.tCommonCategory(state.lang, key) : key;
             return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-common-cat="${escapeHtml(key)}" title="${escapeHtml(meta?.hint || key)}"><span>${escapeHtml(commonLabel)}</span> <span class="chip-sub">${cnt}</span></button>`;
@@ -895,9 +918,6 @@
         commonCatContainer.querySelectorAll('[data-common-cat]').forEach((btn) => {
           btn.addEventListener('click', () => {
             state.filters.commonCategory = btn.dataset.commonCat;
-            if (state.filters.commonCategory !== 'all' && state.filters.kind === 'all') {
-              state.filters.kind = 'marine';
-            }
             renderAll();
           });
         });
@@ -1293,7 +1313,7 @@
             ${ICONS.get(sp.category)}
             <span>${escapeHtml(realmLabel)}・${escapeHtml(catLabel)}</span>
           </span>
-          ${sp.realm === 'marine' && sp.commonCategory ? `
+          ${sp.commonCategory ? `
             <button type="button" class="badge badge-coral" style="border:0;cursor:pointer;" data-jump-common-cat="${escapeHtml(sp.commonCategory)}">
               <span>${escapeHtml(commonLabel)}</span>
             </button>` : ''}
@@ -1321,13 +1341,20 @@
           <div class="info-cell-label">${escapeHtml(t('detailScientific'))}</div>
           <div class="info-cell-value" style="font-family:var(--font-serif);font-style:italic;">${escapeHtml(sp.scientificName || unregistered)}</div>
         </div>
-        ${sp.realm === 'marine' ? `
         <div class="info-cell" style="grid-column: 1 / -1;">
-          <div class="info-cell-label">${escapeHtml(t('detailCommonCategory'))}</div>
+          <div class="info-cell-label">${escapeHtml(
+            state.lang === 'ja'
+              ? sp.realm === 'marine'
+                ? '一般的な分類（海の生き物）'
+                : sp.category === '動物' || sp.category === '昆虫'
+                ? `体の形が似ている仲間（${sp.category}）`
+                : `分かりやすい分類（${sp.category}）`
+              : t('detailCommonCategory')
+          )}</div>
           <div class="info-cell-value">${sp.commonCategory
             ? `<button type="button" class="tax-step" data-jump-common-cat="${escapeHtml(sp.commonCategory)}"><span class="tax-step-val">${escapeHtml(commonLabel)}</span></button>`
             : escapeHtml(unregistered)}</div>
-        </div>` : ''}
+        </div>
       </div>
 
       <!-- 6-Stage Biological Taxonomy (Interactive) -->
@@ -1550,12 +1577,16 @@
     // Common category jump
     body.querySelectorAll('[data-jump-common-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.filters.kind = 'marine';
+        state.filters.kind = sp.realm === 'marine' ? 'marine' : (sp.category || 'all');
         state.filters.category = 'all';
         state.filters.commonCategory = btn.dataset.jumpCommonCat;
         closeDetailModal();
         renderAll();
-        showToast(`一般的な分類「${btn.dataset.jumpCommonCat}」で絞り込みました`);
+        const headingLabel =
+          sp.realm === 'marine'
+            ? '一般的な分類'
+            : (sp.category === '動物' || sp.category === '昆虫' ? '体の形が似ている仲間' : '分かりやすい分類');
+        showToast(`${headingLabel}「${btn.dataset.jumpCommonCat}」で絞り込みました`);
       });
     });
 
@@ -1637,33 +1668,58 @@
     const realm = document.getElementById('edit-realm')?.value || 'marine';
     const wrap = document.getElementById('edit-common-category-wrap');
     if (!wrap) return;
-    wrap.classList.toggle('hidden', realm !== 'marine');
-    if (realm !== 'marine') return;
+    wrap.classList.remove('hidden');
 
     const selectedCat = document.getElementById('edit-category')?.value || '';
+    const labelEl = document.getElementById('edit-common-category-label');
     const inputEl = document.getElementById('edit-common-category');
     const currentVal = inputEl?.value.trim() || '';
     const datalist = document.getElementById('marine-common-category-datalist');
     const groupsBox = document.getElementById('edit-common-category-groups');
     const presetsBox = document.getElementById('edit-common-category-presets');
 
-    const allPresets = TAXONOMY.marineCommonCategories || [];
-    const groups = TAXONOMY.marineCommonCategoryGroups || [
-      { id: '魚類', label: '魚類' },
-      { id: '軟体類・貝類', label: '軟体類・貝類' },
-      { id: '甲殻類', label: '甲殻類' },
-      { id: 'その他水生生物', label: 'その他水生生物' }
-    ];
+    const isMarine = realm === 'marine';
 
-    if (syncGroupFromCategory) {
-      const matchedItem = currentVal ? allPresets.find((p) => p.id === currentVal) : null;
-      editorCommonCategoryGroup = matchedItem?.group || mapBiologicalToCommonGroup(selectedCat);
+    if (labelEl) {
+      if (isMarine) {
+        labelEl.textContent = '一般的な分類（候補から選択または自由入力）';
+      } else if (selectedCat === '動物') {
+        labelEl.textContent = '体の形が似ている仲間・動物（候補から選択または自由入力）';
+      } else if (selectedCat === '昆虫') {
+        labelEl.textContent = '体の形が似ている仲間・昆虫（候補から選択または自由入力）';
+      } else if (selectedCat === '植物') {
+        labelEl.textContent = '分かりやすい分類・植物（候補から選択または自由入力）';
+      } else if (selectedCat === '鳥') {
+        labelEl.textContent = '分かりやすい分類・鳥（候補から選択または自由入力）';
+      } else {
+        labelEl.textContent = '一般的な分類・分かりやすい仲間（候補から選択または自由入力）';
+      }
     }
+
+    if (inputEl) {
+      const placeholderMap = {
+        動物: '例: ネコ・ケモノの仲間 / トカゲ・ヤモリの仲間 / カメの仲間 など',
+        昆虫: '例: チョウの仲間 / トンボの仲間 / カブトムシ・クワガタの仲間 など',
+        植物: '例: マングローブ・海辺の植物 / 亜熱帯の森の木・高木 / ランの仲間 など',
+        鳥: '例: ワシ・タカ・フクロウ（猛禽類） / カワセミ・アカショウビンの仲間 / スズメ・メジロ・ウグイス（小鳥） など'
+      };
+      inputEl.placeholder = isMarine
+        ? '例: エイ / アジ / サメ / タコ / ヤドカリ / ウニ など'
+        : (placeholderMap[selectedCat] || '候補から選択または自由入力');
+    }
+
+    const allPresets = isMarine
+      ? (TAXONOMY.marineCommonCategories || [])
+      : ((TAXONOMY.terrestrialCommonCategories && TAXONOMY.terrestrialCommonCategories[selectedCat]) || []);
 
     const existingCustom = Array.from(
       new Set(
         state.species
-          .filter((s) => s.realm === 'marine' && s.commonCategory)
+          .filter((s) =>
+            isMarine
+              ? (s.realm === 'marine' && s.commonCategory)
+              : (s.realm === 'terrestrial' && s.category === selectedCat && s.commonCategory)
+          )
           .map((s) => s.commonCategory.trim())
       )
     ).filter((v) => !allPresets.some((p) => p.id === v));
@@ -1675,39 +1731,72 @@
       ].join('');
     }
 
-    if (groupsBox) {
-      groupsBox.innerHTML = groups
-        .map((g) => {
-          const cnt = allPresets.filter((p) => p.group === g.id).length;
-          const active = editorCommonCategoryGroup === g.id;
-          return `<button type="button" class="common-cat-group-tab ${active ? 'active' : ''}" data-common-group="${escapeHtml(g.id)}" role="tab" aria-selected="${active}">${escapeHtml(g.label)} <span class="chip-sub">${cnt}</span></button>`;
-        })
-        .join('');
-      groupsBox.querySelectorAll('[data-common-group]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          editorCommonCategoryGroup = btn.dataset.commonGroup;
-          renderEditorCommonCategoryPresets(false);
+    if (isMarine) {
+      const groups = TAXONOMY.marineCommonCategoryGroups || [
+        { id: '魚類', label: '魚類' },
+        { id: '軟体類・貝類', label: '軟体類・貝類' },
+        { id: '甲殻類', label: '甲殻類' },
+        { id: 'その他水生生物', label: 'その他水生生物' }
+      ];
+
+      if (syncGroupFromCategory) {
+        const matchedItem = currentVal ? allPresets.find((p) => p.id === currentVal) : null;
+        editorCommonCategoryGroup = matchedItem?.group || mapBiologicalToCommonGroup(selectedCat);
+      }
+
+      if (groupsBox) {
+        groupsBox.classList.remove('hidden');
+        groupsBox.innerHTML = groups
+          .map((g) => {
+            const cnt = allPresets.filter((p) => p.group === g.id).length;
+            const active = editorCommonCategoryGroup === g.id;
+            return `<button type="button" class="common-cat-group-tab ${active ? 'active' : ''}" data-common-group="${escapeHtml(g.id)}" role="tab" aria-selected="${active}">${escapeHtml(g.label)} <span class="chip-sub">${cnt}</span></button>`;
+          })
+          .join('');
+        groupsBox.querySelectorAll('[data-common-group]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            editorCommonCategoryGroup = btn.dataset.commonGroup;
+            renderEditorCommonCategoryPresets(false);
+          });
         });
-      });
+      }
+    } else if (groupsBox) {
+      groupsBox.classList.add('hidden');
+      groupsBox.innerHTML = '';
     }
 
     if (!presetsBox) return;
-    const isExactPreset = allPresets.some((p) => p.id === currentVal);
+    const combinedPresets = [
+      ...allPresets,
+      ...existingCustom.map((v) => ({ id: v, label: v, hint: '登録済みの分類' }))
+    ];
+    const isExactPreset = combinedPresets.some((p) => p.id === currentVal);
     let listToShow;
     if (currentVal && !isExactPreset) {
       const q = currentVal.toLowerCase();
-      const filtered = allPresets.filter(
-        (p) => p.label.toLowerCase().includes(q) || (p.group || '').toLowerCase().includes(q)
+      const filtered = combinedPresets.filter(
+        (p) =>
+          p.label.toLowerCase().includes(q) ||
+          (p.group || '').toLowerCase().includes(q) ||
+          (p.hint || '').toLowerCase().includes(q)
       );
-      listToShow = filtered.length > 0 ? filtered : allPresets.filter((p) => p.group === editorCommonCategoryGroup);
+      if (filtered.length > 0) {
+        listToShow = filtered;
+      } else {
+        listToShow = isMarine
+          ? allPresets.filter((p) => p.group === editorCommonCategoryGroup)
+          : combinedPresets;
+      }
     } else {
-      listToShow = allPresets.filter((p) => p.group === editorCommonCategoryGroup);
+      listToShow = isMarine
+        ? allPresets.filter((p) => p.group === editorCommonCategoryGroup)
+        : combinedPresets;
     }
 
     presetsBox.innerHTML = listToShow
       .map((p) => {
         const isActive = currentVal === p.id;
-        return `<button type="button" class="common-cat-preset-btn ${isActive ? 'active' : ''}" data-common-preset="${escapeHtml(p.id)}" title="${escapeHtml(p.group || p.hint || '')}">${escapeHtml(p.label)}</button>`;
+        return `<button type="button" class="common-cat-preset-btn ${isActive ? 'active' : ''}" data-common-preset="${escapeHtml(p.id)}" title="${escapeHtml(p.hint || p.group || '')}">${escapeHtml(p.label)}</button>`;
       })
       .join('');
 
@@ -2053,8 +2142,8 @@
       document.getElementById('edit-realm').value = defaultRealm;
       populateEditorCategories(defaultRealm, isLandTab ? state.filters.kind : undefined);
       document.getElementById('edit-common-category').value =
-        defaultRealm === 'marine' && state.filters.commonCategory !== 'all' ? state.filters.commonCategory : '';
-      renderEditorCommonCategoryPresets();
+        state.filters.commonCategory !== 'all' ? state.filters.commonCategory : '';
+      renderEditorCommonCategoryPresets(true);
       state.editorMedia = [];
     }
 
@@ -2095,8 +2184,8 @@
     }
     const commonEl = document.getElementById('edit-common-category');
     if (commonEl) {
-      commonEl.value = d.realm === 'marine' ? (d.commonCategory || '') : '';
-      renderEditorCommonCategoryPresets();
+      commonEl.value = d.commonCategory || '';
+      renderEditorCommonCategoryPresets(true);
     }
 
     document.getElementById('edit-tax-kingdom').value = d.taxonomy?.kingdom || '';
@@ -2262,7 +2351,7 @@
       localName: document.getElementById('edit-local-name').value.trim(),
       realm,
       category: document.getElementById('edit-category').value,
-      commonCategory: realm === 'marine' ? (document.getElementById('edit-common-category')?.value.trim() || '') : '',
+      commonCategory: document.getElementById('edit-common-category')?.value.trim() || '',
       marineZone: null,
       size: document.getElementById('edit-size').value.trim(),
       taxonomy: {
@@ -3013,10 +3102,7 @@
             ]
           : existing.media || [];
       const mergedRealm = incoming.realm || existing.realm || 'marine';
-      const mergedCommon =
-        mergedRealm === 'marine'
-          ? pick(incoming.commonCategory, existing.commonCategory)
-          : '';
+      const mergedCommon = pick(incoming.commonCategory, existing.commonCategory);
 
       return normalizeSpeciesItem({
         ...existing,
