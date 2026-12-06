@@ -1308,12 +1308,23 @@ window.YAEYAMA_SERVICES = (function () {
       }
 
       const taxonomy = { kingdom: '', phylum: '', class: '', order: '', family: '', genus: '' };
+      const latinTaxonomy = { kingdom: '', phylum: '', class: '', order: '', family: '', genus: '' };
+      const ancestorNames = [];
       const allNodes = [...(Array.isArray(taxon.ancestors) ? taxon.ancestors : []), taxon];
       allNodes.forEach((node) => {
         const rank = String(node?.rank || '').toLowerCase();
-        if (Object.prototype.hasOwnProperty.call(taxonomy, rank) && !taxonomy[rank]) {
-          const label = String(node.preferred_common_name || node.name || '').trim();
-          if (label) taxonomy[rank] = label;
+        const latinName = String(node?.name || '').trim();
+        const commonJa = String(node?.preferred_common_name || '').trim();
+        if (latinName) ancestorNames.push(latinName);
+        if (commonJa) ancestorNames.push(commonJa);
+        if (Object.prototype.hasOwnProperty.call(taxonomy, rank)) {
+          if (!taxonomy[rank]) {
+            const label = commonJa || latinName;
+            if (label) taxonomy[rank] = label;
+          }
+          if (!latinTaxonomy[rank] && latinName) {
+            latinTaxonomy[rank] = latinName;
+          }
         }
       });
 
@@ -1343,7 +1354,10 @@ window.YAEYAMA_SERVICES = (function () {
         scientificName: String(taxon.name || '').trim(),
         englishName: String(taxon.english_common_name || '').trim(),
         japaneseName: String(taxon.preferred_common_name || '').trim(),
+        iconicTaxonName: String(taxon.iconic_taxon_name || '').trim(),
         taxonomy,
+        latinTaxonomy,
+        ancestorNames,
         summary: trimExtractText(rawSummary, 320),
         photos
       };
@@ -1475,6 +1489,524 @@ window.YAEYAMA_SERVICES = (function () {
     };
   }
 
+  function inferClassificationsFromSources(species, inat, wiki, taxonomy = window.YAEYAMA_TAXONOMY) {
+    const taxMaster = taxonomy || {};
+    const marinePresets = Array.isArray(taxMaster.marineCommonCategories) ? taxMaster.marineCommonCategories : [];
+    const terrMap = taxMaster.terrestrialCommonCategories || {};
+
+    const iconic = String(inat?.iconicTaxonName || '').trim().toLowerCase();
+    const mergedTax = {
+      kingdom: inat?.taxonomy?.kingdom || species?.taxonomy?.kingdom || '',
+      phylum: inat?.taxonomy?.phylum || species?.taxonomy?.phylum || '',
+      class: inat?.taxonomy?.class || species?.taxonomy?.class || '',
+      order: inat?.taxonomy?.order || species?.taxonomy?.order || '',
+      family: inat?.taxonomy?.family || species?.taxonomy?.family || '',
+      genus: inat?.taxonomy?.genus || species?.taxonomy?.genus || ''
+    };
+    const latinTax = inat?.latinTaxonomy || {};
+    const ancestorParts = [
+      ...(Array.isArray(inat?.ancestorNames) ? inat.ancestorNames : []),
+      ...Object.values(latinTax),
+      ...Object.values(mergedTax)
+    ].filter(Boolean);
+    const ancestorsText = ancestorParts.join(' ');
+    const nameText = [
+      species?.name,
+      inat?.japaneseName,
+      inat?.englishName,
+      species?.scientificName,
+      inat?.scientificName
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const wikiLead = String(wiki?.basicInfo || inat?.summary || '').slice(0, 260);
+    const wikiAll = `${wikiLead} ${wiki?.habitat || ''} ${wiki?.ecology || ''}`;
+    const hasEvidence = Boolean(
+      inat ||
+        wiki ||
+        Object.values(mergedTax).some(Boolean)
+    );
+    if (!hasEvidence) {
+      return { realm: '', majorKind: '', aquaticCategory: '', marineCommonCategory: '', terrestrialGroup: '', source: '' };
+    }
+
+    const hasAnc = (re) => re.test(ancestorsText);
+    const hasName = (re) => re.test(nameText);
+    const hasLead = (re) => re.test(wikiLead);
+    const hasAny = (re) => re.test(`${nameText} ${ancestorsText} ${wikiLead}`);
+
+    // --- 1. 大区分 (realm + majorKind) & 水生分類グループ (aquaticCategory) ---
+    let realm = '';
+    let majorKind = '';
+    let aquaticCategory = '';
+
+    if (
+      iconic === 'plantae' ||
+      iconic === 'fungi' ||
+      iconic === 'chromista' ||
+      hasAnc(/\b(Plantae|Fungi|Chromista|Chlorophyta|Rhodophyta|Phaeophyceae|Ochrophyta)\b|植物界|菌界|褐藻|紅藻|緑藻/i)
+    ) {
+      const isMarineAlgaeOrSeagrass =
+        hasAnc(/\b(Phaeophyceae|Rhodophyta|Chlorophyta|Ulvophyceae|Caulerpaceae|Sargassaceae|Laminariales|Zosteraceae|Cymodoceaceae|Posidoniaceae)\b|褐藻|紅藻|緑藻|ホンダワラ|コンブ|アマモ|ウミクサ|イワズタ/i) ||
+        hasName(/海藻|海草|ウミブドウ|モズク|ワカメ|コンブ|アオサ|ヒジキ|アマモ|ウミヒルモ|リュウキュウスガモ/) ||
+        (/海藻|海草|藻類/.test(wikiLead) && !/淡水/.test(wikiLead));
+      if (isMarineAlgaeOrSeagrass) {
+        realm = 'marine';
+        majorKind = 'marine';
+        aquaticCategory = '海藻・海草';
+      } else {
+        realm = 'terrestrial';
+        majorKind = '植物';
+      }
+    } else if (iconic === 'aves' || hasAnc(/\bAves\b|鳥綱|鳥類/i)) {
+      realm = 'terrestrial';
+      majorKind = '鳥';
+    } else if (iconic === 'insecta' || hasAnc(/\bInsecta\b|昆虫綱|昆虫/i)) {
+      realm = 'terrestrial';
+      majorKind = '昆虫';
+    } else if (
+      iconic === 'actinopterygii' ||
+      hasAnc(/\b(Actinopterygii|Chondrichthyes|Elasmobranchii|Holocephali|Sarcopterygii|Cephalaspidomorphi|Myxini|Osteichthyes|Pisces)\b|条鰭綱|軟骨魚綱|硬骨魚|魚綱|魚類/i)
+    ) {
+      realm = 'marine';
+      majorKind = 'marine';
+      aquaticCategory = '魚類';
+    } else if (hasAnc(/\bCnidaria\b|刺胞動物門|花虫綱|鉢虫綱|ヒドロ虫綱|箱虫綱/i)) {
+      realm = 'marine';
+      majorKind = 'marine';
+      aquaticCategory = '刺胞動物';
+    } else if (hasAnc(/\bEchinodermata\b|棘皮動物門|ウニ綱|ヒトデ綱|ナマコ綱|クモヒトデ綱|ウミユリ綱/i)) {
+      realm = 'marine';
+      majorKind = 'marine';
+      aquaticCategory = '棘皮動物';
+    } else if (iconic === 'mammalia' || hasAnc(/\bMammalia\b|哺乳綱|哺乳類/i)) {
+      const isMarineMammal =
+        hasAnc(/\b(Cetacea|Odontoceti|Mysticeti|Delphinidae|Balaenopteridae|Physeteridae|Ziphiidae|Phocoenidae|Kogiidae|Monodontidae|Sirenia|Dugongidae|Trichechidae|Pinnipedia|Phocidae|Otariidae|Odobenidae|Enhydra)\b|クジラ目|クジラ下目|海牛目|ジュゴン科|鰭脚類|アシカ科|アザラシ科|マイルカ科/i) ||
+        hasName(/クジラ|イルカ|シャチ|ジュゴン|マナティー|アザラシ|アシカ|オットセイ|トド|セイウチ|ラッコ/);
+      if (isMarineMammal) {
+        realm = 'marine';
+        majorKind = 'marine';
+        aquaticCategory = '哺乳類';
+      } else {
+        realm = 'terrestrial';
+        majorKind = '動物';
+      }
+    } else if (iconic === 'reptilia' || hasAnc(/\bReptilia\b|爬虫綱|爬虫類/i)) {
+      const isMarineReptile =
+        hasAnc(/\b(Cheloniidae|Dermochelyidae|Hydrophiinae|Laticaudinae|Hydrophiidae)\b|ウミガメ科|オサガメ科|ウミヘビ亜科|エラブウミヘビ/i) ||
+        hasName(/ウミガメ|アオウミガメ|アカウミガメ|タイマイ|オサガメ|ヒメウミガメ|ウミヘビ|エラブウミヘビ/);
+      if (isMarineReptile) {
+        realm = 'marine';
+        majorKind = 'marine';
+        aquaticCategory = '爬虫類';
+      } else {
+        realm = 'terrestrial';
+        majorKind = '動物';
+      }
+    } else if (iconic === 'amphibia' || hasAnc(/\bAmphibia\b|両生綱|両生類/i)) {
+      realm = 'terrestrial';
+      majorKind = '動物';
+    } else if (
+      iconic === 'arachnida' ||
+      hasAnc(/\b(Arachnida|Chilopoda|Diplopoda|Myriapoda)\b|クモ綱|ムカデ綱|ヤスデ綱/i)
+    ) {
+      realm = 'terrestrial';
+      majorKind = '動物';
+    } else if (
+      hasAnc(/\b(Crustacea|Malacostraca|Decapoda|Maxillopoda|Thecostraca|Cirripedia|Stomatopoda|Isopoda|Amphipoda)\b|甲殻亜門|軟甲綱|十脚目|エビ目|フジツボ/i)
+    ) {
+      const isLandCrab =
+        hasAnc(/\b(Coenobitidae|Gecarcinidae|Birgus|Coenobita|Cardisoma|Tuerkayana)\b|オカヤドカリ科|オカガニ科|ヤシガニ/i) ||
+        hasName(/ヤシガニ|オカガニ|オカヤドカリ|ムラサキオカヤドカリ|ナキオカヤドカリ/);
+      if (isLandCrab) {
+        realm = 'terrestrial';
+        majorKind = '動物';
+      } else {
+        realm = 'marine';
+        majorKind = 'marine';
+        aquaticCategory = '甲殻類';
+      }
+    } else if (iconic === 'mollusca' || hasAnc(/\bMollusca\b|軟体動物門|腹足綱|二枚貝綱|頭足綱|多板綱/i)) {
+      const isLandMollusk =
+        hasAnc(/\b(Stylommatophora|Helicidae|Bradybaenidae|Camaenidae|Achatinidae|Limacidae|Philomycidae|Veronicellidae)\b|柄眼目|マイマイ科|ナンバンマイマイ科|アフリカマイマイ科|ナメクジ科/i) ||
+        hasName(/カタツムリ|マイマイ|ナメクジ|キセルガイ|陸貝/);
+      if (isLandMollusk) {
+        realm = 'terrestrial';
+        majorKind = '動物';
+      } else {
+        realm = 'marine';
+        majorKind = 'marine';
+        aquaticCategory = '軟体動物';
+      }
+    } else if (
+      hasAnc(/\b(Tunicata|Ascidiacea|Porifera|Ctenophora|Polychaeta|Sipuncula|Bryozoa|Brachiopoda)\b|ホヤ綱|海綿動物門|有櫛動物門|多毛綱/i)
+    ) {
+      realm = 'marine';
+      majorKind = 'marine';
+      aquaticCategory = 'その他';
+    } else if (hasAnc(/\b(Oligochaeta|Crassiclitellata|Geoplanidae)\b|ミミズ|コウガイビル/i)) {
+      realm = 'terrestrial';
+      majorKind = '動物';
+    } else if (wikiLead) {
+      // Wikipedia リード文からの補助推論（iNaturalist 未取得時）
+      if (/魚類|海水魚|淡水魚|条鰭綱|軟骨魚綱|スズキ目|カサゴ目|フグ目|トビエイ目|メジロザメ目/.test(wikiLead)) {
+        realm = 'marine';
+        majorKind = 'marine';
+        aquaticCategory = '魚類';
+      } else if (/クジラ目|ハクジラ|ヒゲクジラ|海牛目|ジュゴン|イルカ科/.test(wikiLead)) {
+        realm = 'marine';
+        majorKind = 'marine';
+        aquaticCategory = '哺乳類';
+      } else if (/ウミガメ|ウミヘビ/.test(wikiLead)) {
+        realm = 'marine';
+        majorKind = 'marine';
+        aquaticCategory = '爬虫類';
+      } else if (/甲殻類|エビ目|十脚目|カニ下目|ヤドカリ下目|シャコ目/.test(wikiLead)) {
+        if (/ヤシガニ|オカガニ|オカヤドカリ/.test(wikiLead)) {
+          realm = 'terrestrial';
+          majorKind = '動物';
+        } else {
+          realm = 'marine';
+          majorKind = 'marine';
+          aquaticCategory = '甲殻類';
+        }
+      } else if (/軟体動物|頭足綱|二枚貝|巻貝|ウミウシ|裸鰓目/.test(wikiLead)) {
+        if (/カタツムリ|マイマイ|ナメクジ|陸貝/.test(wikiLead)) {
+          realm = 'terrestrial';
+          majorKind = '動物';
+        } else {
+          realm = 'marine';
+          majorKind = 'marine';
+          aquaticCategory = '軟体動物';
+        }
+      } else if (/棘皮動物|ウニ綱|ヒトデ綱|ナマコ綱/.test(wikiLead)) {
+        realm = 'marine';
+        majorKind = 'marine';
+        aquaticCategory = '棘皮動物';
+      } else if (/刺胞動物|サンゴ|イソギンチャク|クラゲ|ヒドロ虫/.test(wikiLead)) {
+        realm = 'marine';
+        majorKind = 'marine';
+        aquaticCategory = '刺胞動物';
+      } else if (/海藻|海草|紅藻|褐藻|緑藻/.test(wikiLead)) {
+        realm = 'marine';
+        majorKind = 'marine';
+        aquaticCategory = '海藻・海草';
+      } else if (/ホヤ綱|海綿動物/.test(wikiLead)) {
+        realm = 'marine';
+        majorKind = 'marine';
+        aquaticCategory = 'その他';
+      } else if (/昆虫綱|チョウ目|甲虫目|コウチュウ目|トンボ目|バッタ目|カメムシ目|ハチ目|ハエ目/.test(wikiLead)) {
+        realm = 'terrestrial';
+        majorKind = '昆虫';
+      } else if (/鳥綱|鳥類|スズメ目|タカ目|フクロウ目|ペリカン目|チドリ目|カモ目|ハト目|ブッポウソウ目/.test(wikiLead)) {
+        realm = 'terrestrial';
+        majorKind = '鳥';
+      } else if (/被子植物|裸子植物|シダ植物|コケ植物|常緑高木|常緑低木|多年草|一年草|つる性|ラン科|キノコ|菌類/.test(wikiLead)) {
+        realm = 'terrestrial';
+        majorKind = '植物';
+      } else if (/哺乳綱|哺乳類|爬虫綱|爬虫類|両生綱|両生類|クモ綱|クモ目|サソリ目|ムカデ/.test(wikiLead)) {
+        realm = 'terrestrial';
+        majorKind = '動物';
+      }
+    }
+
+    // 既存の大区分・水生分類がある場合はそれを優先コンテキストに使う
+    const effectiveRealm = species?.realm || realm;
+    const effectiveMajor =
+      effectiveRealm === 'marine'
+        ? 'marine'
+        : (species?.realm === 'terrestrial' && species?.category) || majorKind;
+    const effectiveAquaticCat =
+      effectiveRealm === 'marine' ? species?.category || aquaticCategory : '';
+
+    // --- 2. 水生生物の一般的な分類 (marineCommonCategory) ---
+    let marineCommonCategory = '';
+    if (effectiveRealm === 'marine') {
+      const resolveMarinePreset = (candidate, allowFallback = false) => {
+        if (!candidate) return '';
+        const hit = marinePresets.find((p) => p.id === candidate || p.label === candidate);
+        if (hit) return hit.id;
+        return allowFallback ? candidate : '';
+      };
+
+      const marineRules = [
+        // 魚類
+        { cat: '魚類', re: /\b(Batoidea|Myliobatiformes|Rajiformes|Torpediniformes|Mobulidae|Dasyatidae)\b|トビエイ|アカエイ|マンタ|エイ/, pick: () => (hasName(/カスベ/) ? 'カスベ' : 'エイ') },
+        { cat: '魚類', re: /\b(Selachimorpha|Carcharhiniformes|Lamniformes|Orectolobiformes|Squaliformes|Sphyrnidae)\b|メジロザメ|ネズミザメ|サメ|ザメ|フカ/, pick: () => 'サメ' },
+        { cat: '魚類', re: /\bCaesionidae\b|タカサゴ科|グルクン|タカサゴ/, pick: () => 'グルクン' },
+        { cat: '魚類', re: /\b(Pomacentridae|Amphiprion|Chromis|Dascyllus)\b|スズメダイ科|クマノミ/, pick: () => resolveMarinePreset('スズメダイ・熱帯魚', true), raw: true },
+        { cat: '魚類', re: /\b(Tetraodontiformes|Tetraodontidae|Diodontidae|Ostraciidae)\b|フグ目|フグ科|ハリセンボン|ハコフグ|フグ/, pick: () => 'フグ' },
+        { cat: '魚類', re: /\b(Acanthuridae|Balistidae|Monacanthidae|Siganidae)\b|ニザダイ科|モンガラカワハギ科|カワハギ科|アイゴ科|ハギ|ニザダイ|モンガラ|アイゴ/, pick: () => 'ハギ' },
+        { cat: '魚類', re: /\b(Labridae|Scaridae)\b|ベラ科|ブダイ科|ベラ|ブダイ|キュウセン/, pick: () => 'ベラ' },
+        { cat: '魚類', re: /\b(Serranidae|Epinephelidae)\b|ハタ科|ハタ|ミーバイ|ハナダイ/, pick: () => 'ハタ' },
+        { cat: '魚類', re: /\b(Gobiidae|Microdesmidae|Oxudercidae)\b|ハゼ科|ハゼ/, pick: () => 'ハゼ' },
+        {
+          cat: '魚類',
+          re: /\b(Scorpaenidae|Sebastidae|Synanceiidae)\b|フサカサゴ科|メバル科|オニオコゼ科|カサゴ|メバル|オコゼ|ソイ|メヌケ|キンキ/,
+          pick: () => {
+            if (hasName(/オコゼ/)) return 'オコゼ';
+            if (hasName(/メバル/)) return 'メバル';
+            if (hasName(/ソイ/)) return 'ソイ';
+            if (hasName(/メヌケ/)) return 'メヌケ';
+            if (hasName(/キンキ|キチジ/)) return 'キンキ';
+            return 'カサゴ';
+          }
+        },
+        {
+          cat: '魚類',
+          re: /\bCarangidae\b|アジ科|アジ|ヒラアジ|カイワリ|ブリ|カンパチ|ヒラマサ/,
+          pick: () => {
+            if (hasName(/カイワリ/)) return 'カイワリ';
+            if (hasName(/ブリ|カンパチ|ヒラマサ/)) return 'ブリ';
+            return 'アジ';
+          }
+        },
+        {
+          cat: '魚類',
+          re: /\bScombridae\b|サバ科|マグロ|カツオ|サバ|サワラ/,
+          pick: () => {
+            if (hasName(/サバ/)) return 'サバ';
+            if (hasName(/サワラ/)) return 'サワラ';
+            if (hasName(/マグロ|\bThunnus\b/i)) return 'マグロ';
+            return 'ツナ';
+          }
+        },
+        { cat: '魚類', re: /\b(Istiophoridae|Xiphiidae)\b|マカジキ科|メカジキ科|カジキ/, pick: () => 'カジキ' },
+        { cat: '魚類', re: /\bBerycidae\b|キンメダイ科|キンメダイ/, pick: () => 'キンメダイ' },
+        { cat: '魚類', re: /\bHaemulidae\b|イサキ科|イサキ|コショウダイ/, pick: () => 'イサキ' },
+        { cat: '魚類', re: /\bNemipteridae\b|イトヨリダイ科|イトヨリ/, pick: () => 'イトヨリ' },
+        { cat: '魚類', re: /\b(Sparidae|Lutjanidae|Lethrinidae)\b|タイ科|フエダイ科|フエフキダイ科|タイ|ダイ|フエダイ|フエフキ/, pick: () => (hasName(/チビキ/) ? 'チビキ' : 'タイ') },
+        { cat: '魚類', re: /\bMullidae\b|ヒメジ科|ヒメジ|オジサン/, pick: () => (hasName(/オジサン/) ? 'オジサン' : 'ヒメジ') },
+        { cat: '魚類', re: /\bBlenniidae\b|イソギンポ科|ギンポ|カエルウオ/, pick: () => 'ギンポ' },
+        { cat: '魚類', re: /\bSphyraenidae\b|カマス科|カマス/, pick: () => 'カマス' },
+        { cat: '魚類', re: /\bBelonidae\b|ダツ科|ダツ/, pick: () => 'ダツ' },
+        { cat: '魚類', re: /\bExocoetidae\b|トビウオ科|トビウオ/, pick: () => 'トビウオ' },
+        { cat: '魚類', re: /\bTrichiuridae\b|タチウオ科|タチウオ/, pick: () => 'タチウオ' },
+        { cat: '魚類', re: /\bSynodontidae\b|エソ科|エソ/, pick: () => 'エソ' },
+        { cat: '魚類', re: /\bPlatycephalidae\b|コチ科|メゴチ|コチ/, pick: () => (hasName(/メゴチ/) ? 'メゴチ' : 'コチ') },
+        {
+          cat: '魚類',
+          re: /\b(Pleuronectidae|Bothidae|Paralichthyidae|Cynoglossidae|Soleidae)\b|カレイ科|ヒラメ科|ウシノシタ科|カレイ|ヒラメ|シタビラメ/,
+          pick: () => {
+            if (hasName(/シタビラメ|ウシノシタ/) || hasAnc(/\bCynoglossidae\b/i)) return 'シタビラメ';
+            if (hasName(/ヒラメ/) || hasAnc(/\b(Paralichthyidae|Bothidae)\b/i)) return 'ヒラメ';
+            return 'カレイ';
+          }
+        },
+        {
+          cat: '魚類',
+          re: /\b(Anguillidae|Congridae|Muraenesocidae)\b|ウナギ科|アナゴ科|ハモ科|ウナギ|アナゴ|ハモ/,
+          pick: () => {
+            if (hasName(/アナゴ/) || hasAnc(/\bCongridae\b/i)) return 'アナゴ';
+            if (hasName(/ハモ/) || hasAnc(/\bMuraenesocidae\b/i)) return 'ハモ';
+            return 'ウナギ';
+          }
+        },
+        { cat: '魚類', re: /\b(Lophiiformes|Lophiidae|Antennariidae)\b|アンコウ目|アンコウ/, pick: () => 'アンコウ' },
+        { cat: '魚類', re: /\bMolidae\b|マンボウ科|マンボウ/, pick: () => 'マンボウ' },
+        { cat: '魚類', re: /\b(Clupeidae|Engraulidae)\b|ニシン科|カタクチイワシ科|イワシ|ニシン|コノシロ/, pick: () => (hasName(/ニシン/) ? 'ニシン' : hasName(/コノシロ/) ? 'コノシロ（鰶）' : 'イワシ') },
+        { cat: '魚類', re: /\bSalmonidae\b|サケ科|サケ|マス|イワナ/, pick: () => (hasName(/イワナ/) ? 'イワナ' : hasName(/マス/) ? 'マス' : 'サケ') },
+        { cat: '魚類', re: /\bSciaenidae\b|ニベ科|グチ|ニベ/, pick: () => 'グチ・ニベ' },
+        { cat: '魚類', re: /\bSillaginidae\b|キス科|シロギス|キス/, pick: () => 'キス' },
+        { cat: '魚類', re: /\b(Girellidae|Kyphosidae)\b|メジナ科|メジナ/, pick: () => 'メジナ' },
+        { cat: '魚類', re: /\bTriglidae\b|ホウボウ科|ホウボウ/, pick: () => 'ホウボウ' },
+        { cat: '魚類', re: /\bHexagrammidae\b|アイナメ科|アイナメ|ホッケ/, pick: () => (hasName(/ホッケ/) ? 'ホッケ' : 'アイナメ') },
+        { cat: '魚類', re: /\bCottidae\b|カジカ科|カジカ/, pick: () => 'カジカ' },
+        { cat: '魚類', re: /\b(Gadidae|Merlucciidae|Macrouridae)\b|タラ科|タラ|メルルーサ|トウジン/, pick: () => (hasName(/メルルーサ/) ? 'メルルーサ' : hasName(/トウジン/) ? 'トウジン' : 'タラ') },
+        { cat: '魚類', re: /\bLateolabracidae\b|スズキ科|スズキ/, pick: () => 'スズキ' },
+        { cat: '魚類', re: /\bScombropidae\b|ムツ科|ムツ/, pick: () => 'ムツ' },
+        // 哺乳類
+        { cat: '哺乳類', re: /\b(Cetacea|Odontoceti|Mysticeti|Delphinidae|Balaenopteridae|Physeteridae)\b|クジラ|イルカ|シャチ/, pick: () => 'クジラ' },
+        { cat: '哺乳類', re: /\b(Sirenia|Dugongidae)\b|ジュゴン/, pick: () => resolveMarinePreset('ジュゴン', true), raw: true },
+        // 爬虫類
+        { cat: '爬虫類', re: /\b(Cheloniidae|Dermochelyidae)\b|ウミガメ|アオウミガメ|アカウミガメ|タイマイ|オサガメ/, pick: () => resolveMarinePreset('ウミガメ', true), raw: true },
+        { cat: '爬虫類', re: /\b(Hydrophiinae|Laticaudinae|Hydrophiidae)\b|ウミヘビ/, pick: () => resolveMarinePreset('ウミヘビ', true), raw: true },
+        // 甲殻類
+        { cat: '甲殻類', re: /\bPalinuridae\b|イセエビ科|イセエビ/, pick: () => 'イセエビ' },
+        { cat: '甲殻類', re: /\bScyllaridae\b|セミエビ科|セミエビ|ゾウリエビ/, pick: () => 'セミエビ' },
+        { cat: '甲殻類', re: /\bPortunidae\b|ワタリガニ科|ガザミ|ワタリガニ/, pick: () => 'ガザミ' },
+        { cat: '甲殻類', re: /\b(Astacidea|Cambaridae)\b|ザリガニ/, pick: () => 'ザリガニ' },
+        { cat: '甲殻類', re: /\b(Cirripedia|Balanidae)\b|フジツボ/, pick: () => 'フジツボ' },
+        { cat: '甲殻類', re: /\b(Paguroidea|Diogenidae|Paguridae)\b|ヤドカリ/, pick: () => 'ヤドカリ' },
+        { cat: '甲殻類', re: /\bBrachyura\b|短尾下目|カニ下目|カニ|ガニ/, pick: () => 'カニ' },
+        { cat: '甲殻類', re: /\b(Caridea|Dendrobranchiata|Penaeidae|Alpheidae|Palaemonidae)\b|コエビ下目|エビ/, pick: () => 'エビ' },
+        // 軟体動物
+        { cat: '軟体動物', re: /\b(Octopoda|Octopodidae)\b|タコ目|マダコ科|タコ/, pick: () => 'タコ' },
+        { cat: '軟体動物', re: /\b(Decapodiformes|Teuthida|Sepiida|Ommastrephidae|Loliginidae|Sepiidae)\b|ツツイカ目|コウイカ目|イカ/, pick: () => (hasName(/アカイカ/) ? 'アカイカ' : 'イカ') },
+        { cat: '軟体動物', re: /\b(Nudibranchia|Chromodorididae|Dorididae|Phyllidiidae)\b|裸鰓目|ウミウシ/, pick: () => resolveMarinePreset('ウミウシ', true), raw: true },
+        { cat: '軟体動物', re: /\b(Tridacninae|Tridacna|Hippopus)\b|シャコガイ/, pick: () => 'シャコガイ' },
+        { cat: '軟体動物', re: /\bCypraeidae\b|タカラガイ科|タカラガイ/, pick: () => 'タカラガイ' },
+        { cat: '軟体動物', re: /\bConidae\b|イモガイ科|イモガイ/, pick: () => 'イモガイ' },
+        { cat: '軟体動物', re: /\bHaliotidae\b|ミミガイ科|アワビ|トコブシ/, pick: () => 'アワビ' },
+        { cat: '軟体動物', re: /\bTurbinidae\b|リュウテンサザエ科|サザエ/, pick: () => 'サザエ' },
+        { cat: '軟体動物', re: /\bOstreidae\b|イタボガキ科|カキ|マガキ|イワガキ/, pick: () => 'カキ' },
+        { cat: '軟体動物', re: /\bMytilidae\b|イガイ科|ムールガイ|イガイ/, pick: () => 'ムールガイ' },
+        { cat: '軟体動物', re: /\bVeneridae\b|マルスダレガイ科|アサリ|ハマグリ/, pick: () => (hasName(/ハマグリ/) ? 'ハマグリ' : 'アサリ') },
+        { cat: '軟体動物', re: /\b(Cyrenidae|Corbiculidae)\b|シジミ科|シジミ/, pick: () => 'シジミ' },
+        { cat: '軟体動物', re: /\bSolenidae\b|マテガイ科|マテガイ/, pick: () => 'マテガイ' },
+        { cat: '軟体動物', re: /\bViviparidae\b|タニシ科|タニシ/, pick: () => 'タニシ' },
+        { cat: '軟体動物', re: /\bBuccinidae\b|エゾバイ科|ツブ|バイ/, pick: () => (hasName(/トウダイツブ/) ? 'トウダイツブ' : hasName(/白バイ/) ? '白バイ' : hasName(/バイ/) ? 'バイ' : 'ツブ') },
+        { cat: '軟体動物', re: /\b(Batillariidae|Trochidae|Neritidae)\b|ニナ|カワニナ/, pick: () => 'ニナ' },
+        // 棘皮動物
+        { cat: '棘皮動物', re: /\bEchinoidea\b|ウニ綱|ウニ/, pick: () => 'ウニ' },
+        { cat: '棘皮動物', re: /\bHolothuroidea\b|ナマコ綱|ナマコ/, pick: () => 'ナマコ' },
+        { cat: '棘皮動物', re: /\bAsteroidea\b|ヒトデ綱|ヒトデ/, pick: () => resolveMarinePreset('ヒトデ', true), raw: true },
+        // 刺胞動物
+        { cat: '刺胞動物', re: /\b(Scyphozoa|Cubozoa)\b|鉢虫綱|箱虫綱|クラゲ/, pick: () => 'クラゲ' },
+        { cat: '刺胞動物', re: /\b(Scleractinia|Alcyonacea|Acroporidae|Poritidae)\b|イシサンゴ目|サンゴ/, pick: () => resolveMarinePreset('サンゴ', true), raw: true },
+        { cat: '刺胞動物', re: /\bActiniaria\b|イソギンチャク目|イソギンチャク/, pick: () => resolveMarinePreset('イソギンチャク', true), raw: true },
+        // 海藻・海草
+        { cat: '海藻・海草', re: /海藻|海草|ウミブドウ|モズク|アマモ|リュウキュウスガモ|\b(Phaeophyceae|Rhodophyta|Chlorophyta|Zosteraceae)\b/i, pick: () => resolveMarinePreset('海藻・海草', true), raw: true },
+        // その他
+        { cat: 'その他', re: /\b(Ascidiacea|Tunicata)\b|ホヤ綱|ホヤ/, pick: () => 'ホヤ' }
+      ];
+
+      // まず該当水生分類グループのルールを優先し、次に全ルールを確認
+      const orderedRules = effectiveAquaticCat
+        ? [
+            ...marineRules.filter((r) => r.cat === effectiveAquaticCat),
+            ...marineRules.filter((r) => r.cat !== effectiveAquaticCat)
+          ]
+        : marineRules;
+
+      for (const rule of orderedRules) {
+        if (hasAny(rule.re)) {
+          const picked = rule.pick();
+          const resolved = rule.raw ? picked : resolveMarinePreset(picked, false);
+          if (resolved) {
+            marineCommonCategory = resolved;
+            break;
+          }
+        }
+      }
+
+      // ユーザー追加カスタム分類も含めた最長一致フォールバック
+      if (!marineCommonCategory) {
+        const genericSkip = new Set(['外来魚・移入種', '外来・移入種', '磯もの・潮干狩り']);
+        const hay = `${species?.name || ''} ${inat?.japaneseName || ''} ${mergedTax.family || ''} ${mergedTax.order || ''} ${mergedTax.genus || ''}`;
+        const candidates = marinePresets
+          .filter((p) => p && p.id && p.id.length >= 2 && !genericSkip.has(p.id))
+          .filter((p) => !effectiveAquaticCat || p.group === effectiveAquaticCat || p.parentCategory === effectiveAquaticCat)
+          .sort((a, b) => b.id.length - a.id.length);
+        const directHit = candidates.find((p) => hay.includes(p.id));
+        if (directHit) {
+          marineCommonCategory = directHit.id;
+        }
+      }
+    }
+
+    // --- 3. 陸生生物の分類グループ (terrestrialGroup -> commonCategory) ---
+    let terrestrialGroup = '';
+    if (effectiveRealm === 'terrestrial' && effectiveMajor && terrMap[effectiveMajor]) {
+      const presets = terrMap[effectiveMajor] || [];
+      const resolveTerr = (id) => {
+        const hit = presets.find((p) => p.id === id || p.label === id);
+        return hit ? hit.id : '';
+      };
+      const textForTerr = `${nameText} ${ancestorsText} ${wikiAll}`;
+
+      if (effectiveMajor === '昆虫') {
+        if (/\bOdonata\b|トンボ目|トンボ|ヤンマ|イトトンボ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('トンボの仲間');
+        } else if (/\bLepidoptera\b|チョウ目|鱗翅目/i.test(textForTerr) || hasName(/チョウ|アゲハ|マダラ|シジミ|セセリ|タテハ|ヨナグニサン|スズメガ|ヤママユ|ガ$/)) {
+          const isButterfly =
+            /\b(Papilionoidea|Hesperiidae|Papilionidae|Pieridae|Nymphalidae|Lycaenidae|Riodinidae)\b|アゲハチョウ科|シロチョウ科|タテハチョウ科|シジミチョウ科|セセリチョウ科/i.test(ancestorsText) ||
+            hasName(/チョウ|アゲハ|マダラ|シジミ|セセリ|タテハ/);
+          terrestrialGroup = resolveTerr(isButterfly ? 'チョウの仲間' : 'ガの仲間');
+        } else if (/\b(Lucanidae|Dynastinae)\b|クワガタムシ科|クワガタ|カブトムシ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('カブトムシ・クワガタの仲間');
+        } else if (/\b(Dytiscidae|Hydrophilidae|Belostomatidae|Nepidae|Gerridae|Notonectidae)\b|ゲンゴロウ|タガメ|タイコウチ|ミズカマキリ|アメンボ|マツモムシ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('水生昆虫の仲間');
+        } else if (/\bColeoptera\b|コウチュウ目|甲虫目|ホタル|タマムシ|カミキリ|コガネムシ|テントウムシ|ゾウムシ|オサムシ|ハンミョウ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('コガネムシ・カミキリ・甲虫の仲間');
+        } else if (/\b(Orthoptera|Mantodea|Phasmatodea)\b|バッタ目|カマキリ目|ナナフシ目|バッタ|キリギリス|コオロギ|カマキリ|ナナフシ|イナゴ|スズムシ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('バッタ・コオロギ・カマキリの仲間');
+        } else if (/\b(Hemiptera|Cicadidae)\b|カメムシ目|半翅目|セミ科|セミ|カメムシ|アブラムシ|ウンカ|ヨコバイ|ツノゼミ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('セミ・カメムシの仲間');
+        } else if (/\bHymenoptera\b|ハチ目|膜翅目|スズメバチ|ミツバチ|アシナガバチ|クマバチ|ハチ|アリ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('ハチ・アリの仲間');
+        } else if (/\bDiptera\b|ハエ目|双翅目|ハナアブ|ムシヒキアブ|ガガンボ|ミバエ|ハエ|アブ|カ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('ハエ・アブ・カの仲間');
+        } else if (iconic === 'insecta' || hasAnc(/\bInsecta\b|昆虫綱/i)) {
+          terrestrialGroup = resolveTerr('その他の昆虫');
+        }
+      } else if (effectiveMajor === '動物') {
+        if (/\bChiroptera\b|コウモリ目|翼手目|コウモリ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('コウモリの仲間');
+        } else if (iconic === 'mammalia' || hasAnc(/\bMammalia\b|哺乳綱/i) || hasName(/ヤマネコ|ネコ|イノシシ|シカ|ネズミ|リス|サル|イヌ|キツネ|タヌキ|ウサギ/)) {
+          terrestrialGroup = resolveTerr('ネコ・ケモノの仲間');
+        } else if (/\bTestudines\b|カメ目|ハコガメ|イシガメ|リクガメ|スッポン|カメ|ガメ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('カメの仲間');
+        } else if (/\bSerpentes\b|ヘビ亜目|クサリヘビ科|ナミヘビ科|コブラ科|ヘビ|ハブ|マムシ|アオダイショウ|ヤマカガシ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('ヘビの仲間');
+        } else if (/\b(Squamata|Lacertilia|Scincidae|Gekkonidae|Agamidae|Lacertidae)\b|トカゲ|ヤモリ|カナヘビ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('トカゲ・ヤモリの仲間');
+        } else if (iconic === 'amphibia' || /\b(Amphibia|Anura|Caudata)\b|両生綱|カエル|ガエル|イモリ|サンショウウオ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('カエル・イモリの仲間');
+        } else if (/\b(Decapoda|Crustacea|Coenobitidae|Gecarcinidae)\b|ヤシガニ|オカガニ|オカヤドカリ|サワガニ|カニ|ヤドカリ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('カニ・ヤドカリの仲間（陸・川）');
+        } else if (iconic === 'arachnida' || /\b(Arachnida|Chilopoda|Diplopoda|Araneae|Scorpiones)\b|クモ|グモ|サソリ|ムカデ|ヤスデ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('クモ・サソリ・ムカデの仲間');
+        } else if (iconic === 'mollusca' || /\b(Mollusca|Stylommatophora|Annelida)\b|カタツムリ|マイマイ|ナメクジ|ミミズ|ヒル/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('カタツムリ・その他の小動物');
+        }
+      } else if (effectiveMajor === '植物') {
+        if (iconic === 'fungi' || hasAnc(/\bFungi\b|菌界/i) || hasName(/キノコ|ヤコウタケ|タケ$/)) {
+          terrestrialGroup = resolveTerr('キノコ・菌類');
+        } else if (/\bOrchidaceae\b|ラン科|ナリヤラン|ツルラン|ラン/i.test(`${nameText} ${ancestorsText}`)) {
+          terrestrialGroup = resolveTerr('ランの仲間');
+        } else if (/\b(Polypodiopsida|Pteridophyta|Bryophyta|Marchantiophyta)\b|シダ植物|コケ植物|ヘゴ|タニワタリ|シダ|ワラビ|ゼンマイ|コケ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('シダ・コケの仲間');
+        } else if (/\b(Arecaceae|Poaceae|Bambusoideae)\b|ヤシ科|イネ科|ヤシ|タケ|ササ|ススキ|クロツグ/i.test(`${nameText} ${ancestorsText} ${wikiLead}`)) {
+          terrestrialGroup = resolveTerr('ヤシ・タケ・ススキの仲間');
+        } else if (/\b(Rhizophoraceae|Sonneratia|Avicennia|Barringtonia|Pandanus|Heliotropium foertherianum|Heritiera)\b|マングローブ|ヒルギ|サガリバナ|アダン|モンパノキ|ハマボウ|グンバイヒルガオ|海岸林|汽水域|マングローブ林/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('マングローブ・海辺の植物');
+        } else if (/\b(Nymphaeaceae|Potamogeton)\b|水草|湿地|水辺|抽水植物|浮葉植物|沈水植物|スイレン|ハス|アシ/i.test(`${nameText} ${ancestorsText} ${wikiLead}`)) {
+          terrestrialGroup = resolveTerr('水辺・湿地の植物');
+        } else if (/つる性|蔓性|つる植物|カズラ|モダマ|イルカンダ|ツタ|アサガオ|ヒルガオ/i.test(`${nameText} ${wikiLead}`)) {
+          terrestrialGroup = resolveTerr('つる植物');
+        } else if (/果樹|食用|薬草|シークヮーサー|パパイヤ|マンゴー|長命草|ボタンボウフウ/i.test(`${nameText} ${wikiLead}`)) {
+          terrestrialGroup = resolveTerr('食用・薬草・果樹');
+        } else if (/\b(Hibiscus|Bougainvillea|Ixora)\b|低木|花木|ハイビスカス|ブーゲンビリア|サンダンカ|ツツジ/i.test(`${nameText} ${ancestorsText} ${wikiLead}`)) {
+          terrestrialGroup = resolveTerr('低木・花木（花が目立つ木）');
+        } else if (/\b(Ficus|Moraceae|Fagaceae|Lauraceae|Pinaceae)\b|常緑高木|落葉高木|高木|亜高木|ガジュマル|アコウ|デイゴ|アカギ|イタジイ/i.test(`${nameText} ${ancestorsText} ${wikiLead}`)) {
+          terrestrialGroup = resolveTerr('亜熱帯の森の木・高木');
+        } else if (/多年草|一年草|二年草|草本|野草|ユリ|スミレ|月桃|ゲットウ/i.test(`${nameText} ${wikiLead}`)) {
+          terrestrialGroup = resolveTerr('草花・野草');
+        } else if (/外来種|外来植物|帰化植物/i.test(wikiLead)) {
+          terrestrialGroup = resolveTerr('外来植物・その他の植物');
+        }
+      } else if (effectiveMajor === '鳥') {
+        if (/\b(Accipitriformes|Falconiformes|Strigiformes|Accipitridae|Falconidae|Strigidae)\b|タカ目|ハヤブサ目|フクロウ目|ワシ|タカ|ハヤブサ|フクロウ|ミミズク|コノハズク|サシバ|トビ|ノスリ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('ワシ・タカ・フクロウ（猛禽類）');
+        } else if (/\b(Ardeidae|Gruidae|Ciconiidae|Threskiornithidae)\b|サギ科|ツル科|コウノトリ科|トキ科|サギ|ツル|ミゾゴイ|コウノトリ|ヘラサギ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('サギ・ツル・水辺の大きな鳥');
+        } else if (/\b(Charadriidae|Scolopacidae|Recurvirostridae|Haematopodidae)\b|チドリ科|シギ科|チドリ|シギ|ミヤコドリ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('シギ・チドリ（干潟・砂浜の鳥）');
+        } else if (/\b(Anatidae|Laridae|Sulidae|Procellariidae|Podicipedidae|Phalacrocoracidae)\b|カモ目|カモ科|カモメ科|アジサシ|カモ|ガン|ハクチョウ|カモメ|ウミネコ|カツオドリ|ミズナギドリ|カイツブリ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('カモ・カモメ・アジサシ（海・湖の鳥）');
+        } else if (/\bAlcedinidae\b|カワセミ科|カワセミ|ショウビン|ヤマセミ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('カワセミ・アカショウビンの仲間');
+        } else if (/\b(Columbidae|Rallidae)\b|ハト目|ハト科|クイナ科|ハト|バト|クイナ|バン/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('ハト・クイナの仲間');
+        } else if (/\b(Hirundinidae|Apodidae)\b|ツバメ科|アマツバメ科|ツバメ|アマツバメ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('ツバメ・アマツバメの仲間');
+        } else if (/\b(Corvidae|Sturnidae|Pycnonotidae|Laniidae|Turdidae)\b|カラス科|ムクドリ科|ヒヨドリ科|モズ科|カラス|ムクドリ|ヒヨドリ|シロガシラ|モズ|ツグミ|イソヒヨドリ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('カラス・ムクドリ・ヒヨドリ（中型の鳥）');
+        } else if (/\bPasseriformes\b|スズメ目|スズメ|メジロ|ウグイス|セッカ|サンコウチョウ|シジュウカラ|ヤマガラ|ヒタキ|セキレイ|ホオジロ/i.test(textForTerr)) {
+          terrestrialGroup = resolveTerr('スズメ・メジロ・ウグイス（小鳥）');
+        } else if (/渡り鳥|旅鳥|迷鳥/i.test(wikiLead)) {
+          terrestrialGroup = resolveTerr('渡り鳥・旅鳥・迷鳥');
+        } else if (iconic === 'aves' || hasAnc(/\bAves\b|鳥綱/i)) {
+          terrestrialGroup = resolveTerr('その他の鳥');
+        }
+      }
+    }
+
+    const source = inat ? 'iNaturalist' : wiki ? 'Wikipedia' : '';
+    return { realm, majorKind, aquaticCategory, marineCommonCategory, terrestrialGroup, source };
+  }
+
   async function enrichSpeciesFromSources(species, options = {}, settings = {}) {
     const sources = {
       inaturalist: options.sources?.inaturalist !== false,
@@ -1483,6 +2015,9 @@ window.YAEYAMA_SERVICES = (function () {
       google: options.sources?.google !== false
     };
     const fields = {
+      majorKind: options.fields?.majorKind !== false,
+      categoryGroup: options.fields?.categoryGroup !== false,
+      commonCategory: options.fields?.commonCategory !== false,
       photo: options.fields?.photo !== false,
       scientificName: options.fields?.scientificName !== false,
       reading: options.fields?.reading !== false,
@@ -1500,6 +2035,25 @@ window.YAEYAMA_SERVICES = (function () {
     if (!sci && !jp) {
       return { ok: false, skipped: true, reason: '学名・名前が未入力', filledFields: [], sourcesUsed: [], patch: {} };
     }
+
+    const taxMaster = options.taxonomy || window.YAEYAMA_TAXONOMY || {};
+    const terrestrialMajors = (taxMaster.terrestrialCategories || []).map((c) => c.id);
+    const curRealm = String(species.realm || '').trim();
+    const curCat = String(species.category || '').trim();
+    const curCommon = String(species.commonCategory || '').trim();
+
+    const hasValidMajorKind =
+      curRealm === 'marine' || (curRealm === 'terrestrial' && terrestrialMajors.includes(curCat));
+    const needsMajorKind = fields.majorKind && !hasValidMajorKind;
+    const needsCategoryGroup =
+      fields.categoryGroup &&
+      (curRealm === 'marine'
+        ? !curCat
+        : curRealm === 'terrestrial'
+        ? !curCommon
+        : !curCat || !curCommon);
+    const needsCommonCategory =
+      fields.commonCategory && !curCommon;
 
     const needsPhoto =
       fields.photo &&
@@ -1528,6 +2082,9 @@ window.YAEYAMA_SERVICES = (function () {
     const needsEtymology = fields.etymology && !String(species.etymology || '').trim();
 
     if (
+      !needsMajorKind &&
+      !needsCategoryGroup &&
+      !needsCommonCategory &&
       !needsPhoto &&
       !needsSci &&
       !needsReading &&
@@ -1555,6 +2112,50 @@ window.YAEYAMA_SERVICES = (function () {
     const patch = {};
     const filledFields = [];
     const sourcesUsed = new Set();
+
+    // 0. 大区分 / 分類グループ / 一般的な分類（空欄項目のみ推論して補完）
+    if (needsMajorKind || needsCategoryGroup || needsCommonCategory) {
+      const inferred = inferClassificationsFromSources(species, inat, wiki, taxMaster);
+      const classSrc = inferred.source || (inat ? 'iNaturalist' : wiki ? 'Wikipedia' : '');
+
+      // 大区分
+      if (needsMajorKind && inferred.realm) {
+        patch.realm = inferred.realm;
+        if (inferred.realm === 'terrestrial' && inferred.majorKind) {
+          patch.category = inferred.majorKind;
+        }
+        filledFields.push('大区分');
+        if (classSrc) sourcesUsed.add(classSrc);
+      }
+
+      const effectiveRealm = patch.realm || curRealm;
+
+      // 分類グループ
+      if (needsCategoryGroup) {
+        if (effectiveRealm === 'marine' && !curCat && inferred.aquaticCategory) {
+          patch.category = inferred.aquaticCategory;
+          filledFields.push('分類グループ');
+          if (classSrc) sourcesUsed.add(classSrc);
+        } else if (effectiveRealm === 'terrestrial' && !curCommon && inferred.terrestrialGroup) {
+          patch.commonCategory = inferred.terrestrialGroup;
+          filledFields.push('分類グループ');
+          if (classSrc) sourcesUsed.add(classSrc);
+        }
+      }
+
+      // 一般的な分類
+      if (needsCommonCategory && !curCommon && !patch.commonCategory) {
+        if (effectiveRealm === 'marine' && inferred.marineCommonCategory) {
+          patch.commonCategory = inferred.marineCommonCategory;
+          filledFields.push('一般的な分類');
+          if (classSrc) sourcesUsed.add(classSrc);
+        } else if (effectiveRealm === 'terrestrial' && inferred.terrestrialGroup) {
+          patch.commonCategory = inferred.terrestrialGroup;
+          filledFields.push('一般的な分類');
+          if (classSrc) sourcesUsed.add(classSrc);
+        }
+      }
+    }
 
     // 1. 学名
     if (needsSci && inat?.scientificName) {
@@ -2785,6 +3386,7 @@ window.YAEYAMA_SERVICES = (function () {
     getGoogleImageSearchPageUrl,
     fetchWikimediaCommonsPhotos,
     searchBioDatabasePhotos,
+    inferClassificationsFromSources,
     enrichSpeciesFromSources,
     autoFetchSpeciesPhoto,
     searchImages,

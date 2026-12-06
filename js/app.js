@@ -4433,6 +4433,24 @@
   // =========================================================================
   function getMissingFieldsForSpecies(sp) {
     const missing = [];
+    const terrestrialMajors = (TAXONOMY.terrestrialCategories || []).map((c) => c.id);
+    const curRealm = String(sp.realm || '').trim();
+    const curCat = String(sp.category || '').trim();
+    const curCommon = String(sp.commonCategory || '').trim();
+    const hasValidMajor =
+      curRealm === 'marine' || (curRealm === 'terrestrial' && terrestrialMajors.includes(curCat));
+
+    if (!hasValidMajor) missing.push('大区分');
+    if (curRealm === 'marine') {
+      if (!curCat) missing.push('分類グループ');
+      if (!curCommon) missing.push('一般的な分類');
+    } else if (curRealm === 'terrestrial') {
+      if (!curCommon) missing.push('分類グループ');
+    } else {
+      if (!curCat) missing.push('分類グループ');
+      if (!curCommon) missing.push('一般的な分類');
+    }
+
     if (!hasRealImage(sp.media)) missing.push('写真');
     if (!String(sp.scientificName || '').trim()) missing.push('学名');
     if (!String(sp.reading || '').trim()) missing.push('読み仮名');
@@ -4673,7 +4691,7 @@
       }
 
       try {
-        const res = await SERVICES.enrichSpeciesFromSources(sp, opts, state.settings);
+        const res = await SERVICES.enrichSpeciesFromSources(sp, { ...opts, taxonomy: TAXONOMY }, state.settings);
         if (res.ok && !res.skipped && res.filledFields.length > 0) {
           Object.assign(sp, res.patch);
           updatedCount += 1;
