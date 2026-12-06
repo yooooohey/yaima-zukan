@@ -63,7 +63,7 @@ window.YAEYAMA_I18N = (function () {
       pwaForceUpdate: 'アプリを最新に更新',
       pwaInstall: 'ホーム画面に追加（PWAインストール）',
       searchPlaceholder: '名前・学名・分類・外国語名・#タグ...',
-      marineCategoryHeading: '海の生き物 分類グループ',
+      marineCategoryHeading: '分類グループ',
       marineCommonHeading: '一般的な分類（魚種・イカ/タコ・エビ/カニ・貝など）',
       bioGroupHeading: '生物学的グループ',
       bioFilterToggle: '界・門・綱・目・科・属',
@@ -89,7 +89,7 @@ window.YAEYAMA_I18N = (function () {
       detailLocalName: '八重山・沖縄での呼び名／別名',
       detailSize: 'サイズ',
       detailScientific: '学名',
-      detailCommonCategory: '一般的な分類（海の生き物）',
+      detailCommonCategory: '一般的な分類（水生生物）',
       detailBioGroup: '生物学的なグループ',
       detailBasicInfo: '基本情報',
       detailForeignNames: '外国語名（国名）— タップで音声再生',
@@ -103,7 +103,7 @@ window.YAEYAMA_I18N = (function () {
       detailNoComments: 'まだ観察メモ・コメントはありません。',
       detailMemoPrefix: 'メモ',
       detailNoMemo: 'まだメモ書きはありません',
-      realmMarine: '海洋',
+      realmMarine: '水生生物',
       realmTerrestrial: '陸生',
       langChangedToast: '表示言語を「{lang}」に変更しました'
     },
@@ -1011,10 +1011,10 @@ window.YAEYAMA_I18N = (function () {
 
   const KINDS = {
     all: { ja: 'すべて', en: 'All', fr: 'Tous', es: 'Todos', de: 'Alle', it: 'Tutti', ru: 'Все', pt: 'Todos', tr: 'Tümü', ar: 'الكل', hi: 'सभी', zh: '全部', ko: '전체' },
-    marine: { ja: '海の生き物', en: 'Marine', fr: 'Mer', es: 'Marinos', de: 'Meer', it: 'Mare', ru: 'Море', pt: 'Mar', tr: 'Deniz', ar: 'بحري', hi: 'समुद्री', zh: '海洋', ko: '해양' },
-    動物: { ja: '動物', en: 'Animals', fr: 'Animaux', es: 'Animales', de: 'Tiere', it: 'Animali', ru: 'Животные', pt: 'Animais', tr: 'Hayvan', ar: 'حيوانات', hi: 'पशु', zh: '动物', ko: '동물' },
+    marine: { ja: '水生生物', en: 'Aquatic', fr: 'Aquatique', es: 'Acuáticos', de: 'Wasser', it: 'Acquatici', ru: 'Водные', pt: 'Aquáticos', tr: 'Sucul', ar: 'مائية', hi: 'जलीय', zh: '水生生物', ko: '수생생물' },
     昆虫: { ja: '昆虫', en: 'Insects', fr: 'Insectes', es: 'Insectos', de: 'Insekten', it: 'Insetti', ru: 'Насекомые', pt: 'Insetos', tr: 'Böcek', ar: 'حشرات', hi: 'कीट', zh: '昆虫', ko: '곤충' },
     植物: { ja: '植物', en: 'Plants', fr: 'Plantes', es: 'Plantas', de: 'Pflanzen', it: 'Piante', ru: 'Растения', pt: 'Plantas', tr: 'Bitki', ar: 'نباتات', hi: 'पौधे', zh: '植物', ko: '식물' },
+    動物: { ja: '動物', en: 'Animals', fr: 'Animaux', es: 'Animales', de: 'Tiere', it: 'Animali', ru: 'Животные', pt: 'Animais', tr: 'Hayvan', ar: 'حيوانات', hi: 'पशु', zh: '动物', ko: '동물' },
     鳥: { ja: '鳥', en: 'Birds', fr: 'Oiseaux', es: 'Aves', de: 'Vögel', it: 'Uccelli', ru: 'Птицы', pt: 'Aves', tr: 'Kuş', ar: 'طيور', hi: 'पक्षी', zh: '鸟类', ko: '조류' }
   };
 
@@ -1027,9 +1027,10 @@ window.YAEYAMA_I18N = (function () {
     棘皮動物: { ja: '棘皮動物', en: 'Echinoderms', fr: 'Échinodermes', es: 'Equinodermos', de: 'Stachelhäuter', it: 'Echinodermi', ru: 'Иглокожие', pt: 'Equinodermos', tr: 'Derisidikenliler', ar: 'شوكيات الجلد', hi: 'एकाइनोडर्म', zh: '棘皮动物', ko: '극피동물' },
     刺胞動物: { ja: '刺胞動物', en: 'Cnidarians', fr: 'Cnidaires', es: 'Cnidarios', de: 'Nesseltiere', it: 'Cnidari', ru: 'Стрекающие', pt: 'Cnidários', tr: 'Knidliler', ar: 'اللاسعات', hi: 'निडेरियन', zh: '刺胞动物', ko: '자포동물' },
     '海藻・海草': { ja: '海藻・海草', en: 'Seaweed & Seagrass', fr: 'Algues & Herbiers', es: 'Algas y pastos marinos', de: 'Algen & Seegras', it: 'Alghe e fanerogame', ru: 'Водоросли', pt: 'Algas e ervas marinhas', tr: 'Deniz Yosunları', ar: 'الأعشاب البحرية', hi: 'समुद्री शैवाल', zh: '海藻・海草', ko: '해조·해초' },
-    動物: KINDS['動物'],
+    その他: { ja: 'その他', en: 'Other', fr: 'Autres', es: 'Otros', de: 'Sonstige', it: 'Altri', ru: 'Другие', pt: 'Outros', tr: 'Diğer', ar: 'أخرى', hi: 'अन्य', zh: '其他', ko: '기타' },
     昆虫: KINDS['昆虫'],
     植物: KINDS['植物'],
+    動物: KINDS['動物'],
     鳥: KINDS['鳥']
   };
 

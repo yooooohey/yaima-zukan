@@ -1943,7 +1943,7 @@ window.YAEYAMA_SERVICES = (function () {
       );
       const matchedTerrestrialCat = findTerrestrialCommonCat(rawCommon);
 
-      if (/^(marine|海|海洋|海洋生物|海の生き物)$/i.test(rawRealm)) {
+      if (/^(marine|aquatic|海|海洋|海洋生物|海の生き物|水生|水生生物)$/i.test(rawRealm)) {
         realm = 'marine';
       } else if (/^(terrestrial|陸|陸生|陸生生物|陸の生き物)$/i.test(rawRealm)) {
         realm = 'terrestrial';
@@ -2097,8 +2097,8 @@ window.YAEYAMA_SERVICES = (function () {
         sp.name || '',
         sp.reading || '',
         sp.localName || '',
-        sp.realm === 'terrestrial' ? '陸生生物' : '海洋生物',
-        sp.category || '',
+        sp.realm === 'terrestrial' ? (sp.category || '陸生生物') : '水生生物',
+        sp.realm === 'marine' ? (sp.category || '') : '',
         sp.commonCategory || '',
         sp.size || '',
         sp.scientificName || '',

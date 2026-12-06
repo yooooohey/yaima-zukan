@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v3.5 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v3.6 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v3.5</span>
+        <span class="version-badge" data-app-version>v3.6</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v3.5</span>
+              <span class="version-badge" data-app-version>v3.6</span>
             </div>
           </div>
         </div>
@@ -151,13 +151,13 @@
         </div>
       </form>
 
-      <!-- Marine Sub-Category Chips (shown for 海の生き物 / すべて) -->
+      <!-- Aquatic Sub-Category Chips (shown for 水生生物) -->
       <div class="filter-group" id="marine-category-group">
         <div class="filter-label-row">
-          <span class="filter-label" data-i18n="marineCategoryHeading">海の生き物 分類グループ</span>
+          <span class="filter-label" data-i18n="marineCategoryHeading">分類グループ</span>
         </div>
         <div id="category-chips" class="chip-strip"></div>
-        <button type="button" id="expand-category-chips-btn" class="chip-expand-btn hidden" data-chip-expand="category" aria-expanded="false" aria-label="海の生き物分類をすべて表示">
+        <button type="button" id="expand-category-chips-btn" class="chip-expand-btn hidden" data-chip-expand="category" aria-expanded="false" aria-label="分類グループをすべて表示">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
         </button>
       </div>
@@ -215,7 +215,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:baseline;gap:8px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v3.5</span>
+        <span class="version-badge" data-app-version>v3.6</span>
       </div>
       <button type="button" id="close-drawer-btn" class="icon-btn" aria-label="閉じる">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -483,7 +483,7 @@
             <span>アプリ名</span><strong style="color:var(--text-primary);" data-i18n="appTitle">八重山生き物図鑑</strong>
           </div>
           <div style="display:flex;justify-content:space-between;">
-            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v3.5</strong>
+            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v3.6</strong>
           </div>
           <div style="font-size:0.75rem;color:var(--text-muted);">
             アップデートごとに0.1刻み（v0.1 → v0.2 → …）でカウントアップします。
@@ -617,11 +617,14 @@
           <div class="field-stack">
             <label class="field-label" for="edit-realm">大区分 *</label>
             <select id="edit-realm" class="select" required>
-              <option value="marine">海洋生物</option>
-              <option value="terrestrial">陸生生物</option>
+              <option value="marine">水生生物</option>
+              <option value="昆虫">昆虫</option>
+              <option value="植物">植物</option>
+              <option value="動物">動物</option>
+              <option value="鳥">鳥</option>
             </select>
           </div>
-          <div class="field-stack">
+          <div class="field-stack" id="edit-category-wrap">
             <label class="field-label" for="edit-category">分類グループ *</label>
             <select id="edit-category" class="select" required></select>
           </div>
@@ -634,7 +637,6 @@
           </div>
           <input type="text" id="edit-common-category" class="input" list="marine-common-category-datalist" placeholder="例: エイ / アジ / ネコ・ケモノの仲間 / チョウの仲間 / マングローブ・海辺の植物 / ワシ・タカ・フクロウ（猛禽類）" autocomplete="off" />
           <datalist id="marine-common-category-datalist"></datalist>
-          <div id="edit-common-category-groups" class="common-cat-group-tabs" role="tablist" aria-label="一般的な分類の区分"></div>
           <div id="edit-common-category-presets" class="common-cat-presets" aria-label="一般的な分類の候補"></div>
         </div>
 
@@ -826,11 +828,11 @@
       </div>
 
       <div class="modal-body ccm-modal-body">
-        <!-- Kind tabs: 海の生き物 / 動物 / 昆虫 / 植物 / 鳥 -->
-        <div id="ccm-kind-tabs" class="ccm-kind-tabs" role="tablist" aria-label="生き物の種類"></div>
+        <!-- Kind tabs: 水生生物 / 昆虫 / 植物 / 動物 / 鳥 -->
+        <div id="ccm-kind-tabs" class="ccm-kind-tabs" role="tablist" aria-label="大区分"></div>
 
-        <!-- Marine sub-group tabs (魚類 / 軟体類・貝類 / 甲殻類 / その他水生生物) -->
-        <div id="ccm-marine-group-tabs" class="common-cat-group-tabs hidden" role="tablist" aria-label="海の生き物の区分"></div>
+        <!-- Aquatic classification group tabs (分類グループ) -->
+        <div id="ccm-marine-group-tabs" class="common-cat-group-tabs hidden" role="tablist" aria-label="分類グループ"></div>
 
         <div id="ccm-section-desc" class="ccm-section-desc"></div>
 

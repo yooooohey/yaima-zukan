@@ -5,7 +5,7 @@
 
 window.YAEYAMA_CONFIG = {
   appName: '八重山生き物図鑑',
-  version: '3.5',
+  version: '3.6',
   fixedPassword: '8800', // 変更不可・端末の初回起動時のみ要求
   defaultTheme: 'light',
   defaultFontSize: 'medium',
@@ -18,11 +18,11 @@ window.YAEYAMA_CONFIG = {
 window.YAEYAMA_TAXONOMY = {
   realms: [
     { id: 'all', label: 'すべて' },
-    { id: 'marine', label: '海の生き物' },
+    { id: 'marine', label: '水生生物' },
     { id: 'terrestrial', label: '陸生生物' }
   ],
   kinds: [
-    { id: 'marine', label: '海の生き物', icon: '海の生き物' },
+    { id: 'marine', label: '水生生物', icon: '水生生物' },
     { id: '昆虫', label: '昆虫', icon: '昆虫' },
     { id: '植物', label: '植物', icon: '植物' },
     { id: '動物', label: '動物', icon: '動物' },
@@ -36,13 +36,8 @@ window.YAEYAMA_TAXONOMY = {
     { id: '軟体動物', label: '軟体動物', hint: 'タコ・イカ・貝・ウミウシなど' },
     { id: '棘皮動物', label: '棘皮動物', hint: 'ウニ・ヒトデ・ナマコなど' },
     { id: '刺胞動物', label: '刺胞動物', hint: 'サンゴ・イソギンチャク・クラゲなど' },
-    { id: '海藻・海草', label: '海藻・海草', hint: 'ウミブドウ・スガモなど' }
-  ],
-  marineCommonCategoryGroups: [
-    { id: '魚類', label: '魚類', parentCategory: '魚類' },
-    { id: '軟体類・貝類', label: '軟体類・貝類', parentCategory: '軟体動物' },
-    { id: '甲殻類', label: '甲殻類', parentCategory: '甲殻類' },
-    { id: 'その他水生生物', label: 'その他水生生物', parentCategory: '' }
+    { id: '海藻・海草', label: '海藻・海草', hint: 'ウミブドウ・スガモなど' },
+    { id: 'その他', label: 'その他', hint: 'ホヤ・海綿・その他の水生生物' }
   ],
   marineCommonCategories: [
     // 魚類
@@ -58,23 +53,26 @@ window.YAEYAMA_TAXONOMY = {
       'ベラ', 'ホウボウ', 'ホッケ', 'マグロ', 'マス', 'マンボウ', 'ムツ', 'メゴチ',
       'メジナ', 'メヌケ', 'メバル', 'メルルーサ', 'モロコ', '外来魚・移入種'
     ].map((name) => ({ id: name, label: name, group: '魚類', parentCategory: '魚類', hint: '魚類' })),
-    // 軟体類・貝類
+    // 哺乳類
+    { id: 'クジラ', label: 'クジラ', group: '哺乳類', parentCategory: '哺乳類', hint: '哺乳類' },
+    // 甲殻類
+    ...[
+      'イセエビ', 'エビ', 'カニ', 'ガザミ', 'ザリガニ', 'セミエビ', 'フジツボ', 'ヤドカリ'
+    ].map((name) => ({ id: name, label: name, group: '甲殻類', parentCategory: '甲殻類', hint: '甲殻類' })),
+    // 軟体動物
     ...[
       'アカイカ', 'アサリ', 'アワビ', 'イカ', 'イモガイ', 'カキ', 'サザエ', 'シジミ',
       'シャコガイ', 'シロガイ', 'タカラガイ', 'タコ', 'タニシ', 'ツブ', 'トウダイツブ',
       'ニナ', 'ハマグリ', 'バイ', 'マテガイ', 'ミルガイ', 'ムールガイ', '外来・移入種',
       '夜泣き貝', '白バイ', '磯もの・潮干狩り'
-    ].map((name) => ({ id: name, label: name, group: '軟体類・貝類', parentCategory: '軟体動物', hint: '軟体類・貝類' })),
-    // 甲殻類
-    ...[
-      'イセエビ', 'エビ', 'カニ', 'ガザミ', 'ザリガニ', 'セミエビ', 'フジツボ', 'ヤドカリ'
-    ].map((name) => ({ id: name, label: name, group: '甲殻類', parentCategory: '甲殻類', hint: '甲殻類' })),
-    // その他水生生物
-    { id: 'ウニ', label: 'ウニ', group: 'その他水生生物', parentCategory: '棘皮動物', hint: 'その他水生生物' },
-    { id: 'クジラ', label: 'クジラ', group: 'その他水生生物', parentCategory: '哺乳類', hint: 'その他水生生物' },
-    { id: 'クラゲ', label: 'クラゲ', group: 'その他水生生物', parentCategory: '刺胞動物', hint: 'その他水生生物' },
-    { id: 'ナマコ', label: 'ナマコ', group: 'その他水生生物', parentCategory: '棘皮動物', hint: 'その他水生生物' },
-    { id: 'ホヤ', label: 'ホヤ', group: 'その他水生生物', parentCategory: '海藻・海草', hint: 'その他水生生物' }
+    ].map((name) => ({ id: name, label: name, group: '軟体動物', parentCategory: '軟体動物', hint: '軟体動物' })),
+    // 棘皮動物
+    { id: 'ウニ', label: 'ウニ', group: '棘皮動物', parentCategory: '棘皮動物', hint: '棘皮動物' },
+    { id: 'ナマコ', label: 'ナマコ', group: '棘皮動物', parentCategory: '棘皮動物', hint: '棘皮動物' },
+    // 刺胞動物
+    { id: 'クラゲ', label: 'クラゲ', group: '刺胞動物', parentCategory: '刺胞動物', hint: '刺胞動物' },
+    // その他
+    { id: 'ホヤ', label: 'ホヤ', group: 'その他', parentCategory: 'その他', hint: 'その他' }
   ],
   marineZones: [
     { id: 'プランクトン', label: 'プランクトン（浮遊生物）', short: 'プランクトン', desc: '流れに任せて漂う（クラゲ、微生物など）' },
