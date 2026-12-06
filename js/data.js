@@ -5,7 +5,7 @@
 
 window.YAEYAMA_CONFIG = {
   appName: '八重山生き物図鑑',
-  version: '2.8',
+  version: '2.9',
   fixedPassword: '8800', // 変更不可・端末の初回起動時のみ要求
   defaultTheme: 'light',
   defaultFontSize: 'medium',
@@ -39,41 +39,43 @@ window.YAEYAMA_TAXONOMY = {
     { id: '刺胞動物', label: '刺胞動物', hint: 'サンゴ・イソギンチャク・クラゲなど' },
     { id: '海藻・海草', label: '海藻・海草', hint: 'ウミブドウ・スガモなど' }
   ],
+  marineCommonCategoryGroups: [
+    { id: '魚類', label: '魚類', parentCategory: '魚類' },
+    { id: '軟体類・貝類', label: '軟体類・貝類', parentCategory: '軟体動物' },
+    { id: '甲殻類', label: '甲殻類', parentCategory: '甲殻類' },
+    { id: 'その他水生生物', label: 'その他水生生物', parentCategory: '' }
+  ],
   marineCommonCategories: [
-    // 魚類（ぼうずコンニャク風の一般的な細分類）
-    { id: 'サメ・エイ', label: 'サメ・エイ', parentCategory: '魚類', hint: 'マンタ・サメ・アカエイなど' },
-    { id: 'スズメダイ・熱帯魚', label: 'スズメダイ・熱帯魚', parentCategory: '魚類', hint: 'クマノミ・チョウチョウウオ・ヤッコなど' },
-    { id: 'ハタ・タイ・フエダイ', label: 'ハタ・タイ・フエダイ', parentCategory: '魚類', hint: 'ミーバイ・タマン・フエダイ・マダイなど' },
-    { id: 'ベラ・ブダイ', label: 'ベラ・ブダイ', parentCategory: '魚類', hint: 'イラブチャー・ホンソメワケベラ・ナポレオンなど' },
-    { id: 'アジ・サバ・マグロ・回遊魚', label: 'アジ・サバ・マグロ・回遊魚', parentCategory: '魚類', hint: 'ガーラ・グルクン・カツオ・カマスなど' },
-    { id: 'カサゴ・ハゼ・ギンポ', label: 'カサゴ・ハゼ・ギンポ', parentCategory: '魚類', hint: 'オニダルマオコゼ・カサゴ・ハゼ・カエルウオなど' },
-    { id: 'フグ・カワハギ・ハコフグ', label: 'フグ・カワハギ・ハコフグ', parentCategory: '魚類', hint: 'ハリセンボン・モンガラ・ハコフグなど' },
-    { id: 'ウツボ・アナゴ・ウナギ', label: 'ウツボ・アナゴ・ウナギ', parentCategory: '魚類', hint: 'ウツボ・チンアナゴ・アナゴなど' },
-    { id: 'その他の魚', label: 'その他の魚', parentCategory: '魚類', hint: 'ヤガラ・トビウオ・タツノオトシゴなど' },
-    // 軟体動物
-    { id: 'イカ・タコ', label: 'イカ・タコ', parentCategory: '軟体動物', hint: 'コブシメ・アオリイカ・タコ類' },
-    { id: '巻貝', label: '巻貝', parentCategory: '軟体動物', hint: 'ヤコウガイ・マガキガイ・タカラガイなど' },
-    { id: '二枚貝', label: '二枚貝', parentCategory: '軟体動物', hint: 'シャコガイ・ヒメジャコ・アコヤガイなど' },
-    { id: 'ウミウシ', label: 'ウミウシ', parentCategory: '軟体動物', hint: 'アオウミウシ・イロウミウシ類' },
+    // 魚類
+    ...[
+      'アイナメ', 'アカウオ（赤魚）', 'アジ', 'アナゴ', 'アンコウ', 'イサキ', 'イトヨリ',
+      'イワシ', 'イワナ', 'ウナギ', 'エイ', 'エソ', 'オコゼ', 'オジサン', 'カイワリ',
+      'カサゴ', 'カジカ', 'カジキ', 'カスベ', 'カマス', 'カレイ', 'キス', 'キンキ',
+      'キンメダイ', 'ギンポ', 'グチ・ニベ', 'グルクン', 'ゲンゲ', 'コイ', 'コチ',
+      'コノシロ（鰶）', 'コレゴヌス', 'ゴリ', 'サケ', 'サバ', 'サメ', 'サワラ',
+      'シタビラメ', 'シマドジョウ', 'スズキ', 'ソイ', 'タイ', 'タチウオ', 'タラ',
+      'ダツ', 'チビキ', 'ツナ', 'トウジン', 'トビウオ', 'ドジョウ', 'ナマズ', 'ニシン',
+      'ハギ', 'ハゼ', 'ハタ', 'ハモ', 'ヒメジ', 'ヒラメ', 'フグ', 'フナ', 'ブリ',
+      'ベラ', 'ホウボウ', 'ホッケ', 'マグロ', 'マス', 'マンボウ', 'ムツ', 'メゴチ',
+      'メジナ', 'メヌケ', 'メバル', 'メルルーサ', 'モロコ', '外来魚・移入種'
+    ].map((name) => ({ id: name, label: name, group: '魚類', parentCategory: '魚類', hint: '魚類' })),
+    // 軟体類・貝類
+    ...[
+      'アカイカ', 'アサリ', 'アワビ', 'イカ', 'イモガイ', 'カキ', 'サザエ', 'シジミ',
+      'シャコガイ', 'シロガイ', 'タカラガイ', 'タコ', 'タニシ', 'ツブ', 'トウダイツブ',
+      'ニナ', 'ハマグリ', 'バイ', 'マテガイ', 'ミルガイ', 'ムールガイ', '外来・移入種',
+      '夜泣き貝', '白バイ', '磯もの・潮干狩り'
+    ].map((name) => ({ id: name, label: name, group: '軟体類・貝類', parentCategory: '軟体動物', hint: '軟体類・貝類' })),
     // 甲殻類
-    { id: 'エビ', label: 'エビ', parentCategory: '甲殻類', hint: 'オトヒメエビ・イセエビ・クルマエビなど' },
-    { id: 'カニ', label: 'カニ', parentCategory: '甲殻類', hint: 'ノコギリガザミ・スナガニ・オウギガニなど' },
-    { id: 'ヤドカリ・シャコ', label: 'ヤドカリ・シャコ', parentCategory: '甲殻類', hint: 'ヤドカリ・モンハナシャコなど' },
-    // 棘皮動物
-    { id: 'ウニ', label: 'ウニ', parentCategory: '棘皮動物', hint: 'シラヒゲウニ・ガンガゼなど' },
-    { id: 'ヒトデ', label: 'ヒトデ', parentCategory: '棘皮動物', hint: 'アオヒトデ・オニヒトデなど' },
-    { id: 'ナマコ', label: 'ナマコ', parentCategory: '棘皮動物', hint: 'クロナマコ・ジャノメナマコなど' },
-    // 刺胞動物
-    { id: 'サンゴ', label: 'サンゴ', parentCategory: '刺胞動物', hint: 'テーブルサンゴ・エダサンゴ・ハマサンゴなど' },
-    { id: 'イソギンチャク', label: 'イソギンチャク', parentCategory: '刺胞動物', hint: 'ハタゴイソギンチャク・センジュイソギンチャクなど' },
-    { id: 'クラゲ', label: 'クラゲ', parentCategory: '刺胞動物', hint: 'ハブクラゲ・カツオノエボシなど' },
-    // 哺乳類・爬虫類
-    { id: 'イルカ・クジラ', label: 'イルカ・クジラ', parentCategory: '哺乳類', hint: 'イルカ・ザトウクジラ・ジュゴンなど' },
-    { id: 'ウミガメ', label: 'ウミガメ', parentCategory: '爬虫類', hint: 'アオウミガメ・タイマイ・アカウミガメなど' },
-    { id: 'ウミヘビ', label: 'ウミヘビ', parentCategory: '爬虫類', hint: 'エラブウミヘビ・ウミヘビ類' },
-    // 海藻・その他
-    { id: '海藻・海草', label: '海藻・海草', parentCategory: '海藻・海草', hint: 'ウミブドウ・モズク・アーサ・スガモなど' },
-    { id: 'ホヤ・カイメン・その他', label: 'ホヤ・カイメン・その他', parentCategory: '海藻・海草', hint: 'ホヤ・カイメン・ゴカイ類など' }
+    ...[
+      'イセエビ', 'エビ', 'カニ', 'ガザミ', 'ザリガニ', 'セミエビ', 'フジツボ', 'ヤドカリ'
+    ].map((name) => ({ id: name, label: name, group: '甲殻類', parentCategory: '甲殻類', hint: '甲殻類' })),
+    // その他水生生物
+    { id: 'ウニ', label: 'ウニ', group: 'その他水生生物', parentCategory: '棘皮動物', hint: 'その他水生生物' },
+    { id: 'クジラ', label: 'クジラ', group: 'その他水生生物', parentCategory: '哺乳類', hint: 'その他水生生物' },
+    { id: 'クラゲ', label: 'クラゲ', group: 'その他水生生物', parentCategory: '刺胞動物', hint: 'その他水生生物' },
+    { id: 'ナマコ', label: 'ナマコ', group: 'その他水生生物', parentCategory: '棘皮動物', hint: 'その他水生生物' },
+    { id: 'ホヤ', label: 'ホヤ', group: 'その他水生生物', parentCategory: '海藻・海草', hint: 'その他水生生物' }
   ],
   marineZones: [
     { id: 'プランクトン', label: 'プランクトン（浮遊生物）', short: 'プランクトン', desc: '流れに任せて漂う（クラゲ、微生物など）' },
@@ -108,7 +110,7 @@ window.YAEYAMA_INITIAL_SPECIES = [
     localName: 'カマンタ（沖縄方言）',
     realm: 'marine',
     category: '魚類',
-    commonCategory: 'サメ・エイ',
+    commonCategory: 'エイ',
     marineZone: 'ネクトン',
     size: '体盤幅 3.0〜4.5m（最大約5.5m）、体重 1〜1.5トン',
     taxonomy: {
@@ -202,7 +204,7 @@ window.YAEYAMA_INITIAL_SPECIES = [
     localName: 'ピトゥ（八重山・沖縄方言でイルカ類）',
     realm: 'marine',
     category: '哺乳類',
-    commonCategory: 'イルカ・クジラ',
+    commonCategory: 'クジラ',
     marineZone: 'ネクトン',
     size: '体長 2.0〜2.6m、体重 150〜230kg',
     taxonomy: {
@@ -736,7 +738,7 @@ window.YAEYAMA_AI_VERIFIED_DB = {
     localName: 'マッカン（八重山方言）',
     realm: 'marine',
     category: '甲殻類',
-      commonCategory: 'ヤドカリ・シャコ',
+    commonCategory: 'ヤドカリ',
     marineZone: 'ベントス',
     size: '甲長 10〜15cm、脚を広げると最大約1m、体重 最大4kg',
     taxonomy: { kingdom: '動物界', phylum: '節足動物門', class: '軟甲綱', order: '十脚目', family: 'オカヤドカリ科', genus: 'ヤシガニ属' },
@@ -760,7 +762,7 @@ window.YAEYAMA_AI_VERIFIED_DB = {
     localName: 'クブシミ（沖縄方言）',
     realm: 'marine',
     category: '軟体動物',
-      commonCategory: 'イカ・タコ',
+    commonCategory: 'イカ',
     marineZone: 'ネクトン',
     size: '外套長 最大50cm、体重 10kg前後',
     taxonomy: { kingdom: '動物界', phylum: '軟体動物門', class: '頭足綱', order: 'コウイカ目', family: 'コウイカ科', genus: 'コウイカ属' },
@@ -784,7 +786,7 @@ window.YAEYAMA_AI_VERIFIED_DB = {
     localName: 'ザン（沖縄方言）',
     realm: 'marine',
     category: '哺乳類',
-      commonCategory: 'イルカ・クジラ',
+    commonCategory: '',
     marineZone: 'ネクトン',
     size: '体長 2.5〜3.0m、体重 250〜450kg',
     taxonomy: { kingdom: '動物界', phylum: '脊索動物門', class: '哺乳綱', order: 'カイギュウ目', family: 'ジュゴン科', genus: 'ジュゴン属' },

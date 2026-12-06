@@ -1624,7 +1624,16 @@
   // =========================================================================
   // Add / Edit Species Modal (with AI Auto-Fill & Multi-Media Thumbnail Picker)
   // =========================================================================
-  function renderEditorCommonCategoryPresets() {
+  let editorCommonCategoryGroup = '魚類';
+
+  function mapBiologicalToCommonGroup(bioCategory) {
+    if (bioCategory === '軟体動物') return '軟体類・貝類';
+    if (bioCategory === '甲殻類') return '甲殻類';
+    if (['棘皮動物', '刺胞動物', '哺乳類', '爬虫類', '海藻・海草'].includes(bioCategory)) return 'その他水生生物';
+    return '魚類';
+  }
+
+  function renderEditorCommonCategoryPresets(syncGroupFromCategory = false) {
     const realm = document.getElementById('edit-realm')?.value || 'marine';
     const wrap = document.getElementById('edit-common-category-wrap');
     if (!wrap) return;
@@ -1635,9 +1644,22 @@
     const inputEl = document.getElementById('edit-common-category');
     const currentVal = inputEl?.value.trim() || '';
     const datalist = document.getElementById('marine-common-category-datalist');
+    const groupsBox = document.getElementById('edit-common-category-groups');
     const presetsBox = document.getElementById('edit-common-category-presets');
 
     const allPresets = TAXONOMY.marineCommonCategories || [];
+    const groups = TAXONOMY.marineCommonCategoryGroups || [
+      { id: '魚類', label: '魚類' },
+      { id: '軟体類・貝類', label: '軟体類・貝類' },
+      { id: '甲殻類', label: '甲殻類' },
+      { id: 'その他水生生物', label: 'その他水生生物' }
+    ];
+
+    if (syncGroupFromCategory) {
+      const matchedItem = currentVal ? allPresets.find((p) => p.id === currentVal) : null;
+      editorCommonCategoryGroup = matchedItem?.group || mapBiologicalToCommonGroup(selectedCat);
+    }
+
     const existingCustom = Array.from(
       new Set(
         state.species
@@ -1648,18 +1670,44 @@
 
     if (datalist) {
       datalist.innerHTML = [
-        ...allPresets.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.hint || '')}</option>`),
+        ...allPresets.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.group || p.hint || '')}</option>`),
         ...existingCustom.map((v) => `<option value="${escapeHtml(v)}"></option>`)
       ].join('');
     }
 
+    if (groupsBox) {
+      groupsBox.innerHTML = groups
+        .map((g) => {
+          const cnt = allPresets.filter((p) => p.group === g.id).length;
+          const active = editorCommonCategoryGroup === g.id;
+          return `<button type="button" class="common-cat-group-tab ${active ? 'active' : ''}" data-common-group="${escapeHtml(g.id)}" role="tab" aria-selected="${active}">${escapeHtml(g.label)} <span class="chip-sub">${cnt}</span></button>`;
+        })
+        .join('');
+      groupsBox.querySelectorAll('[data-common-group]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          editorCommonCategoryGroup = btn.dataset.commonGroup;
+          renderEditorCommonCategoryPresets(false);
+        });
+      });
+    }
+
     if (!presetsBox) return;
-    const matched = allPresets.filter((p) => p.parentCategory === selectedCat);
-    const listToShow = matched.length > 0 ? matched : allPresets.slice(0, 12);
+    const isExactPreset = allPresets.some((p) => p.id === currentVal);
+    let listToShow;
+    if (currentVal && !isExactPreset) {
+      const q = currentVal.toLowerCase();
+      const filtered = allPresets.filter(
+        (p) => p.label.toLowerCase().includes(q) || (p.group || '').toLowerCase().includes(q)
+      );
+      listToShow = filtered.length > 0 ? filtered : allPresets.filter((p) => p.group === editorCommonCategoryGroup);
+    } else {
+      listToShow = allPresets.filter((p) => p.group === editorCommonCategoryGroup);
+    }
+
     presetsBox.innerHTML = listToShow
       .map((p) => {
         const isActive = currentVal === p.id;
-        return `<button type="button" class="common-cat-preset-btn ${isActive ? 'active' : ''}" data-common-preset="${escapeHtml(p.id)}" title="${escapeHtml(p.hint || '')}">${escapeHtml(p.label)}</button>`;
+        return `<button type="button" class="common-cat-preset-btn ${isActive ? 'active' : ''}" data-common-preset="${escapeHtml(p.id)}" title="${escapeHtml(p.group || p.hint || '')}">${escapeHtml(p.label)}</button>`;
       })
       .join('');
 
@@ -1667,7 +1715,7 @@
       btn.addEventListener('click', () => {
         if (!inputEl) return;
         inputEl.value = btn.dataset.commonPreset;
-        renderEditorCommonCategoryPresets();
+        renderEditorCommonCategoryPresets(false);
       });
     });
   }
@@ -1681,7 +1729,7 @@
     if (selectedCat && cats.some((c) => c.id === selectedCat)) {
       select.value = selectedCat;
     }
-    renderEditorCommonCategoryPresets();
+    renderEditorCommonCategoryPresets(true);
   }
 
   function hasRealImage(mediaList) {
@@ -1979,7 +2027,7 @@
       document.getElementById('edit-realm').value = speciesToEdit.realm || 'marine';
       populateEditorCategories(speciesToEdit.realm || 'marine', speciesToEdit.category);
       document.getElementById('edit-common-category').value = speciesToEdit.commonCategory || '';
-      renderEditorCommonCategoryPresets();
+      renderEditorCommonCategoryPresets(true);
       document.getElementById('edit-tax-kingdom').value = speciesToEdit.taxonomy?.kingdom || '';
       document.getElementById('edit-tax-phylum').value = speciesToEdit.taxonomy?.phylum || '';
       document.getElementById('edit-tax-class').value = speciesToEdit.taxonomy?.class || '';
@@ -3470,7 +3518,7 @@
       populateEditorCategories(e.target.value);
     });
     document.getElementById('edit-category').addEventListener('change', () => {
-      renderEditorCommonCategoryPresets();
+      renderEditorCommonCategoryPresets(true);
     });
     document.getElementById('edit-common-category')?.addEventListener('input', () => {
       renderEditorCommonCategoryPresets();
