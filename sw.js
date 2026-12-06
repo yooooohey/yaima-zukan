@@ -1,4 +1,4 @@
-const APP_VERSION = '3.0';
+const APP_VERSION = '3.1';
 const CACHE_NAME = `yaeyama-zukan-v${APP_VERSION}`;
 
 const CORE_ASSETS = [

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v3.0 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v3.1 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v3.0</span>
+        <span class="version-badge" data-app-version>v3.1</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v3.0</span>
+              <span class="version-badge" data-app-version>v3.1</span>
             </div>
           </div>
         </div>
@@ -163,6 +163,7 @@
       <div class="filter-group" id="marine-common-category-group">
         <div class="filter-label-row">
           <span id="common-category-heading" class="filter-label" data-i18n="marineCommonHeading">一般的な分類</span>
+          <button type="button" id="open-common-cat-manager-from-search-btn" class="inline-manage-btn admin-only" title="分類の追加・変更・並べ替え">✎ 編集</button>
         </div>
         <div id="common-category-chips" class="chip-strip"></div>
         <button type="button" id="expand-common-category-chips-btn" class="chip-expand-btn hidden" data-chip-expand="commonCategory" aria-expanded="false" aria-label="一般的な分類をすべて表示">
@@ -211,7 +212,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:baseline;gap:8px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v3.0</span>
+        <span class="version-badge" data-app-version>v3.1</span>
       </div>
       <button type="button" id="close-drawer-btn" class="icon-btn" aria-label="閉じる">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -446,6 +447,9 @@
         <h3 class="settings-heading">図鑑データ管理</h3>
         <div class="settings-card">
           <div id="data-summary" style="font-size:0.84rem;color:var(--text-secondary);"></div>
+          <button type="button" id="open-common-cat-manager-btn" class="btn btn-sm">
+            🏷️ 一般的な分類・仲間の管理（追加・変更・並べ替え）
+          </button>
           <button type="button" id="open-sheet-import-btn" class="btn btn-primary btn-sm">
             CSV / Googleスプレッドシートから取込
           </button>
@@ -476,7 +480,7 @@
             <span>アプリ名</span><strong style="color:var(--text-primary);" data-i18n="appTitle">八重山生き物図鑑</strong>
           </div>
           <div style="display:flex;justify-content:space-between;">
-            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v3.0</strong>
+            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v3.1</strong>
           </div>
           <div style="font-size:0.75rem;color:var(--text-muted);">
             アップデートごとに0.1刻み（v0.1 → v0.2 → …）でカウントアップします。
@@ -621,7 +625,10 @@
         </div>
 
         <div class="field-stack" id="edit-common-category-wrap">
-          <label id="edit-common-category-label" class="field-label" for="edit-common-category">一般的な分類・体の形が似ている仲間（候補から選択または自由入力）</label>
+          <div class="field-label-row">
+            <label id="edit-common-category-label" class="field-label" for="edit-common-category">一般的な分類・体の形が似ている仲間（候補から選択または自由入力）</label>
+            <button type="button" id="open-common-cat-manager-from-editor-btn" class="inline-manage-btn" title="分類の追加・変更・並べ替え">✎ 分類を編集</button>
+          </div>
           <input type="text" id="edit-common-category" class="input" list="marine-common-category-datalist" placeholder="例: エイ / アジ / ネコ・ケモノの仲間 / チョウの仲間 / マングローブ・海辺の植物 / ワシ・タカ・フクロウ（猛禽類）" autocomplete="off" />
           <datalist id="marine-common-category-datalist"></datalist>
           <div id="edit-common-category-groups" class="common-cat-group-tabs" role="tablist" aria-label="一般的な分類の区分"></div>
@@ -798,6 +805,56 @@
         <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:8px;border-top:1px solid var(--border-hairline);">
           <button type="button" id="cancel-sheet-import-btn" class="btn">キャンセル</button>
           <button type="button" id="execute-sheet-import-btn" class="btn btn-primary" disabled>インポート実行</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Common Category Manager Modal (追加・変更・並べ替え・削除)
+       ====================================================================== -->
+  <div id="common-cat-manager-modal" class="modal-backdrop modal-backdrop-elevated hidden" role="dialog" aria-modal="true" aria-labelledby="common-cat-manager-title">
+    <div class="modal-panel ccm-modal-panel">
+      <div class="modal-header">
+        <h2 id="common-cat-manager-title" class="modal-title">一般的な分類・仲間の管理</h2>
+        <button type="button" id="close-common-cat-manager-btn" class="icon-btn" aria-label="閉じる">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-body ccm-modal-body">
+        <!-- Kind tabs: 海の生き物 / 動物 / 昆虫 / 植物 / 鳥 -->
+        <div id="ccm-kind-tabs" class="ccm-kind-tabs" role="tablist" aria-label="生き物の種類"></div>
+
+        <!-- Marine sub-group tabs (魚類 / 軟体類・貝類 / 甲殻類 / その他水生生物) -->
+        <div id="ccm-marine-group-tabs" class="common-cat-group-tabs hidden" role="tablist" aria-label="海の生き物の区分"></div>
+
+        <div id="ccm-section-desc" class="ccm-section-desc"></div>
+
+        <!-- Add new category form -->
+        <form id="ccm-add-form" class="ccm-add-form" autocomplete="off">
+          <div class="ccm-add-inputs">
+            <input type="text" id="ccm-add-name" class="input" placeholder="新しい分類名を入力（例: 深海魚の仲間）" required />
+            <input type="text" id="ccm-add-hint" class="input" placeholder="代表例・メモ（任意）" />
+          </div>
+          <button type="submit" id="ccm-add-btn" class="btn btn-primary btn-sm">+ 追加</button>
+        </form>
+
+        <!-- Search & reorder info -->
+        <div class="ccm-toolbar">
+          <div class="ccm-search-wrap">
+            <input type="search" id="ccm-search-input" class="input ccm-search-input" placeholder="この一覧から絞り込み..." autocomplete="off" />
+            <button type="button" id="ccm-search-clear" class="search-clear hidden" aria-label="クリア">×</button>
+          </div>
+          <span id="ccm-reorder-note" class="ccm-reorder-note">ドラッグまたは ↑↓ で並べ替え</span>
+        </div>
+
+        <!-- Sortable / Editable List -->
+        <div id="ccm-list" class="ccm-list" aria-label="分類一覧"></div>
+
+        <div class="ccm-footer">
+          <button type="button" id="ccm-reset-group-btn" class="btn btn-danger btn-sm">この区分を初期状態に戻す</button>
+          <button type="button" id="ccm-done-btn" class="btn btn-primary btn-sm">完了</button>
         </div>
       </div>
     </div>

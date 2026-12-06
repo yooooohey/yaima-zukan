@@ -24,7 +24,14 @@
     gridCols: CONFIG.storagePrefix + 'grid_cols',
     deviceVerified: CONFIG.storagePrefix + 'device_verified',
     adminMode: CONFIG.storagePrefix + 'admin_mode',
-    cloudSettings: CONFIG.storagePrefix + 'cloud_settings'
+    cloudSettings: CONFIG.storagePrefix + 'cloud_settings',
+    commonCategories: CONFIG.storagePrefix + 'common_categories_v1'
+  };
+
+  // 初期プリセットの複製（区分リセット用）
+  const DEFAULT_COMMON_CATEGORIES = {
+    marine: structuredClone(TAXONOMY.marineCommonCategories || []),
+    terrestrial: structuredClone(TAXONOMY.terrestrialCommonCategories || {})
   };
 
   // =========================================================================
@@ -83,6 +90,13 @@
       mode: 'merge',
       parsed: null,
       sourceLabel: ''
+    },
+    commonCatManager: {
+      activeKind: 'marine',
+      activeMarineGroup: '魚類',
+      search: '',
+      editingId: null,
+      dragFromIdx: null
     },
     syncStatus: {
       text: 'ローカル保存',
@@ -182,7 +196,85 @@
     }
   }
 
+  function getMarineParentCategoryForGroup(group) {
+    if (group === '軟体類・貝類') return '軟体動物';
+    if (group === '甲殻類') return '甲殻類';
+    if (group === 'その他水生生物') return 'その他';
+    return '魚類';
+  }
+
+  function sanitizeCommonCategoryItem(item, isMarine, fallbackGroup = '魚類') {
+    if (!item || typeof item !== 'object') return null;
+    const label = String(item.label || item.id || '').trim();
+    if (!label) return null;
+    const hint = String(item.hint || '').trim();
+    if (isMarine) {
+      const validGroups = ['魚類', '軟体類・貝類', '甲殻類', 'その他水生生物'];
+      const group = validGroups.includes(item.group) ? item.group : fallbackGroup;
+      const parentCategory = String(item.parentCategory || '').trim() || getMarineParentCategoryForGroup(group);
+      return { id: label, label, group, parentCategory, hint };
+    }
+    return { id: label, label, hint };
+  }
+
+  function applyCustomCommonCategories(data) {
+    if (!data || typeof data !== 'object') return;
+    if (Array.isArray(data.marine)) {
+      const seen = new Set();
+      const cleaned = [];
+      data.marine.forEach((item) => {
+        const norm = sanitizeCommonCategoryItem(item, true);
+        if (norm && !seen.has(norm.id)) {
+          seen.add(norm.id);
+          cleaned.push(norm);
+        }
+      });
+      TAXONOMY.marineCommonCategories = cleaned;
+    }
+    if (data.terrestrial && typeof data.terrestrial === 'object') {
+      if (!TAXONOMY.terrestrialCommonCategories) {
+        TAXONOMY.terrestrialCommonCategories = {};
+      }
+      ['動物', '昆虫', '植物', '鳥'].forEach((kindKey) => {
+        if (Array.isArray(data.terrestrial[kindKey])) {
+          const seen = new Set();
+          const cleaned = [];
+          data.terrestrial[kindKey].forEach((item) => {
+            const norm = sanitizeCommonCategoryItem(item, false);
+            if (norm && !seen.has(norm.id)) {
+              seen.add(norm.id);
+              cleaned.push(norm);
+            }
+          });
+          TAXONOMY.terrestrialCommonCategories[kindKey] = cleaned;
+        }
+      });
+    }
+  }
+
+  function exportCommonCategoriesSnapshot() {
+    return {
+      marine: structuredClone(TAXONOMY.marineCommonCategories || []),
+      terrestrial: structuredClone(TAXONOMY.terrestrialCommonCategories || {})
+    };
+  }
+
+  function saveCommonCategoryPresets() {
+    safeStorageSet(KEYS.commonCategories, JSON.stringify(exportCommonCategoriesSnapshot()));
+  }
+
+  function loadCommonCategoryPresets() {
+    const raw = safeStorageGet(KEYS.commonCategories, null);
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw);
+      applyCustomCommonCategories(parsed);
+    } catch {}
+  }
+
   function loadState() {
+    loadCommonCategoryPresets();
+
     const savedTheme = safeStorageGet(KEYS.theme, CONFIG.defaultTheme);
     state.theme = savedTheme === 'dark' ? 'dark' : 'light';
 
@@ -3392,7 +3484,8 @@
         app: CONFIG.appName,
         version: CONFIG.version,
         exportedAt: new Date().toISOString(),
-        species: state.species
+        species: state.species,
+        commonCategories: exportCommonCategoriesSnapshot()
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -3401,7 +3494,7 @@
       a.download = `yaeyama-zukan-v${CONFIG.version}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast('図鑑データをエクスポートしました');
+      showToast('図鑑データと分類設定をエクスポートしました');
     });
 
     // Import JSON
@@ -3414,6 +3507,10 @@
           const parsed = JSON.parse(reader.result);
           const list = Array.isArray(parsed) ? parsed : parsed.species;
           if (!Array.isArray(list) || list.length === 0) throw new Error('invalid');
+          if (parsed && !Array.isArray(parsed) && parsed.commonCategories) {
+            applyCustomCommonCategories(parsed.commonCategories);
+            saveCommonCategoryPresets();
+          }
           state.species = list.map(normalizeSpeciesItem);
           persistSpecies();
           renderAll();
@@ -3447,6 +3544,645 @@
       persistSpecies();
       resetFilters();
       showToast('初期データに戻しました');
+    });
+  }
+
+  // =========================================================================
+  // Common Category Manager Modal (追加・変更・並べ替え・削除・初期化)
+  // =========================================================================
+  const CCM_KINDS = [
+    { id: 'marine', label: '海の生き物', desc: '海の生き物の「一般的な分類」を追加・変更・並べ替えできます。検索や登録画面の候補順にも反映されます。', isLand: false },
+    { id: '動物', label: '動物', desc: '動物の「体の形が似ている仲間」を追加・変更・並べ替えできます。', isLand: true },
+    { id: '昆虫', label: '昆虫', desc: '昆虫の「体の形が似ている仲間」を追加・変更・並べ替えできます。', isLand: true },
+    { id: '植物', label: '植物', desc: '植物の「分かりやすい分類」を追加・変更・並べ替えできます。', isLand: true },
+    { id: '鳥', label: '鳥', desc: '鳥の「分かりやすい分類」を追加・変更・並べ替えできます。', isLand: true }
+  ];
+
+  function getMarineGroupsList() {
+    return TAXONOMY.marineCommonCategoryGroups || [
+      { id: '魚類', label: '魚類' },
+      { id: '軟体類・貝類', label: '軟体類・貝類' },
+      { id: '甲殻類', label: '甲殻類' },
+      { id: 'その他水生生物', label: 'その他水生生物' }
+    ];
+  }
+
+  function getCommonCatTargetList(kind = state.commonCatManager.activeKind, marineGroup = state.commonCatManager.activeMarineGroup) {
+    if (kind === 'marine') {
+      return (TAXONOMY.marineCommonCategories || []).filter((item) => item.group === marineGroup);
+    }
+    if (!TAXONOMY.terrestrialCommonCategories) TAXONOMY.terrestrialCommonCategories = {};
+    if (!Array.isArray(TAXONOMY.terrestrialCommonCategories[kind])) {
+      TAXONOMY.terrestrialCommonCategories[kind] = [];
+    }
+    return TAXONOMY.terrestrialCommonCategories[kind];
+  }
+
+  function setCommonCatTargetList(nextList, kind = state.commonCatManager.activeKind, marineGroup = state.commonCatManager.activeMarineGroup) {
+    if (kind === 'marine') {
+      const groupsOrder = getMarineGroupsList().map((g) => g.id);
+      const byGroup = new Map(groupsOrder.map((g) => [g, []]));
+      (TAXONOMY.marineCommonCategories || []).forEach((item) => {
+        const g = byGroup.has(item.group) ? item.group : '魚類';
+        byGroup.get(g).push(item);
+      });
+      byGroup.set(marineGroup, nextList);
+      TAXONOMY.marineCommonCategories = groupsOrder.flatMap((g) => byGroup.get(g) || []);
+    } else {
+      if (!TAXONOMY.terrestrialCommonCategories) TAXONOMY.terrestrialCommonCategories = {};
+      TAXONOMY.terrestrialCommonCategories[kind] = nextList;
+    }
+  }
+
+  function countSpeciesUsingCommonCategory(kind, catId) {
+    return state.species.filter((sp) => {
+      if ((sp.commonCategory || '') !== catId) return false;
+      if (kind === 'marine') return sp.realm === 'marine';
+      return sp.realm === 'terrestrial' && sp.category === kind;
+    }).length;
+  }
+
+  function syncAfterCommonCategoryChange() {
+    saveCommonCategoryPresets();
+    renderAll();
+    const editorModal = document.getElementById('editor-modal');
+    if (editorModal && !editorModal.classList.contains('hidden')) {
+      renderEditorCommonCategoryPresets(false);
+    }
+    renderCommonCatManager();
+  }
+
+  function moveCommonCategoryItem(fromIdx, toIdx) {
+    const list = [...getCommonCatTargetList()];
+    if (fromIdx < 0 || fromIdx >= list.length || toIdx < 0 || toIdx >= list.length || fromIdx === toIdx) return;
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    setCommonCatTargetList(list);
+    syncAfterCommonCategoryChange();
+  }
+
+  function addCommonCategoryItem(rawName, rawHint) {
+    const name = String(rawName || '').trim();
+    const hint = String(rawHint || '').trim();
+    if (!name) {
+      showToast('分類名を入力してください');
+      return false;
+    }
+    const kind = state.commonCatManager.activeKind;
+    const marineGroup = state.commonCatManager.activeMarineGroup;
+
+    if (kind === 'marine') {
+      const dup = (TAXONOMY.marineCommonCategories || []).find((p) => p.id === name);
+      if (dup) {
+        showToast(`「${name}」はすでに「${dup.group}」に登録されています`);
+        return false;
+      }
+      const list = [...getCommonCatTargetList('marine', marineGroup)];
+      list.push({
+        id: name,
+        label: name,
+        group: marineGroup,
+        parentCategory: getMarineParentCategoryForGroup(marineGroup),
+        hint
+      });
+      setCommonCatTargetList(list, 'marine', marineGroup);
+    } else {
+      const list = [...getCommonCatTargetList(kind)];
+      if (list.some((p) => p.id === name)) {
+        showToast(`「${name}」はすでに「${kind}」に登録されています`);
+        return false;
+      }
+      list.push({ id: name, label: name, hint });
+      setCommonCatTargetList(list, kind);
+    }
+
+    state.commonCatManager.search = '';
+    const searchInput = document.getElementById('ccm-search-input');
+    if (searchInput) searchInput.value = '';
+    document.getElementById('ccm-search-clear')?.classList.add('hidden');
+
+    syncAfterCommonCategoryChange();
+    const listBox = document.getElementById('ccm-list');
+    if (listBox) listBox.scrollTop = listBox.scrollHeight;
+    showToast(`分類「${name}」を追加しました`);
+    return true;
+  }
+
+  function saveCommonCategoryEdit(oldId, newNameRaw, newHintRaw, newOrderRaw, newMarineGroup) {
+    const newName = String(newNameRaw || '').trim();
+    const newHint = String(newHintRaw || '').trim();
+    if (!newName) {
+      showToast('分類名を入力してください');
+      return;
+    }
+    const kind = state.commonCatManager.activeKind;
+    const curMarineGroup = state.commonCatManager.activeMarineGroup;
+    const list = [...getCommonCatTargetList(kind, curMarineGroup)];
+    const curIdx = list.findIndex((item) => item.id === oldId);
+    if (curIdx === -1) return;
+
+    // 重複チェック
+    if (newName !== oldId) {
+      if (kind === 'marine') {
+        const dup = (TAXONOMY.marineCommonCategories || []).find((p) => p.id === newName);
+        if (dup) {
+          showToast(`「${newName}」はすでに「${dup.group}」に登録されています`);
+          return;
+        }
+      } else if (list.some((p) => p.id === newName)) {
+        showToast(`「${newName}」はすでに登録されています`);
+        return;
+      }
+    }
+
+    const updatedItem = { ...list[curIdx], id: newName, label: newName, hint: newHint };
+
+    // 海の生き物で区分（魚類・軟体類等）が変更された場合
+    if (kind === 'marine' && newMarineGroup && newMarineGroup !== curMarineGroup) {
+      updatedItem.group = newMarineGroup;
+      updatedItem.parentCategory = getMarineParentCategoryForGroup(newMarineGroup);
+      list.splice(curIdx, 1);
+      setCommonCatTargetList(list, 'marine', curMarineGroup);
+      const destList = [...getCommonCatTargetList('marine', newMarineGroup)];
+      destList.push(updatedItem);
+      setCommonCatTargetList(destList, 'marine', newMarineGroup);
+      state.commonCatManager.activeMarineGroup = newMarineGroup;
+    } else {
+      list[curIdx] = updatedItem;
+      const parsedPos = Number.parseInt(String(newOrderRaw || ''), 10);
+      if (Number.isFinite(parsedPos)) {
+        const clampedIdx = Math.max(0, Math.min(list.length - 1, parsedPos - 1));
+        if (clampedIdx !== curIdx) {
+          const [moved] = list.splice(curIdx, 1);
+          list.splice(clampedIdx, 0, moved);
+        }
+      }
+      setCommonCatTargetList(list, kind, curMarineGroup);
+    }
+
+    // 名前変更時：登録済みの生き物の commonCategory も自動一括更新
+    let updatedSpeciesCount = 0;
+    if (newName !== oldId) {
+      state.species.forEach((sp) => {
+        const matchesKindGroup =
+          kind === 'marine' ? sp.realm === 'marine' : sp.realm === 'terrestrial' && sp.category === kind;
+        if (matchesKindGroup && sp.commonCategory === oldId) {
+          sp.commonCategory = newName;
+          updatedSpeciesCount += 1;
+        }
+      });
+      if (updatedSpeciesCount > 0) {
+        persistSpecies();
+      }
+      if (state.filters.commonCategory === oldId) {
+        state.filters.commonCategory = newName;
+      }
+      const editCommonInput = document.getElementById('edit-common-category');
+      if (editCommonInput && editCommonInput.value.trim() === oldId) {
+        editCommonInput.value = newName;
+      }
+    }
+
+    state.commonCatManager.editingId = null;
+    syncAfterCommonCategoryChange();
+
+    if (newName !== oldId && updatedSpeciesCount > 0) {
+      showToast(`「${newName}」に変更しました（生き物 ${updatedSpeciesCount}件も自動更新）`);
+    } else if (kind === 'marine' && newMarineGroup && newMarineGroup !== curMarineGroup) {
+      showToast(`「${newName}」を「${newMarineGroup}」へ移動しました`);
+    } else {
+      showToast(`「${newName}」を更新しました`);
+    }
+  }
+
+  function deleteCommonCategoryItem(targetId) {
+    const kind = state.commonCatManager.activeKind;
+    const marineGroup = state.commonCatManager.activeMarineGroup;
+    const usedCount = countSpeciesUsingCommonCategory(kind, targetId);
+    const msg =
+      usedCount > 0
+        ? `分類「${targetId}」を候補リストから削除しますか？\n（すでにこの分類が設定されている生き物 ${usedCount}件のデータ自体はそのまま残ります）`
+        : `分類「${targetId}」を削除しますか？`;
+    if (!window.confirm(msg)) return;
+
+    const list = getCommonCatTargetList(kind, marineGroup).filter((item) => item.id !== targetId);
+    setCommonCatTargetList(list, kind, marineGroup);
+    if (state.commonCatManager.editingId === targetId) {
+      state.commonCatManager.editingId = null;
+    }
+    syncAfterCommonCategoryChange();
+    showToast(`分類「${targetId}」を削除しました`);
+  }
+
+  function resetCurrentCommonCategoryGroup() {
+    const kind = state.commonCatManager.activeKind;
+    const marineGroup = state.commonCatManager.activeMarineGroup;
+    if (kind === 'marine') {
+      const defaultsForGroup = structuredClone(
+        (DEFAULT_COMMON_CATEGORIES.marine || []).filter((item) => item.group === marineGroup)
+      );
+      setCommonCatTargetList(defaultsForGroup, 'marine', marineGroup);
+      state.commonCatManager.editingId = null;
+      syncAfterCommonCategoryChange();
+      showToast(`海の生き物「${marineGroup}」の分類を初期状態に戻しました`);
+    } else {
+      const defaultsForKind = structuredClone((DEFAULT_COMMON_CATEGORIES.terrestrial || {})[kind] || []);
+      setCommonCatTargetList(defaultsForKind, kind);
+      state.commonCatManager.editingId = null;
+      syncAfterCommonCategoryChange();
+      showToast(`「${kind}」の分類を初期状態に戻しました`);
+    }
+  }
+
+  function openCommonCatManagerModal(initialKind, initialMarineGroup) {
+    if (!state.adminMode) {
+      showToast('分類の編集は管理者モードで行えます（設定から切替）');
+      return;
+    }
+    const validKinds = CCM_KINDS.map((k) => k.id);
+    if (initialKind && validKinds.includes(initialKind)) {
+      state.commonCatManager.activeKind = initialKind;
+    } else if (validKinds.includes(state.filters.kind)) {
+      state.commonCatManager.activeKind = state.filters.kind;
+    } else {
+      state.commonCatManager.activeKind = 'marine';
+    }
+    if (initialMarineGroup) {
+      state.commonCatManager.activeMarineGroup = initialMarineGroup;
+    }
+    state.commonCatManager.search = '';
+    state.commonCatManager.editingId = null;
+    state.commonCatManager.dragFromIdx = null;
+
+    const searchInput = document.getElementById('ccm-search-input');
+    if (searchInput) searchInput.value = '';
+    document.getElementById('ccm-search-clear')?.classList.add('hidden');
+
+    const resetBtn = document.getElementById('ccm-reset-group-btn');
+    if (resetBtn) {
+      resetBtn.dataset.armed = 'false';
+      resetBtn.textContent = 'この区分を初期状態に戻す';
+    }
+
+    renderCommonCatManager();
+    document.getElementById('common-cat-manager-modal')?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeCommonCatManagerModal() {
+    document.getElementById('common-cat-manager-modal')?.classList.add('hidden');
+    state.commonCatManager.editingId = null;
+    const editorOpen = !document.getElementById('editor-modal')?.classList.contains('hidden');
+    const detailOpen = !document.getElementById('detail-modal')?.classList.contains('hidden');
+    const sheetOpen = !document.getElementById('sheet-import-modal')?.classList.contains('hidden');
+    if (!editorOpen && !detailOpen && !sheetOpen) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function renderCommonCatManager() {
+    const kind = state.commonCatManager.activeKind;
+    const marineGroup = state.commonCatManager.activeMarineGroup;
+    const isMarine = kind === 'marine';
+    const q = state.commonCatManager.search.trim().toLowerCase();
+    const isFiltering = q.length > 0;
+
+    // 1. Kind tabs
+    const kindTabsEl = document.getElementById('ccm-kind-tabs');
+    if (kindTabsEl) {
+      kindTabsEl.innerHTML = CCM_KINDS.map((k) => {
+        const cnt =
+          k.id === 'marine'
+            ? (TAXONOMY.marineCommonCategories || []).length
+            : (TAXONOMY.terrestrialCommonCategories?.[k.id] || []).length;
+        const active = kind === k.id;
+        return `<button type="button" class="ccm-kind-tab ${active ? 'active' : ''} ${k.isLand ? 'is-land' : ''}" data-ccm-kind="${escapeHtml(k.id)}" role="tab" aria-selected="${active}">${escapeHtml(k.label)} <span class="chip-sub">${cnt}</span></button>`;
+      }).join('');
+      kindTabsEl.querySelectorAll('[data-ccm-kind]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.commonCatManager.activeKind = btn.dataset.ccmKind;
+          state.commonCatManager.editingId = null;
+          renderCommonCatManager();
+        });
+      });
+    }
+
+    // 2. Marine sub-group tabs
+    const marineTabsEl = document.getElementById('ccm-marine-group-tabs');
+    if (marineTabsEl) {
+      marineTabsEl.classList.toggle('hidden', !isMarine);
+      if (isMarine) {
+        const groups = getMarineGroupsList();
+        marineTabsEl.innerHTML = groups
+          .map((g) => {
+            const cnt = (TAXONOMY.marineCommonCategories || []).filter((p) => p.group === g.id).length;
+            const active = marineGroup === g.id;
+            return `<button type="button" class="common-cat-group-tab ${active ? 'active' : ''}" data-ccm-mgroup="${escapeHtml(g.id)}" role="tab" aria-selected="${active}">${escapeHtml(g.label)} <span class="chip-sub">${cnt}</span></button>`;
+          })
+          .join('');
+        marineTabsEl.querySelectorAll('[data-ccm-mgroup]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.commonCatManager.activeMarineGroup = btn.dataset.ccmMgroup;
+            state.commonCatManager.editingId = null;
+            renderCommonCatManager();
+          });
+        });
+      }
+    }
+
+    // 3. Description & placeholder
+    const descEl = document.getElementById('ccm-section-desc');
+    const kindMeta = CCM_KINDS.find((k) => k.id === kind) || CCM_KINDS[0];
+    const fullList = getCommonCatTargetList(kind, marineGroup);
+    if (descEl) {
+      const targetLabel = isMarine ? `海の生き物・${marineGroup}` : kind;
+      descEl.textContent = `${targetLabel}（全 ${fullList.length} 項目） — ${kindMeta.desc}`;
+    }
+
+    const addNameInput = document.getElementById('ccm-add-name');
+    if (addNameInput) {
+      const sampleByKind = {
+        marine: '例: 深海魚 / 熱帯魚 / ウミウシ など',
+        動物: '例: イノシシ・シカの仲間 / クモの仲間 など',
+        昆虫: '例: ホタルの仲間 / カマキリの仲間 など',
+        植物: '例: 南国の果樹 / ビーチの草花 など',
+        鳥: '例: フクロウの仲間 / 夜の鳥 など'
+      };
+      addNameInput.placeholder = sampleByKind[kind] || '新しい分類名を入力';
+    }
+
+    // 4. Reorder hint
+    const noteEl = document.getElementById('ccm-reorder-note');
+    if (noteEl) {
+      noteEl.textContent = isFiltering
+        ? '※絞り込みをクリアするとドラッグ・↑↓で並べ替えできます'
+        : 'ドラッグ（⋮⋮）または ↑↓ で並べ替え';
+    }
+
+    // 5. Render list
+    const listEl = document.getElementById('ccm-list');
+    if (!listEl) return;
+
+    const visibleEntries = fullList
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => {
+        if (!isFiltering) return true;
+        return (
+          item.label.toLowerCase().includes(q) ||
+          (item.hint || '').toLowerCase().includes(q)
+        );
+      });
+
+    if (visibleEntries.length === 0) {
+      listEl.innerHTML = `<div class="ccm-empty">${isFiltering ? '一致する分類が見つかりません' : '分類がまだ登録されていません。上のフォームから追加できます。'}</div>`;
+      return;
+    }
+
+    const marineGroups = getMarineGroupsList();
+    listEl.innerHTML = visibleEntries
+      .map(({ item, index }) => {
+        const usedCount = countSpeciesUsingCommonCategory(kind, item.id);
+        const isEditing = state.commonCatManager.editingId === item.id;
+
+        if (isEditing) {
+          const groupSelectHtml = isMarine
+            ? `<label class="ccm-edit-inline-field">
+                <span>区分</span>
+                <select class="select" data-ccm-edit-group style="width:auto;padding:4px 8px;font-size:0.78rem;">
+                  ${marineGroups
+                    .map(
+                      (g) =>
+                        `<option value="${escapeHtml(g.id)}" ${item.group === g.id ? 'selected' : ''}>${escapeHtml(g.label)}</option>`
+                    )
+                    .join('')}
+                </select>
+              </label>`
+            : '';
+          return `
+            <div class="ccm-item is-editing" data-ccm-index="${index}" data-ccm-id="${escapeHtml(item.id)}">
+              <div class="ccm-edit-grid">
+                <input type="text" class="input" data-ccm-edit-name value="${escapeHtml(item.label)}" placeholder="分類名" />
+                <input type="text" class="input" data-ccm-edit-hint value="${escapeHtml(item.hint || '')}" placeholder="代表例・メモ（任意）" />
+              </div>
+              <div class="ccm-edit-row-2">
+                <label class="ccm-edit-inline-field">
+                  <span>並び順</span>
+                  <input type="number" class="input ccm-order-input" data-ccm-edit-order min="1" max="${fullList.length}" value="${index + 1}" />
+                  <span>/ ${fullList.length}</span>
+                </label>
+                ${groupSelectHtml}
+                <div class="ccm-edit-btns">
+                  <button type="button" class="btn btn-sm" data-ccm-cancel-edit>キャンセル</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-ccm-save-edit="${escapeHtml(item.id)}">保存</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        const canReorder = !isFiltering;
+        return `
+          <div class="ccm-item" draggable="${canReorder ? 'true' : 'false'}" data-ccm-index="${index}" data-ccm-id="${escapeHtml(item.id)}">
+            <span class="ccm-drag-handle ${canReorder ? '' : 'is-disabled'}" title="ドラッグして並べ替え" aria-hidden="true">⋮⋮</span>
+            <span class="ccm-order-badge">${index + 1}</span>
+            <div class="ccm-item-main">
+              <div class="ccm-item-title-row">
+                <span class="ccm-item-name">${escapeHtml(item.label)}</span>
+                <span class="ccm-item-count ${usedCount === 0 ? 'is-zero' : ''}">${usedCount}種</span>
+              </div>
+              ${item.hint ? `<div class="ccm-item-hint" title="${escapeHtml(item.hint)}">${escapeHtml(item.hint)}</div>` : ''}
+            </div>
+            <div class="ccm-item-actions">
+              <button type="button" class="ccm-mini-btn" data-ccm-move-up="${index}" title="1つ上へ" aria-label="1つ上へ" ${!canReorder || index === 0 ? 'disabled' : ''}>↑</button>
+              <button type="button" class="ccm-mini-btn" data-ccm-move-down="${index}" title="1つ下へ" aria-label="1つ下へ" ${!canReorder || index === fullList.length - 1 ? 'disabled' : ''}>↓</button>
+              <button type="button" class="ccm-mini-btn" data-ccm-start-edit="${escapeHtml(item.id)}" title="名前・順番を変更">編集</button>
+              <button type="button" class="ccm-mini-btn is-danger" data-ccm-delete="${escapeHtml(item.id)}" title="削除" aria-label="削除">✕</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    // Bind row button events
+    listEl.querySelectorAll('[data-ccm-move-up]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number.parseInt(btn.dataset.ccmMoveUp, 10);
+        moveCommonCategoryItem(idx, idx - 1);
+      });
+    });
+
+    listEl.querySelectorAll('[data-ccm-move-down]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number.parseInt(btn.dataset.ccmMoveDown, 10);
+        moveCommonCategoryItem(idx, idx + 1);
+      });
+    });
+
+    listEl.querySelectorAll('[data-ccm-start-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.commonCatManager.editingId = btn.dataset.ccmStartEdit;
+        renderCommonCatManager();
+        const nameInput = listEl.querySelector('[data-ccm-edit-name]');
+        if (nameInput) {
+          nameInput.focus();
+          nameInput.select();
+        }
+      });
+    });
+
+    listEl.querySelectorAll('[data-ccm-cancel-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.commonCatManager.editingId = null;
+        renderCommonCatManager();
+      });
+    });
+
+    listEl.querySelectorAll('[data-ccm-save-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const oldId = btn.dataset.ccmSaveEdit;
+        const row = btn.closest('.ccm-item');
+        const newName = row?.querySelector('[data-ccm-edit-name]')?.value || '';
+        const newHint = row?.querySelector('[data-ccm-edit-hint]')?.value || '';
+        const newOrder = row?.querySelector('[data-ccm-edit-order]')?.value || '';
+        const newGroup = row?.querySelector('[data-ccm-edit-group]')?.value || '';
+        saveCommonCategoryEdit(oldId, newName, newHint, newOrder, newGroup);
+      });
+    });
+
+    listEl.querySelectorAll('[data-ccm-edit-name], [data-ccm-edit-hint], [data-ccm-edit-order]').forEach((inp) => {
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          inp.closest('.ccm-item')?.querySelector('[data-ccm-save-edit]')?.click();
+        } else if (e.key === 'Escape') {
+          e.stopPropagation();
+          state.commonCatManager.editingId = null;
+          renderCommonCatManager();
+        }
+      });
+    });
+
+    listEl.querySelectorAll('[data-ccm-delete]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        deleteCommonCategoryItem(btn.dataset.ccmDelete);
+      });
+    });
+
+    // HTML5 Drag & Drop reordering
+    if (!isFiltering) {
+      listEl.querySelectorAll('.ccm-item[draggable="true"]').forEach((row) => {
+        row.addEventListener('dragstart', (e) => {
+          state.commonCatManager.dragFromIdx = Number.parseInt(row.dataset.ccmIndex, 10);
+          row.classList.add('is-dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(state.commonCatManager.dragFromIdx));
+          }
+        });
+        row.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          row.classList.add('is-drag-over');
+        });
+        row.addEventListener('dragleave', () => {
+          row.classList.remove('is-drag-over');
+        });
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+          row.classList.remove('is-drag-over');
+          const fromIdx = state.commonCatManager.dragFromIdx;
+          const toIdx = Number.parseInt(row.dataset.ccmIndex, 10);
+          state.commonCatManager.dragFromIdx = null;
+          if (Number.isInteger(fromIdx) && Number.isInteger(toIdx) && fromIdx !== toIdx) {
+            moveCommonCategoryItem(fromIdx, toIdx);
+          }
+        });
+        row.addEventListener('dragend', () => {
+          row.classList.remove('is-dragging');
+          listEl.querySelectorAll('.is-drag-over').forEach((el) => el.classList.remove('is-drag-over'));
+          state.commonCatManager.dragFromIdx = null;
+        });
+      });
+    }
+  }
+
+  function bindCommonCatManagerEvents() {
+    // Open from Settings Drawer
+    document.getElementById('open-common-cat-manager-btn')?.addEventListener('click', () => {
+      closeDrawer();
+      openCommonCatManagerModal();
+    });
+
+    // Open from Search Drawer
+    document.getElementById('open-common-cat-manager-from-search-btn')?.addEventListener('click', () => {
+      const kind = state.filters.kind === 'all' ? 'marine' : state.filters.kind;
+      openCommonCatManagerModal(kind);
+    });
+
+    // Open from Species Editor Modal
+    document.getElementById('open-common-cat-manager-from-editor-btn')?.addEventListener('click', () => {
+      const realm = document.getElementById('edit-realm')?.value || 'marine';
+      const selectedCat = document.getElementById('edit-category')?.value || '動物';
+      if (realm === 'marine') {
+        openCommonCatManagerModal('marine', editorCommonCategoryGroup);
+      } else {
+        openCommonCatManagerModal(selectedCat);
+      }
+    });
+
+    // Close modal
+    document.getElementById('close-common-cat-manager-btn')?.addEventListener('click', closeCommonCatManagerModal);
+    document.getElementById('ccm-done-btn')?.addEventListener('click', closeCommonCatManagerModal);
+    const modalEl = document.getElementById('common-cat-manager-modal');
+    modalEl?.addEventListener('click', (e) => {
+      if (e.target === modalEl) closeCommonCatManagerModal();
+    });
+
+    // Add form
+    document.getElementById('ccm-add-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nameInput = document.getElementById('ccm-add-name');
+      const hintInput = document.getElementById('ccm-add-hint');
+      if (addCommonCategoryItem(nameInput?.value, hintInput?.value)) {
+        if (nameInput) nameInput.value = '';
+        if (hintInput) hintInput.value = '';
+        nameInput?.focus();
+      }
+    });
+
+    // Search within modal
+    const searchInput = document.getElementById('ccm-search-input');
+    const searchClear = document.getElementById('ccm-search-clear');
+    searchInput?.addEventListener('input', (e) => {
+      state.commonCatManager.search = e.target.value;
+      searchClear?.classList.toggle('hidden', !e.target.value);
+      renderCommonCatManager();
+    });
+    searchClear?.addEventListener('click', () => {
+      state.commonCatManager.search = '';
+      if (searchInput) searchInput.value = '';
+      searchClear.classList.add('hidden');
+      renderCommonCatManager();
+    });
+
+    // Reset current group (2-step armed confirmation)
+    const resetGroupBtn = document.getElementById('ccm-reset-group-btn');
+    let resetGroupTimer = null;
+    resetGroupBtn?.addEventListener('click', () => {
+      if (resetGroupBtn.dataset.armed !== 'true') {
+        resetGroupBtn.dataset.armed = 'true';
+        resetGroupBtn.textContent = 'もう一度押すとこの区分を初期化します';
+        clearTimeout(resetGroupTimer);
+        resetGroupTimer = setTimeout(() => {
+          resetGroupBtn.dataset.armed = 'false';
+          resetGroupBtn.textContent = 'この区分を初期状態に戻す';
+        }, 3500);
+        return;
+      }
+      clearTimeout(resetGroupTimer);
+      resetGroupBtn.dataset.armed = 'false';
+      resetGroupBtn.textContent = 'この区分を初期状態に戻す';
+      resetCurrentCommonCategoryGroup();
     });
   }
 
@@ -3707,8 +4443,11 @@
     // Escape closes active modal/drawer
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || !state.unlocked) return;
+      const ccmEl = document.getElementById('common-cat-manager-modal');
       const sheetImportEl = document.getElementById('sheet-import-modal');
-      if (sheetImportEl && !sheetImportEl.classList.contains('hidden')) {
+      if (ccmEl && !ccmEl.classList.contains('hidden')) {
+        closeCommonCatManagerModal();
+      } else if (sheetImportEl && !sheetImportEl.classList.contains('hidden')) {
         sheetImportEl.classList.add('hidden');
         document.body.style.overflow = '';
       } else if (!document.getElementById('editor-modal').classList.contains('hidden')) {
@@ -3787,6 +4526,7 @@
     applyAdminModeUI();
     bindLockEvents();
     bindSettingsEvents();
+    bindCommonCatManagerEvents();
     bindMainEvents();
     initGridPinchZoom();
 
