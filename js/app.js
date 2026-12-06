@@ -2771,12 +2771,14 @@
     const zoomOutBtn = document.getElementById('grid-zoom-out-btn');
     const zoomInBtn = document.getElementById('grid-zoom-in-btn');
     if (zoomOutBtn) {
-      zoomOutBtn.disabled = clamped >= bounds.max;
+      zoomOutBtn.disabled = clamped <= bounds.min;
       zoomOutBtn.title = t('gridZoomOutTitle');
+      zoomOutBtn.setAttribute('aria-label', t('gridZoomOutTitle'));
     }
     if (zoomInBtn) {
-      zoomInBtn.disabled = clamped <= bounds.min;
+      zoomInBtn.disabled = clamped >= bounds.max;
       zoomInBtn.title = t('gridZoomInTitle');
+      zoomInBtn.setAttribute('aria-label', t('gridZoomInTitle'));
     }
 
     if (persist) {
@@ -3012,10 +3014,10 @@
     });
 
     document.getElementById('grid-zoom-out-btn')?.addEventListener('click', () => {
-      applyGridCols((state.gridCols || loadSavedGridCols()) + 1, { persist: true, announce: true });
+      applyGridCols((state.gridCols || loadSavedGridCols()) - 1, { persist: true, announce: true });
     });
     document.getElementById('grid-zoom-in-btn')?.addEventListener('click', () => {
-      applyGridCols((state.gridCols || loadSavedGridCols()) - 1, { persist: true, announce: true });
+      applyGridCols((state.gridCols || loadSavedGridCols()) + 1, { persist: true, announce: true });
     });
 
     document.getElementById('hamburger-btn').addEventListener('click', openDrawer);
