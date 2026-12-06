@@ -100,6 +100,11 @@
       editingId: null,
       dragFromIdx: null
     },
+    lightbox: {
+      items: [],
+      index: 0,
+      zoomed: false
+    },
     syncStatus: {
       text: 'ローカル保存',
       tone: 'idle',
@@ -1340,7 +1345,13 @@
         stageHtml = `<video controls playsinline src="${escapeHtml(activeMedia.src)}"></video>`;
       }
     } else {
-      stageHtml = `<img src="${escapeHtml(activeMedia.src)}" alt="${escapeHtml(activeMedia.caption || sp.name)}" />`;
+      const canZoom = activeMedia.id !== 'fallback';
+      stageHtml = canZoom
+        ? `<div class="detail-stage-zoomable" data-lightbox-open role="button" tabindex="0" aria-label="写真を拡大表示">
+            <img src="${escapeHtml(activeMedia.src)}" alt="${escapeHtml(activeMedia.caption || sp.name)}" />
+            <span class="detail-zoom-hint">🔍 タップで拡大</span>
+          </div>`
+        : `<img src="${escapeHtml(activeMedia.src)}" alt="${escapeHtml(activeMedia.caption || sp.name)}" />`;
     }
 
     const thumbsHtml = mediaList
@@ -1468,7 +1479,6 @@
           <div class="detail-name-row">
             <h3 class="${detailNameCls}">
               ${escapeHtml(localized.displayName)}
-              ${state.lang === 'ja' && sp.reading ? `<span class="detail-reading">（${escapeHtml(sp.reading)}）</span>` : ''}
             </h3>
             ${localized.isScientific && sciName ? `
               <button type="button" class="sci-tts-btn sci-tts-icon-only" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}" aria-label="${escapeHtml(sciName)}">
@@ -1483,7 +1493,7 @@
                 </button>`
               : `<div class="detail-sci">${escapeHtml(unregistered)}</div>`
             : ''}
-          ${state.lang !== 'ja' && sp.name ? `<div style="font-size:0.84rem;color:var(--text-secondary);margin-top:2px;">${escapeHtml(t('detailJpName'))}: ${escapeHtml(sp.name)}${sp.reading ? ` (${escapeHtml(sp.reading)})` : ''}</div>` : ''}
+          ${state.lang !== 'ja' && sp.name ? `<div style="font-size:0.84rem;color:var(--text-secondary);margin-top:2px;">${escapeHtml(t('detailJpName'))}: ${escapeHtml(sp.name)}</div>` : ''}
           ${sp.localName ? `<div style="font-size:0.82rem;color:var(--text-secondary);margin-top:2px;">${escapeHtml(t('detailLocalName'))}: ${escapeHtml(sp.localName)}</div>` : ''}
         </div>
       </div>
@@ -1497,15 +1507,6 @@
           <div class="info-cell-value">${escapeHtml(sp.size || unregistered)}</div>
         </div>
         <div class="info-cell">
-          <div class="info-cell-label">${escapeHtml(t('detailScientific'))}</div>
-          <div class="info-cell-value">${sciName
-            ? `<button type="button" class="sci-tts-btn sci-tts-btn-cell" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}">
-                <span>${escapeHtml(sciName)}</span>
-                <span class="sci-tts-icon">${ICONS.get('speaker')}</span>
-              </button>`
-            : `<span style="font-family:var(--font-serif);font-style:italic;">${escapeHtml(unregistered)}</span>`}</div>
-        </div>
-        <div class="info-cell" style="grid-column: 1 / -1;">
           <div class="info-cell-label">${escapeHtml(
             state.lang === 'ja'
               ? sp.realm === 'marine'
@@ -1588,6 +1589,30 @@
         </form>` : ''}
       </section>
     `;
+
+    // Tap photo to open full-screen zoom lightbox
+    const zoomTrigger = body.querySelector('[data-lightbox-open]');
+    if (zoomTrigger) {
+      const triggerLightbox = () => {
+        const imageItems = mediaList
+          .filter((m) => m && m.type !== 'video' && m.id !== 'fallback' && m.src)
+          .map((m) => ({
+            src: m.src,
+            alt: m.caption || localized.displayName || sp.name,
+            caption: m.caption || localized.displayName || sp.name
+          }));
+        if (imageItems.length === 0) return;
+        const startIdx = Math.max(0, imageItems.findIndex((item) => item.src === activeMedia.src));
+        openImageLightbox(imageItems, startIdx);
+      };
+      zoomTrigger.addEventListener('click', triggerLightbox);
+      zoomTrigger.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          triggerLightbox();
+        }
+      });
+    }
 
     // Media switcher
     body.querySelectorAll('[data-media-idx]').forEach((btn) => {
@@ -4469,9 +4494,28 @@
 
     document.getElementById('species-editor-form').addEventListener('submit', handleEditorSubmit);
 
-    // Escape closes active modal/drawer
+    // Escape & lightbox arrow keys
     window.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || !state.unlocked) return;
+      if (!state.unlocked) return;
+      const lightboxEl = document.getElementById('image-lightbox');
+      const lightboxOpen = lightboxEl && !lightboxEl.classList.contains('hidden');
+      if (lightboxOpen) {
+        if (e.key === 'Escape') {
+          closeImageLightbox();
+          return;
+        }
+        if (e.key === 'ArrowLeft') {
+          stepImageLightbox(-1);
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          stepImageLightbox(1);
+          return;
+        }
+        return;
+      }
+
+      if (e.key !== 'Escape') return;
       const ccmEl = document.getElementById('common-cat-manager-modal');
       const sheetImportEl = document.getElementById('sheet-import-modal');
       if (ccmEl && !ccmEl.classList.contains('hidden')) {
@@ -4488,6 +4532,108 @@
       } else if (document.getElementById('settings-drawer').classList.contains('open')) {
         closeDrawer();
       }
+    });
+  }
+
+  // =========================================================================
+  // Full-Screen Image Lightbox (詳細画面の写真タップ拡大)
+  // =========================================================================
+  function openImageLightbox(items, startIndex = 0) {
+    if (!Array.isArray(items) || items.length === 0) return;
+    state.lightbox.items = items;
+    state.lightbox.index = Math.max(0, Math.min(items.length - 1, startIndex));
+    state.lightbox.zoomed = false;
+    renderImageLightbox();
+    document.getElementById('image-lightbox')?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeImageLightbox() {
+    document.getElementById('image-lightbox')?.classList.add('hidden');
+    state.lightbox.zoomed = false;
+    const anyModalOpen =
+      !document.getElementById('detail-modal')?.classList.contains('hidden') ||
+      !document.getElementById('editor-modal')?.classList.contains('hidden') ||
+      !document.getElementById('common-cat-manager-modal')?.classList.contains('hidden') ||
+      !document.getElementById('sheet-import-modal')?.classList.contains('hidden');
+    if (!anyModalOpen) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function stepImageLightbox(delta) {
+    const len = state.lightbox.items.length;
+    if (len <= 1) return;
+    state.lightbox.index = (state.lightbox.index + delta + len) % len;
+    state.lightbox.zoomed = false;
+    renderImageLightbox();
+  }
+
+  function toggleImageLightboxZoom() {
+    state.lightbox.zoomed = !state.lightbox.zoomed;
+    renderImageLightbox();
+  }
+
+  function renderImageLightbox() {
+    const items = state.lightbox.items;
+    const idx = state.lightbox.index;
+    const item = items[idx];
+    if (!item) return;
+
+    const stageEl = document.getElementById('lightbox-stage');
+    const imgEl = document.getElementById('lightbox-img');
+    const captionEl = document.getElementById('lightbox-caption');
+    const counterEl = document.getElementById('lightbox-counter');
+    const zoomBtn = document.getElementById('lightbox-zoom-btn');
+    const prevBtn = document.getElementById('lightbox-prev-btn');
+    const nextBtn = document.getElementById('lightbox-next-btn');
+
+    if (imgEl) {
+      imgEl.src = item.src;
+      imgEl.alt = item.alt || '';
+    }
+    if (stageEl) {
+      stageEl.classList.toggle('is-zoomed', state.lightbox.zoomed);
+      if (!state.lightbox.zoomed) {
+        stageEl.scrollTop = 0;
+        stageEl.scrollLeft = 0;
+      }
+    }
+    if (zoomBtn) {
+      zoomBtn.textContent = state.lightbox.zoomed ? '🔍 1x' : '🔍 2x';
+    }
+    if (counterEl) {
+      counterEl.textContent = items.length > 1 ? `${idx + 1} / ${items.length}` : '';
+    }
+    if (captionEl) {
+      captionEl.textContent = item.caption || '';
+    }
+    prevBtn?.classList.toggle('hidden', items.length <= 1);
+    nextBtn?.classList.toggle('hidden', items.length <= 1);
+  }
+
+  function bindImageLightboxEvents() {
+    document.getElementById('lightbox-close-btn')?.addEventListener('click', closeImageLightbox);
+    document.getElementById('lightbox-zoom-btn')?.addEventListener('click', toggleImageLightboxZoom);
+    document.getElementById('lightbox-prev-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      stepImageLightbox(-1);
+    });
+    document.getElementById('lightbox-next-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      stepImageLightbox(1);
+    });
+    document.getElementById('lightbox-img')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleImageLightboxZoom();
+    });
+    const stageEl = document.getElementById('lightbox-stage');
+    stageEl?.addEventListener('click', (e) => {
+      if (e.target === stageEl) closeImageLightbox();
+    });
+    const boxEl = document.getElementById('image-lightbox');
+    boxEl?.addEventListener('click', (e) => {
+      if (e.target === boxEl) closeImageLightbox();
     });
   }
 
@@ -4556,6 +4702,7 @@
     bindLockEvents();
     bindSettingsEvents();
     bindCommonCatManagerEvents();
+    bindImageLightboxEvents();
     bindMainEvents();
     initGridPinchZoom();
 
