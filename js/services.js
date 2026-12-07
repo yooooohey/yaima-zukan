@@ -3387,6 +3387,118 @@ window.YAEYAMA_SERVICES = (function () {
     return speciesListToCsv(samples);
   }
 
+  const EXTERNAL_LINK_CACHE = new Map();
+  const VALID_WIKI_LANGS = new Set(['ja', 'en', 'fr', 'es', 'de', 'it', 'ru', 'pt', 'tr', 'ar', 'hi', 'zh', 'ko']);
+
+  function getExternalSpeciesSearchUrls(scientificName, lang = 'ja') {
+    const sci = String(scientificName || '').trim();
+    const wikiLang = VALID_WIKI_LANGS.has(lang) ? lang : 'ja';
+    if (!sci) {
+      return { inatUrl: '', wikiUrl: '', wikiLang };
+    }
+    return {
+      inatUrl: `https://www.inaturalist.org/taxa/search?q=${encodeURIComponent(sci)}`,
+      wikiUrl: `https://${wikiLang}.wikipedia.org/w/index.php?search=${encodeURIComponent(sci)}`,
+      wikiLang
+    };
+  }
+
+  async function resolveExternalSpeciesLinks(scientificName, lang = 'ja') {
+    const sci = String(scientificName || '').trim();
+    const base = getExternalSpeciesSearchUrls(sci, lang);
+    if (!sci) return { ...base, inatResolved: false, wikiResolved: false, wikiTitle: '' };
+
+    const cacheKey = `${sci.toLowerCase()}::${base.wikiLang}`;
+    if (EXTERNAL_LINK_CACHE.has(cacheKey)) {
+      return EXTERNAL_LINK_CACHE.get(cacheKey);
+    }
+
+    const result = {
+      inatUrl: base.inatUrl,
+      wikiUrl: base.wikiUrl,
+      wikiLang: base.wikiLang,
+      inatResolved: false,
+      wikiResolved: false,
+      wikiTitle: ''
+    };
+
+    const resolveInat = async () => {
+      try {
+        const res = await fetch(
+          `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(sci)}&rank=species,subspecies,variety,genus&per_page=5&locale=${encodeURIComponent(base.wikiLang)}`,
+          { mode: 'cors', credentials: 'omit' }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const list = Array.isArray(data?.results) ? data.results : [];
+        if (list.length === 0) return;
+        const exact =
+          list.find((r) => String(r.name || '').trim().toLowerCase() === sci.toLowerCase()) || list[0];
+        if (exact && exact.id) {
+          result.inatUrl = `https://www.inaturalist.org/taxa/${exact.id}`;
+          result.inatResolved = true;
+        }
+      } catch {}
+    };
+
+    const resolveWiki = async () => {
+      try {
+        // 1. まず英語Wikipediaを学名で引き、指定言語の langlink を優先取得
+        const enUrl =
+          `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(sci)}` +
+          `&redirects=1&prop=langlinks&lllang=${encodeURIComponent(base.wikiLang)}&format=json&origin=*`;
+        const enRes = await fetch(enUrl, { mode: 'cors', credentials: 'omit' });
+        if (enRes.ok) {
+          const enData = await enRes.json();
+          const pages = Object.values(enData?.query?.pages || {});
+          const page = pages.find((p) => p && !p.missing && p.pageid);
+          if (page) {
+            if (base.wikiLang === 'en' && page.title) {
+              result.wikiUrl = `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, '_'))}`;
+              result.wikiTitle = page.title;
+              result.wikiResolved = true;
+              return;
+            }
+            const ll = Array.isArray(page.langlinks) ? page.langlinks[0] : null;
+            if (ll && ll['*']) {
+              const targetTitle = String(ll['*']).trim();
+              result.wikiUrl = `https://${base.wikiLang}.wikipedia.org/wiki/${encodeURIComponent(targetTitle.replace(/ /g, '_'))}`;
+              result.wikiTitle = targetTitle;
+              result.wikiResolved = true;
+              return;
+            }
+            // 指定言語版がない場合は英語版記事へ直接リンク
+            if (page.title) {
+              result.wikiUrl = `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, '_'))}`;
+              result.wikiTitle = page.title;
+              result.wikiResolved = true;
+              return;
+            }
+          }
+        }
+
+        // 2. フォールバック：指定言語Wikipediaで学名検索（先頭ヒット記事へ）
+        const localUrl =
+          `https://${base.wikiLang}.wikipedia.org/w/api.php?action=query&list=search` +
+          `&srsearch=${encodeURIComponent(sci)}&srlimit=1&format=json&origin=*`;
+        const localRes = await fetch(localUrl, { mode: 'cors', credentials: 'omit' });
+        if (localRes.ok) {
+          const localData = await localRes.json();
+          const hit = localData?.query?.search?.[0];
+          if (hit && hit.title) {
+            result.wikiUrl = `https://${base.wikiLang}.wikipedia.org/wiki/${encodeURIComponent(hit.title.replace(/ /g, '_'))}`;
+            result.wikiTitle = hit.title;
+            result.wikiResolved = true;
+          }
+        }
+      } catch {}
+    };
+
+    await Promise.allSettled([resolveInat(), resolveWiki()]);
+    EXTERNAL_LINK_CACHE.set(cacheKey, result);
+    return result;
+  }
+
   return {
     inferLangCode,
     speak,
@@ -3396,6 +3508,8 @@ window.YAEYAMA_SERVICES = (function () {
     getDriveFolderUrl,
     parseGoogleDriveUrl,
     getGoogleImageSearchPageUrl,
+    getExternalSpeciesSearchUrls,
+    resolveExternalSpeciesLinks,
     fetchWikimediaCommonsPhotos,
     searchBioDatabasePhotos,
     inferClassificationsFromSources,

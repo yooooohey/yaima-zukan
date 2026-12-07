@@ -1795,6 +1795,23 @@
     const commonLabel = sp.commonCategory && I18N ? I18N.tCommonCategory(state.lang, sp.commonCategory) : sp.commonCategory;
     const unregistered = t('detailUnregistered');
     const sciName = (sp.scientificName || '').trim();
+    const extLinks = sciName ? SERVICES.getExternalSpeciesSearchUrls(sciName, state.lang) : null;
+    const extLinksHtml = extLinks
+      ? `
+        <div class="detail-ext-links" data-ext-sci="${escapeHtml(sciName)}">
+          <a class="detail-ext-link is-inat" data-ext-link="inat" href="${escapeHtml(extLinks.inatUrl)}" target="_blank" rel="noopener noreferrer" title="iNaturalistで「${escapeHtml(sciName)}」を開く" aria-label="iNaturalistで${escapeHtml(sciName)}を開く">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M3 16.8 9.2 12 4.6 5.2l7.7 4.4L18 4.5l-1.8 6.1 4.8 1.6-4.7 1.8c-1.3 3.2-4.6 5.5-8.4 5.5-1.8 0-3.5-.5-4.9-1.4v-1.3z"/>
+            </svg>
+          </a>
+          <a class="detail-ext-link is-wiki" data-ext-link="wiki" href="${escapeHtml(extLinks.wikiUrl)}" target="_blank" rel="noopener noreferrer" title="Wikipediaで「${escapeHtml(sciName)}」を開く" aria-label="Wikipediaで${escapeHtml(sciName)}を開く">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h3.2M10.4 6h3.2M17.8 6H21"/>
+              <path d="M4.6 6l3.9 12.5L12 8.2l3.5 10.3L19.4 6"/>
+            </svg>
+          </a>
+        </div>`
+      : '';
 
     body.innerHTML = `
       <!-- Multi-Media Stage (Viewing Only; edit via Edit modal) -->
@@ -1826,13 +1843,16 @@
         </div>
         <div>
           <div class="detail-name-row">
-            <h3 class="${detailNameCls}">
-              ${escapeHtml(localized.displayName)}
-            </h3>
-            ${localized.isScientific && sciName ? `
-              <button type="button" class="sci-tts-btn sci-tts-icon-only" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}" aria-label="${escapeHtml(sciName)}">
-                <span class="sci-tts-icon">${ICONS.get('speaker')}</span>
-              </button>` : ''}
+            <div class="detail-name-main">
+              <h3 class="${detailNameCls}">
+                ${escapeHtml(localized.displayName)}
+              </h3>
+              ${localized.isScientific && sciName ? `
+                <button type="button" class="sci-tts-btn sci-tts-icon-only" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}" aria-label="${escapeHtml(sciName)}">
+                  <span class="sci-tts-icon">${ICONS.get('speaker')}</span>
+                </button>` : ''}
+            </div>
+            ${extLinksHtml}
           </div>
           ${!localized.isScientific
             ? sciName
@@ -2108,6 +2128,33 @@
         showToast('コメントを削除しました');
       });
     });
+
+    // 学名から iNaturalist / Wikipedia の直接ページURLをバックグラウンド解決してリンクを更新
+    if (sciName && typeof SERVICES.resolveExternalSpeciesLinks === 'function') {
+      const targetSpId = sp.id;
+      const targetLang = state.lang;
+      SERVICES.resolveExternalSpeciesLinks(sciName, targetLang)
+        .then((resolved) => {
+          if (!resolved || state.activeSpeciesId !== targetSpId || state.lang !== targetLang) return;
+          const wrap = body.querySelector('.detail-ext-links');
+          if (!wrap || wrap.dataset.extSci !== sciName) return;
+          const inatA = wrap.querySelector('[data-ext-link="inat"]');
+          const wikiA = wrap.querySelector('[data-ext-link="wiki"]');
+          if (inatA && resolved.inatUrl) {
+            inatA.href = resolved.inatUrl;
+            if (resolved.inatResolved) {
+              inatA.title = `iNaturalistで「${sciName}」のページを開く`;
+            }
+          }
+          if (wikiA && resolved.wikiUrl) {
+            wikiA.href = resolved.wikiUrl;
+            if (resolved.wikiResolved && resolved.wikiTitle) {
+              wikiA.title = `Wikipediaで「${resolved.wikiTitle}」を開く`;
+            }
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   // =========================================================================

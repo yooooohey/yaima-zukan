@@ -3238,8 +3238,75 @@ body:not([data-admin="true"]) .admin-only {
 .detail-name-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.detail-name-main {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.detail-ext-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.detail-ext-link {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.detail-ext-link.is-inat {
+  color: #5c9100;
+}
+
+[data-theme="dark"] .detail-ext-link.is-inat {
+  color: #8fd119;
+}
+
+.detail-ext-link.is-inat:hover {
+  background: rgba(116, 172, 0, 0.14);
+  border-color: #74ac00;
+  color: #5c9100;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(116, 172, 0, 0.18);
+}
+
+[data-theme="dark"] .detail-ext-link.is-inat:hover {
+  color: #a6eb28;
+}
+
+.detail-ext-link.is-wiki {
+  color: var(--text-primary);
+}
+
+.detail-ext-link.is-wiki:hover {
+  background: var(--bg-subtle);
+  border-color: var(--text-secondary);
+  color: var(--text-primary);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.detail-ext-link:active {
+  transform: scale(0.94);
 }
 
 .sci-tts-icon-only {
