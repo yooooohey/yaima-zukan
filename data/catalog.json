@@ -141,7 +141,7 @@
         "サンゴ礁"
       ],
       "comments": [],
-      "commonCategory": "スズメダイ・熱帯魚"
+      "commonCategory": "スズメダイの仲間"
     },
     {
       "id": "ao-umigame",
@@ -220,7 +220,7 @@
       "reading": "おとひめえび",
       "localName": "サンゴ礁の掃除エビ",
       "realm": "marine",
-      "category": "甲殻類",
+      "category": "節足動物",
       "marineZone": "ベントス",
       "size": "",
       "taxonomy": {
@@ -282,7 +282,7 @@
         "マクロ撮影"
       ],
       "comments": [],
-      "commonCategory": "エビ"
+      "commonCategory": "エビ・シャコの仲間"
     },
     {
       "id": "ao-umiushi",
@@ -351,7 +351,7 @@
         "サンゴ礁"
       ],
       "comments": [],
-      "commonCategory": "ウミウシ"
+      "commonCategory": "ウミウシの仲間"
     },
     {
       "id": "ao-hitode",
@@ -421,7 +421,7 @@
         "ヒトデ"
       ],
       "comments": [],
-      "commonCategory": "ヒトデ"
+      "commonCategory": "ヒトデの仲間"
     },
     {
       "id": "kushihada-midoriishi",
@@ -491,7 +491,7 @@
         "サンゴ礁"
       ],
       "comments": [],
-      "commonCategory": "サンゴ"
+      "commonCategory": "イシサンゴの仲間"
     },
     {
       "id": "habu-kurage",
@@ -555,7 +555,7 @@
         "海水浴"
       ],
       "comments": [],
-      "commonCategory": "クラゲ"
+      "commonCategory": "クラゲの仲間"
     },
     {
       "id": "umibudou",
@@ -767,7 +767,7 @@
         "絶滅危惧種"
       ],
       "comments": [],
-      "commonCategory": "エイ"
+      "commonCategory": "サメ・エイ・ウツボ・エソの仲間"
     },
     {
       "id": "sagaribana",

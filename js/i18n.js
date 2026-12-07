@@ -1032,13 +1032,19 @@ window.YAEYAMA_I18N = (function () {
   };
 
   const CATEGORIES = {
+    海綿動物: { ja: '海綿動物', en: 'Sponges', fr: 'Éponges', es: 'Esponjas', de: 'Schwämme', it: 'Spugne', ru: 'Губки', pt: 'Esponjas', tr: 'Süngerler', ar: 'الإسفنجيات', hi: 'स्पंज', zh: '海绵动物', ko: '해면동물' },
+    刺胞動物: { ja: '刺胞動物', en: 'Cnidarians', fr: 'Cnidaires', es: 'Cnidarios', de: 'Nesseltiere', it: 'Cnidari', ru: 'Стрекающие', pt: 'Cnidários', tr: 'Knidliler', ar: 'اللاسعات', hi: 'निडेरियन', zh: '刺胞动物', ko: '자포동물' },
+    扁形動物: { ja: '扁形動物', en: 'Flatworms', fr: 'Vers plats', es: 'Platelmintos', de: 'Plattwürmer', it: 'Platelminti', ru: 'Плоские черви', pt: 'Platelmintos', tr: 'Yassı Solucanlar', ar: 'الديدان المفلطحة', hi: 'चपटे कृमि', zh: '扁形动物', ko: '편형동물' },
+    環形動物: { ja: '環形動物', en: 'Annelids', fr: 'Annélides', es: 'Anélidos', de: 'Ringelwürmer', it: 'Anellidi', ru: 'Кольчатые черви', pt: 'Anelídeos', tr: 'Halkalı Solucanlar', ar: 'الحلقيات', hi: 'एनेलिडा', zh: '环形动物', ko: '환형동물' },
+    節足動物: { ja: '節足動物', en: 'Arthropods', fr: 'Arthropodes', es: 'Artrópodos', de: 'Gliederfüßer', it: 'Artropodi', ru: 'Членистоногие', pt: 'Artrópodes', tr: 'Eklembacaklılar', ar: 'مفصليات الأرجل', hi: 'आर्थ्रोपोडा', zh: '节肢动物', ko: '절지동물' },
+    甲殻類: { ja: '甲殻類', en: 'Crustaceans', fr: 'Crustacés', es: 'Crustáceos', de: 'Krebstiere', it: 'Crostacei', ru: 'Ракообразные', pt: 'Crustáceos', tr: 'Kabuklular', ar: 'القشريات', hi: 'क्रस्टेशियन', zh: '甲壳类', ko: '갑각류' },
+    軟体動物: { ja: '軟体動物', en: 'Mollusks', fr: 'Mollusques', es: 'Moluscos', de: 'Weichtiere', it: 'Molluschi', ru: 'Моллюски', pt: 'Moluscos', tr: 'Yumuşakçalar', ar: 'الرخويات', hi: 'मोलस्क', zh: '软体动物', ko: '연체동물' },
+    触手動物: { ja: '触手動物', en: 'Bryozoans', fr: 'Bryozoaires', es: 'Briozoos', de: 'Moostierchen', it: 'Briozoi', ru: 'Мшанки', pt: 'Briozoários', tr: 'Yosun Hayvanları', ar: 'الحيوانات الحزازية', hi: 'ब्रायोज़ोआ', zh: '触手动物', ko: '촉수동물' },
+    棘皮動物: { ja: '棘皮動物', en: 'Echinoderms', fr: 'Échinodermes', es: 'Equinodermos', de: 'Stachelhäuter', it: 'Echinodermi', ru: 'Иглокожие', pt: 'Equinodermos', tr: 'Derisidikenliler', ar: 'شوكيات الجلد', hi: 'एकाइनोडर्म', zh: '棘皮动物', ko: '극피동물' },
+    原索動物: { ja: '原索動物', en: 'Tunicates', fr: 'Tuniciers', es: 'Tunicados', de: 'Manteltiere', it: 'Tunicati', ru: 'Оболочники', pt: 'Tunicados', tr: 'Tulumlular', ar: 'الغلاليات', hi: 'ट्यूनिकेट्स', zh: '原索动物', ko: '원삭동물' },
     魚類: { ja: '魚類', en: 'Fish', fr: 'Poissons', es: 'Peces', de: 'Fische', it: 'Pesci', ru: 'Рыбы', pt: 'Peixes', tr: 'Balıklar', ar: 'الأسماك', hi: 'मछलियाँ', zh: '鱼类', ko: '어류' },
     哺乳類: { ja: '哺乳類', en: 'Mammals', fr: 'Mammifères', es: 'Mamíferos', de: 'Säugetiere', it: 'Mammiferi', ru: 'Млекопитающие', pt: 'Mamíferos', tr: 'Memeliler', ar: 'الثدييات', hi: 'स्तनधारी', zh: '哺乳类', ko: '포유류' },
     爬虫類: { ja: '爬虫類', en: 'Reptiles', fr: 'Reptiles', es: 'Reptiles', de: 'Reptilien', it: 'Rettili', ru: 'Рептилии', pt: 'Répteis', tr: 'Sürüngenler', ar: 'الزواحف', hi: 'सरीसृप', zh: '爬行类', ko: '파충류' },
-    甲殻類: { ja: '甲殻類', en: 'Crustaceans', fr: 'Crustacés', es: 'Crustáceos', de: 'Krebstiere', it: 'Crostacei', ru: 'Ракообразные', pt: 'Crustáceos', tr: 'Kabuklular', ar: 'القشريات', hi: 'क्रस्टेशियन', zh: '甲壳类', ko: '갑각류' },
-    軟体動物: { ja: '軟体動物', en: 'Mollusks', fr: 'Mollusques', es: 'Moluscos', de: 'Weichtiere', it: 'Molluschi', ru: 'Моллюски', pt: 'Moluscos', tr: 'Yumuşakçalar', ar: 'الرخويات', hi: 'मोलस्क', zh: '软体动物', ko: '연체동물' },
-    棘皮動物: { ja: '棘皮動物', en: 'Echinoderms', fr: 'Échinodermes', es: 'Equinodermos', de: 'Stachelhäuter', it: 'Echinodermi', ru: 'Иглокожие', pt: 'Equinodermos', tr: 'Derisidikenliler', ar: 'شوكيات الجلد', hi: 'एकाइनोडर्म', zh: '棘皮动物', ko: '극피동물' },
-    刺胞動物: { ja: '刺胞動物', en: 'Cnidarians', fr: 'Cnidaires', es: 'Cnidarios', de: 'Nesseltiere', it: 'Cnidari', ru: 'Стрекающие', pt: 'Cnidários', tr: 'Knidliler', ar: 'اللاسعات', hi: 'निडेरियन', zh: '刺胞动物', ko: '자포동물' },
     '海藻・海草': { ja: '海藻・海草', en: 'Seaweed & Seagrass', fr: 'Algues & Herbiers', es: 'Algas y pastos marinos', de: 'Algen & Seegras', it: 'Alghe e fanerogame', ru: 'Водоросли', pt: 'Algas e ervas marinhas', tr: 'Deniz Yosunları', ar: 'الأعشاب البحرية', hi: 'समुद्री शैवाल', zh: '海藻・海草', ko: '해조·해초' },
     その他: { ja: 'その他', en: 'Other', fr: 'Autres', es: 'Otros', de: 'Sonstige', it: 'Altri', ru: 'Другие', pt: 'Outros', tr: 'Diğer', ar: 'أخرى', hi: 'अन्य', zh: '其他', ko: '기타' },
     昆虫: KINDS['昆虫'],

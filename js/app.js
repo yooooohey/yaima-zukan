@@ -26,9 +26,12 @@
     adminMode: CONFIG.storagePrefix + 'admin_mode',
     cloudSettings: CONFIG.storagePrefix + 'cloud_settings',
     commonCategories: CONFIG.storagePrefix + 'common_categories_v1',
+    marineTaxonomyMigrated: CONFIG.storagePrefix + 'marine_taxonomy_v5_migrated',
     categoryThumbnails: CONFIG.storagePrefix + 'category_thumbnails_v1',
     sortBy: CONFIG.storagePrefix + 'sort_by'
   };
+
+  const MARINE_TAXONOMY_VERSION = '2026-12-v5';
 
   // 初期プリセットの複製（区分リセット用）
   const DEFAULT_COMMON_CATEGORIES = {
@@ -231,6 +234,7 @@
   function getMarineParentCategoryForGroup(group) {
     const valid = (TAXONOMY.marineCategories || []).map((c) => c.id);
     if (valid.includes(group)) return group;
+    if (group === '甲殻類') return '節足動物';
     if (group === '軟体類・貝類') return '軟体動物';
     if (group === 'その他水生生物') return 'その他';
     return '魚類';
@@ -244,7 +248,9 @@
     if (isMarine) {
       const validGroups = (TAXONOMY.marineCategories || []).map((c) => c.id);
       let rawGroup = String(item.group || '').trim();
-      const rawParent = String(item.parentCategory || '').trim();
+      let rawParent = String(item.parentCategory || '').trim();
+      if (rawGroup === '甲殻類') rawGroup = '節足動物';
+      if (rawParent === '甲殻類') rawParent = '節足動物';
       if (rawGroup === '軟体類・貝類') {
         rawGroup = '軟体動物';
       } else if (rawGroup === 'その他水生生物') {
@@ -297,6 +303,7 @@
 
   function exportCommonCategoriesSnapshot() {
     return {
+      marineTaxonomyVersion: MARINE_TAXONOMY_VERSION,
       marine: structuredClone(TAXONOMY.marineCommonCategories || []),
       terrestrial: structuredClone(TAXONOMY.terrestrialCommonCategories || {})
     };
@@ -311,8 +318,37 @@
     if (!raw) return;
     try {
       const parsed = JSON.parse(raw);
+      if (parsed && parsed.marineTaxonomyVersion !== MARINE_TAXONOMY_VERSION) {
+        // 旧バージョンの水生生物小分類プリセットを最新のv5体系へ移行（陸生カスタム分類は維持）
+        applyCustomCommonCategories({
+          marine: structuredClone(DEFAULT_COMMON_CATEGORIES.marine),
+          terrestrial: parsed.terrestrial
+        });
+        saveCommonCategoryPresets();
+        return;
+      }
       applyCustomCommonCategories(parsed);
     } catch {}
+  }
+
+  function reclassifyMarineSpeciesList(list, { forceAll = false } = {}) {
+    if (!Array.isArray(list) || typeof SERVICES.reclassifyMarineSpecies !== 'function') {
+      return { changedCount: 0, totalMarine: 0 };
+    }
+    let changedCount = 0;
+    let totalMarine = 0;
+    list.forEach((sp) => {
+      if (!sp || sp.realm !== 'marine') return;
+      totalMarine++;
+      if (!forceAll && !SERVICES.isLegacyMarineSpecies(sp, TAXONOMY)) return;
+      const res = SERVICES.reclassifyMarineSpecies(sp, TAXONOMY);
+      if (res.changed) {
+        sp.category = res.category;
+        sp.commonCategory = res.commonCategory;
+        changedCount++;
+      }
+    });
+    return { changedCount, totalMarine };
   }
 
   function saveCategoryThumbnails() {
@@ -488,6 +524,16 @@
       }
     } else {
       state.species = structuredClone(window.YAEYAMA_INITIAL_SPECIES).map(normalizeSpeciesItem);
+    }
+
+    // 水生生物の旧分類（甲殻類・旧小分類等）を最新のv5分類体系へ自動再分類
+    const alreadyMigrated = safeStorageGet(KEYS.marineTaxonomyMigrated, '') === MARINE_TAXONOMY_VERSION;
+    const { changedCount } = reclassifyMarineSpeciesList(state.species, { forceAll: !alreadyMigrated });
+    if (changedCount > 0) {
+      safeStorageSet(KEYS.species, JSON.stringify(state.species));
+    }
+    if (!alreadyMigrated) {
+      safeStorageSet(KEYS.marineTaxonomyMigrated, MARINE_TAXONOMY_VERSION);
     }
   }
 
@@ -2384,7 +2430,7 @@
     }
 
     if (inputEl) {
-      inputEl.placeholder = '例: エイ / アジ / サメ / タコ / ヤドカリ / ウニ など';
+      inputEl.placeholder = '例: スズメダイの仲間 / ハゼの仲間 / ウミウシの仲間 など';
     }
 
     const allPresets = (TAXONOMY.marineCommonCategories || []).filter((p) => p.group === selectedAquaticCat);
@@ -4265,13 +4311,18 @@
 
   function getMarineGroupsList() {
     return TAXONOMY.marineCategories || [
-      { id: '魚類', label: '魚類' },
-      { id: '哺乳類', label: '哺乳類' },
-      { id: '爬虫類', label: '爬虫類' },
-      { id: '甲殻類', label: '甲殻類' },
-      { id: '軟体動物', label: '軟体動物' },
-      { id: '棘皮動物', label: '棘皮動物' },
+      { id: '海綿動物', label: '海綿動物' },
       { id: '刺胞動物', label: '刺胞動物' },
+      { id: '扁形動物', label: '扁形動物' },
+      { id: '環形動物', label: '環形動物' },
+      { id: '節足動物', label: '節足動物' },
+      { id: '軟体動物', label: '軟体動物' },
+      { id: '触手動物', label: '触手動物' },
+      { id: '棘皮動物', label: '棘皮動物' },
+      { id: '原索動物', label: '原索動物' },
+      { id: '魚類', label: '魚類' },
+      { id: '爬虫類', label: '爬虫類' },
+      { id: '哺乳類', label: '哺乳類' },
       { id: '海藻・海草', label: '海藻・海草' },
       { id: 'その他', label: 'その他' }
     ];
@@ -4842,6 +4893,20 @@
     document.getElementById('open-common-cat-manager-btn')?.addEventListener('click', () => {
       closeDrawer();
       openCommonCatManagerModal();
+    });
+
+    // One-click reclassify all aquatic species to the latest taxonomy
+    document.getElementById('reclassify-marine-btn')?.addEventListener('click', () => {
+      if (!state.adminMode) return;
+      const { changedCount, totalMarine } = reclassifyMarineSpeciesList(state.species, { forceAll: true });
+      if (changedCount > 0) {
+        persistSpecies();
+        renderAll();
+        updateDataSummary();
+        showToast(`水生生物 ${totalMarine}種中 ${changedCount}種を新しい中分類・小分類へ再分類しました`);
+      } else {
+        showToast(`水生生物 ${totalMarine}種はすべて最新分類に分類済みです`);
+      }
     });
 
     // Open from Search Drawer
@@ -6647,6 +6712,7 @@
       const list = Array.isArray(parsed) ? parsed : parsed?.species;
       if (Array.isArray(list) && list.length > 0) {
         state.species = list.map(normalizeSpeciesItem);
+        reclassifyMarineSpeciesList(state.species, { forceAll: false });
         renderAll();
         updateDataSummary();
       }
@@ -6677,7 +6743,17 @@
             commonCategory: r.commonCategory || localCommonBySlug.get(r.id) || getDefaultCommonCategory(r)
           })
         );
+        const dbMigratedKey = `${KEYS.marineTaxonomyMigrated}_db`;
+        const dbAlreadyMigrated = safeStorageGet(dbMigratedKey, '') === MARINE_TAXONOMY_VERSION;
+        const { changedCount } = reclassifyMarineSpeciesList(state.species, { forceAll: !dbAlreadyMigrated });
         safeStorageSet(KEYS.species, JSON.stringify(state.species));
+        if (!dbAlreadyMigrated) {
+          safeStorageSet(dbMigratedKey, MARINE_TAXONOMY_VERSION);
+        }
+        if (changedCount > 0) {
+          await SERVICES.syncPushToSupabase(state.species, state.settings);
+          showToast(`水生生物 ${changedCount}種を新しい分類へ再分類しDB同期しました`);
+        }
         renderAll();
         updateDataSummary();
         setSyncStatus('DB自動同期済', 'ok');
