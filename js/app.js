@@ -1451,7 +1451,7 @@
       });
     }
 
-    // 3. 一般的な分類（水生生物） / 分類グループ（昆虫・植物・動物・鳥）— 重複選択可
+    // 3. 小分類（水生生物） / 中分類（昆虫・植物・動物・鳥）— 重複選択可
     if (commonCatGroup && commonCatContainer) {
       const headingEl = document.getElementById('common-category-heading');
       if (headingEl) {
@@ -1459,12 +1459,12 @@
           if (isMarineOnly) {
             headingEl.textContent =
               selectedCats.length > 0
-                ? `一般的な分類（${selectedCats.join('・')}）`
-                : '一般的な分類（水生生物）';
+                ? `小分類（${selectedCats.join('・')}）`
+                : '小分類（水生生物）';
           } else if (isTerrOnly) {
-            headingEl.textContent = `分類グループ（${selectedTerrKinds.join('・')}）`;
+            headingEl.textContent = `中分類（${selectedTerrKinds.join('・')}）`;
           } else {
-            headingEl.textContent = '一般的な分類・分類グループ';
+            headingEl.textContent = '中分類・小分類';
           }
         } else {
           headingEl.textContent = isTerrOnly ? t('marineCategoryHeading') : t('marineCommonHeading');
@@ -2025,8 +2025,8 @@
           <div class="info-cell-label">${escapeHtml(
             state.lang === 'ja'
               ? sp.realm === 'marine'
-                ? '一般的な分類（水生生物）'
-                : `分類グループ（${sp.category}）`
+                ? '小分類（水生生物）'
+                : `中分類（${sp.category}）`
               : t('detailCommonCategory')
           )}</div>
           <div class="info-cell-value">${sp.commonCategory
@@ -2206,10 +2206,7 @@
         state.filters.commonCategories = [btn.dataset.jumpCommonCat];
         closeDetailModal();
         renderAll();
-        const headingLabel =
-          sp.realm === 'marine'
-            ? '一般的な分類'
-            : (sp.category === '動物' || sp.category === '昆虫' ? '体の形が似ている仲間' : '分かりやすい分類');
+        const headingLabel = sp.realm === 'marine' ? '小分類' : '中分類';
         showToast(`${headingLabel}「${btn.dataset.jumpCommonCat}」で絞り込みました`);
       });
     });
@@ -2323,7 +2320,7 @@
     const presetsBox = document.getElementById('edit-common-category-presets');
 
     if (labelEl) {
-      labelEl.textContent = `一般的な分類・${selectedAquaticCat}（候補から選択または自由入力）`;
+      labelEl.textContent = `小分類・${selectedAquaticCat}（候補から選択または自由入力）`;
     }
 
     if (inputEl) {
@@ -4199,11 +4196,11 @@
   // Common Category Manager Modal (追加・変更・並べ替え・削除・初期化)
   // =========================================================================
   const CCM_KINDS = [
-    { id: 'marine', label: '水生生物', desc: '水生生物の「一般的な分類」を分類グループごとに追加・変更・並べ替えできます。検索や登録画面の候補順にも反映されます。', isLand: false },
-    { id: '昆虫', label: '昆虫', desc: '昆虫の「体の形が似ている仲間」を追加・変更・並べ替えできます。', isLand: true },
-    { id: '植物', label: '植物', desc: '植物の「分かりやすい分類」を追加・変更・並べ替えできます。', isLand: true },
-    { id: '動物', label: '動物', desc: '動物の「体の形が似ている仲間」を追加・変更・並べ替えできます。', isLand: true },
-    { id: '鳥', label: '鳥', desc: '鳥の「分かりやすい分類」を追加・変更・並べ替えできます。', isLand: true }
+    { id: 'marine', label: '水生生物', desc: '水生生物の「小分類」を中分類ごとに追加・変更・並べ替えできます。検索や登録画面の候補順にも反映されます。', isLand: false },
+    { id: '昆虫', label: '昆虫', desc: '昆虫の「中分類」を追加・変更・並べ替えできます。', isLand: true },
+    { id: '植物', label: '植物', desc: '植物の「中分類」を追加・変更・並べ替えできます。', isLand: true },
+    { id: '動物', label: '動物', desc: '動物の「中分類」を追加・変更・並べ替えできます。', isLand: true },
+    { id: '鳥', label: '鳥', desc: '鳥の「中分類」を追加・変更・並べ替えできます。', isLand: true }
   ];
 
   function getMarineGroupsList() {
@@ -4621,7 +4618,7 @@
         if (isEditing) {
           const groupSelectHtml = isMarine
             ? `<label class="ccm-edit-inline-field">
-                <span>分類グループ</span>
+                <span>中分類</span>
                 <select class="select" data-ccm-edit-group style="width:auto;padding:4px 8px;font-size:0.78rem;">
                   ${marineGroups
                     .map(
@@ -4875,15 +4872,15 @@
     const hasValidMajor =
       curRealm === 'marine' || (curRealm === 'terrestrial' && terrestrialMajors.includes(curCat));
 
-    if (!hasValidMajor) missing.push('大区分');
+    if (!hasValidMajor) missing.push('大分類');
     if (curRealm === 'marine') {
-      if (!curCat) missing.push('分類グループ');
-      if (!curCommon) missing.push('一般的な分類');
+      if (!curCat) missing.push('中分類');
+      if (!curCommon) missing.push('小分類');
     } else if (curRealm === 'terrestrial') {
-      if (!curCommon) missing.push('分類グループ');
+      if (!curCommon) missing.push('中分類');
     } else {
-      if (!curCat) missing.push('分類グループ');
-      if (!curCommon) missing.push('一般的な分類');
+      if (!curCat) missing.push('中分類');
+      if (!curCommon) missing.push('小分類');
     }
 
     if (!hasRealImage(sp.media)) missing.push('写真');
@@ -5232,7 +5229,7 @@
   }
 
   // =========================================================================
-  // Category Thumbnail Picker Modal (大区分・分類グループ・一般的な分類のサムネイル選択)
+  // Category Thumbnail Picker Modal (大分類・中分類・小分類のサムネイル選択)
   // =========================================================================
   function getCategoryThumbItemsForCurrentView() {
     const { section, groupKind, marineGroup } = state.catThumbPicker;
@@ -5243,7 +5240,7 @@
         return {
           key: makeKindThumbKey(k.id),
           label: k.label,
-          subLabel: '大区分',
+          subLabel: '大分類',
           isLand: k.id !== 'marine',
           fallbackIcon: ICONS.get(k.icon),
           matchFn
@@ -5256,7 +5253,7 @@
         return (TAXONOMY.marineCategories || []).map((c) => ({
           key: makeMarineCatThumbKey(c.id),
           label: c.label,
-          subLabel: '分類グループ（水生生物）',
+          subLabel: '中分類（水生生物）',
           isLand: false,
           fallbackIcon: ICONS.get(c.id),
           matchFn: (sp) => sp.realm === 'marine' && sp.category === c.id
@@ -5277,7 +5274,7 @@
       ].map((item) => ({
         key: makeTerrestrialGroupThumbKey(groupKind, item.id),
         label: item.label,
-        subLabel: `分類グループ（${groupKind}）`,
+        subLabel: `中分類（${groupKind}）`,
         isLand: true,
         fallbackIcon: ICONS.get(groupKind),
         matchFn: (sp) =>
@@ -5285,7 +5282,7 @@
       }));
     }
 
-    // section === 'common' (水生生物の一般的な分類)
+    // section === 'common' (水生生物の小分類)
     const allMarinePresets = TAXONOMY.marineCommonCategories || [];
     const presetList =
       marineGroup && marineGroup !== 'all'
@@ -5313,7 +5310,7 @@
     return combined.map((item) => ({
       key: makeMarineCommonThumbKey(item.id),
       label: item.label,
-      subLabel: item.group ? `一般的な分類（${item.group}）` : '一般的な分類（水生生物）',
+      subLabel: item.group ? `小分類（${item.group}）` : '小分類（水生生物）',
       isLand: false,
       fallbackIcon: ICONS.get(item.group || '水生生物'),
       matchFn: (sp) => sp.realm === 'marine' && (sp.commonCategory || '').trim() === item.id

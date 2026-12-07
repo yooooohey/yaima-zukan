@@ -2113,45 +2113,45 @@ window.YAEYAMA_SERVICES = (function () {
     const filledFields = [];
     const sourcesUsed = new Set();
 
-    // 0. 大区分 / 分類グループ / 一般的な分類（空欄項目のみ推論して補完）
+    // 0. 大分類 / 中分類 / 小分類（空欄項目のみ推論して補完）
     if (needsMajorKind || needsCategoryGroup || needsCommonCategory) {
       const inferred = inferClassificationsFromSources(species, inat, wiki, taxMaster);
       const classSrc = inferred.source || (inat ? 'iNaturalist' : wiki ? 'Wikipedia' : '');
 
-      // 大区分
+      // 大分類
       if (needsMajorKind && inferred.realm) {
         patch.realm = inferred.realm;
         if (inferred.realm === 'terrestrial' && inferred.majorKind) {
           patch.category = inferred.majorKind;
         }
-        filledFields.push('大区分');
+        filledFields.push('大分類');
         if (classSrc) sourcesUsed.add(classSrc);
       }
 
       const effectiveRealm = patch.realm || curRealm;
 
-      // 分類グループ
+      // 中分類
       if (needsCategoryGroup) {
         if (effectiveRealm === 'marine' && !curCat && inferred.aquaticCategory) {
           patch.category = inferred.aquaticCategory;
-          filledFields.push('分類グループ');
+          filledFields.push('中分類');
           if (classSrc) sourcesUsed.add(classSrc);
         } else if (effectiveRealm === 'terrestrial' && !curCommon && inferred.terrestrialGroup) {
           patch.commonCategory = inferred.terrestrialGroup;
-          filledFields.push('分類グループ');
+          filledFields.push('中分類');
           if (classSrc) sourcesUsed.add(classSrc);
         }
       }
 
-      // 一般的な分類
+      // 小分類
       if (needsCommonCategory && !curCommon && !patch.commonCategory) {
         if (effectiveRealm === 'marine' && inferred.marineCommonCategory) {
           patch.commonCategory = inferred.marineCommonCategory;
-          filledFields.push('一般的な分類');
+          filledFields.push('小分類');
           if (classSrc) sourcesUsed.add(classSrc);
         } else if (effectiveRealm === 'terrestrial' && inferred.terrestrialGroup) {
           patch.commonCategory = inferred.terrestrialGroup;
-          filledFields.push('一般的な分類');
+          filledFields.push('小分類');
           if (classSrc) sourcesUsed.add(classSrc);
         }
       }
@@ -2766,21 +2766,24 @@ window.YAEYAMA_SERVICES = (function () {
     地方名: 'localName',
     localname: 'localName',
     dialect: 'localName',
-    // 大区分 / 種類
+    // 大分類 / 種類（旧列名: 大区分も互換対応）
+    大分類: 'realm',
     大区分: 'realm',
     区分: 'realm',
     種類: 'realm',
     海陸: 'realm',
     '海・陸': 'realm',
     realm: 'realm',
-    // 分類グループ
+    // 中分類（旧列名: 分類グループも互換対応）
+    中分類: 'category',
     分類: 'category',
     分類グループ: 'category',
     生物分類: 'category',
     カテゴリ: 'category',
     カテゴリー: 'category',
     category: 'category',
-    // 一般的な分類
+    // 小分類（旧列名: 一般的な分類も互換対応）
+    小分類: 'commonCategory',
     一般的な分類: 'commonCategory',
     一般分類: 'commonCategory',
     通称分類: 'commonCategory',
@@ -3261,9 +3264,9 @@ window.YAEYAMA_SERVICES = (function () {
     '名前',
     '読み',
     '方言名',
-    '大区分',
-    '分類',
-    '一般的な分類',
+    '大分類',
+    '中分類',
+    '小分類',
     'サイズ',
     '学名',
     '界',
