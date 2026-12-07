@@ -5,7 +5,7 @@
 
 window.YAEYAMA_CONFIG = {
   appName: '八重山生き物図鑑',
-  version: '5.7',
+  version: '5.8',
   fixedPassword: '8800', // 変更不可・端末の初回起動時のみ要求
   defaultTheme: 'light',
   defaultFontSize: 'medium',
@@ -63,83 +63,83 @@ window.YAEYAMA_TAXONOMY = {
   marineCommonCategories: [
     // 海綿動物
     ...[
-      'カイメンの仲間'
+      'カイメン'
     ].map((name) => ({ id: name, label: name, group: '海綿動物', parentCategory: '海綿動物', hint: '海綿動物' })),
     // 刺胞動物
     ...[
-      'クラゲの仲間',
-      'ウミヒドラの仲間',
-      'ウミトサカの仲間',
-      'ヤギ、イソバナの仲間',
-      'イソギンチャクの仲間',
-      'イシサンゴの仲間'
+      'クラゲ',
+      'ウミヒドラ',
+      'ウミトサカ',
+      'ヤギ、イソバナ',
+      'イソギンチャク',
+      'イシサンゴ'
     ].map((name) => ({ id: name, label: name, group: '刺胞動物', parentCategory: '刺胞動物', hint: '刺胞動物' })),
     // 扁形動物
     ...[
-      'ヒラムシの仲間'
+      'ヒラムシ'
     ].map((name) => ({ id: name, label: name, group: '扁形動物', parentCategory: '扁形動物', hint: '扁形動物' })),
     // 環形動物
     ...[
-      'ケヤリムシ・カンザシゴカイの仲間'
+      'ケヤリムシ・カンザシゴカイ'
     ].map((name) => ({ id: name, label: name, group: '環形動物', parentCategory: '環形動物', hint: '環形動物' })),
     // 節足動物
     ...[
-      'エビ・シャコの仲間',
-      'ヤドカリの仲間',
-      'カニの仲間'
+      'エビ・シャコ',
+      'ヤドカリ',
+      'カニ'
     ].map((name) => ({ id: name, label: name, group: '節足動物', parentCategory: '節足動物', hint: '節足動物' })),
     // 軟体動物
     ...[
-      '二枚貝・巻貝の仲間',
-      'ウミウシの仲間',
-      'イカ・タコの仲間'
+      '二枚貝・巻貝',
+      'ウミウシ',
+      'イカ・タコ'
     ].map((name) => ({ id: name, label: name, group: '軟体動物', parentCategory: '軟体動物', hint: '軟体動物' })),
     // 触手動物
     ...[
-      'コケムシの仲間'
+      'コケムシ'
     ].map((name) => ({ id: name, label: name, group: '触手動物', parentCategory: '触手動物', hint: '触手動物' })),
     // 棘皮動物
     ...[
-      'ウミシダの仲間',
-      'ヒトデの仲間',
-      'ウニの仲間',
-      'ナマコの仲間'
+      'ウミシダ',
+      'ヒトデ',
+      'ウニ',
+      'ナマコ'
     ].map((name) => ({ id: name, label: name, group: '棘皮動物', parentCategory: '棘皮動物', hint: '棘皮動物' })),
     // 原索動物
     ...[
-      'ホヤの仲間'
+      'ホヤ'
     ].map((name) => ({ id: name, label: name, group: '原索動物', parentCategory: '原索動物', hint: '原索動物' })),
     // 魚類
     ...[
-      'サメ・エイ・ウツボ・エソの仲間',
-      'イザリウオ・ウバウオの仲間',
-      'イットウダイ・アカマツカサ・マトウダイの仲間',
-      'ウミテング・ヨウジウオの仲間',
-      'カサゴの仲間',
-      'ハタの仲間',
-      'メギス・タナバタウオ・キントキダイの仲間',
-      'テンジクダイの仲間',
-      'タカベ・キス・キツネアマダイの仲間',
-      'アジ・ブリの仲間',
-      'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイの仲間',
-      'ヒメジの仲間',
-      'キンメダイ・ハタンポ・イスズミの仲間',
-      'ツバメウオの仲間',
-      'チョウチョウウオの仲間',
-      'キンチャクダイの仲間',
-      'タカノハダイ・イシダイ・ウマヅラハギの仲間',
-      'スズメダイの仲間',
-      'ゴンベ・タカノハダイの仲間',
-      'ベラの仲間',
-      'ブダイの仲間',
-      'ヘビギンポ・トラギス・ミシマオコゼの仲間',
-      'ギンポ・テグリの仲間',
-      'ハゼの仲間',
-      'アイゴの仲間',
-      'ハギの仲間',
-      'カマス・サバ・コバンザメ・カレイの仲間',
-      'モンガラカワハギ・カワハギの仲間',
-      'フグの仲間'
+      'サメ・エイ・ウツボ・エソ',
+      'イザリウオ・ウバウオ',
+      'イットウダイ・アカマツカサ・マトウダイ',
+      'ウミテング・ヨウジウオ',
+      'カサゴ',
+      'ハタ',
+      'メギス・タナバタウオ・キントキダイ',
+      'テンジクダイ',
+      'タカベ・キス・キツネアマダイ',
+      'アジ・ブリ',
+      'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイ',
+      'ヒメジ',
+      'キンメダイ・ハタンポ・イスズミ',
+      'ツバメウオ',
+      'チョウチョウウオ',
+      'キンチャクダイ',
+      'タカノハダイ・イシダイ・ウマヅラハギ',
+      'スズメダイ',
+      'ゴンベ・タカノハダイ',
+      'ベラ',
+      'ブダイ',
+      'ヘビギンポ・トラギス・ミシマオコゼ',
+      'ギンポ・テグリ',
+      'ハゼ',
+      'アイゴ',
+      'ハギ',
+      'カマス・サバ・コバンザメ・カレイ',
+      'モンガラカワハギ・カワハギ',
+      'フグ'
     ].map((name) => ({ id: name, label: name, group: '魚類', parentCategory: '魚類', hint: '魚類' })),
     // 爬虫類（既存維持）
     { id: 'ウミガメ', label: 'ウミガメ', group: '爬虫類', parentCategory: '爬虫類', hint: '爬虫類' },
@@ -164,27 +164,27 @@ window.YAEYAMA_TAXONOMY = {
   ],
   terrestrialCommonCategories: {
     動物: [
-      { id: 'ネコ・ケモノの仲間', label: 'ネコ・ケモノの仲間', hint: 'ヤマネコ・イノシシ・シカ・ネズミなど' },
-      { id: 'コウモリの仲間', label: 'コウモリの仲間', hint: 'ヤエヤマオオコウモリ・コキクガシラコウモリなど' },
-      { id: 'トカゲ・ヤモリの仲間', label: 'トカゲ・ヤモリの仲間', hint: 'キシノウエトカゲ・キノボリトカゲ・ヤモリなど' },
-      { id: 'ヘビの仲間', label: 'ヘビの仲間', hint: 'サキシマハブ・サキシママダラ・ヒメハブなど' },
-      { id: 'カメの仲間', label: 'カメの仲間', hint: 'セマルハコガメ・ヤエヤマイシガメなど' },
-      { id: 'カエル・イモリの仲間', label: 'カエル・イモリの仲間', hint: 'アイフィンガーガエル・ヤエヤマアオガエル・イモリなど' },
-      { id: 'カニ・ヤドカリの仲間（陸・川）', label: 'カニ・ヤドカリの仲間（陸・川）', hint: 'ヤシガニ・オカガニ・オカヤドカリなど' },
-      { id: 'クモ・サソリ・ムカデの仲間', label: 'クモ・サソリ・ムカデの仲間', hint: 'オオジョロウグモ・ヤエヤマサソリ・ムカデなど' },
+      { id: 'ネコ・ケモノ', label: 'ネコ・ケモノ', hint: 'ヤマネコ・イノシシ・シカ・ネズミなど' },
+      { id: 'コウモリ', label: 'コウモリ', hint: 'ヤエヤマオオコウモリ・コキクガシラコウモリなど' },
+      { id: 'トカゲ・ヤモリ', label: 'トカゲ・ヤモリ', hint: 'キシノウエトカゲ・キノボリトカゲ・ヤモリなど' },
+      { id: 'ヘビ', label: 'ヘビ', hint: 'サキシマハブ・サキシママダラ・ヒメハブなど' },
+      { id: 'カメ', label: 'カメ', hint: 'セマルハコガメ・ヤエヤマイシガメなど' },
+      { id: 'カエル・イモリ', label: 'カエル・イモリ', hint: 'アイフィンガーガエル・ヤエヤマアオガエル・イモリなど' },
+      { id: 'カニ・ヤドカリ（陸・川）', label: 'カニ・ヤドカリ（陸・川）', hint: 'ヤシガニ・オカガニ・オカヤドカリなど' },
+      { id: 'クモ・サソリ・ムカデ', label: 'クモ・サソリ・ムカデ', hint: 'オオジョロウグモ・ヤエヤマサソリ・ムカデなど' },
       { id: 'カタツムリ・その他の小動物', label: 'カタツムリ・その他の小動物', hint: 'マイマイ・ナメクジ・ミミズなど' }
     ],
     昆虫: [
-      { id: 'チョウの仲間', label: 'チョウの仲間', hint: 'オオゴマダラ・ツマベニチョウ・アゲハなど' },
-      { id: 'ガの仲間', label: 'ガの仲間', hint: 'ヨナグニサン・スズメガ・ヤママユなど' },
-      { id: 'トンボの仲間', label: 'トンボの仲間', hint: 'ヤンマ・ハグロトンボ・イトトンボなど' },
-      { id: 'カブトムシ・クワガタの仲間', label: 'カブトムシ・クワガタの仲間', hint: 'ヤエヤママルバネクワガタ・サキシマヒラタなど' },
-      { id: 'コガネムシ・カミキリ・甲虫の仲間', label: 'コガネムシ・カミキリ・甲虫の仲間', hint: 'ホタル・タマムシ・カミキリ・テントウムシなど' },
-      { id: 'バッタ・コオロギ・カマキリの仲間', label: 'バッタ・コオロギ・カマキリの仲間', hint: 'バッタ・キリギリス・ナナフシ・カマキリなど' },
-      { id: 'セミ・カメムシの仲間', label: 'セミ・カメムシの仲間', hint: 'イワサキクサゼミ・クマゼミ・カメムシなど' },
-      { id: 'ハチ・アリの仲間', label: 'ハチ・アリの仲間', hint: 'スズメバチ・ミツバチ・アシナガバチ・アリなど' },
-      { id: 'ハエ・アブ・カの仲間', label: 'ハエ・アブ・カの仲間', hint: 'ハナアブ・ムシヒキアブ・カなど' },
-      { id: '水生昆虫の仲間', label: '水生昆虫の仲間', hint: 'ゲンゴロウ・タガメ・アメンボなど' },
+      { id: 'チョウ', label: 'チョウ', hint: 'オオゴマダラ・ツマベニチョウ・アゲハなど' },
+      { id: 'ガ', label: 'ガ', hint: 'ヨナグニサン・スズメガ・ヤママユなど' },
+      { id: 'トンボ', label: 'トンボ', hint: 'ヤンマ・ハグロトンボ・イトトンボなど' },
+      { id: 'カブトムシ・クワガタ', label: 'カブトムシ・クワガタ', hint: 'ヤエヤママルバネクワガタ・サキシマヒラタなど' },
+      { id: 'コガネムシ・カミキリ・甲虫', label: 'コガネムシ・カミキリ・甲虫', hint: 'ホタル・タマムシ・カミキリ・テントウムシなど' },
+      { id: 'バッタ・コオロギ・カマキリ', label: 'バッタ・コオロギ・カマキリ', hint: 'バッタ・キリギリス・ナナフシ・カマキリなど' },
+      { id: 'セミ・カメムシ', label: 'セミ・カメムシ', hint: 'イワサキクサゼミ・クマゼミ・カメムシなど' },
+      { id: 'ハチ・アリ', label: 'ハチ・アリ', hint: 'スズメバチ・ミツバチ・アシナガバチ・アリなど' },
+      { id: 'ハエ・アブ・カ', label: 'ハエ・アブ・カ', hint: 'ハナアブ・ムシヒキアブ・カなど' },
+      { id: '水生昆虫', label: '水生昆虫', hint: 'ゲンゴロウ・タガメ・アメンボなど' },
       { id: 'その他の昆虫', label: 'その他の昆虫', hint: 'カゲロウ・シミ・その他の虫' }
     ],
     植物: [
@@ -192,10 +192,10 @@ window.YAEYAMA_TAXONOMY = {
       { id: '亜熱帯の森の木・高木', label: '亜熱帯の森の木・高木', hint: 'ガジュマル・サキシマスオウノキ・デイゴなど' },
       { id: '低木・花木（花が目立つ木）', label: '低木・花木（花が目立つ木）', hint: 'ハイビスカス・ブーゲンビリア・サンダンカなど' },
       { id: '草花・野草', label: '草花・野草', hint: '月桃・テッポウユリ・道端の草花など' },
-      { id: 'ランの仲間', label: 'ランの仲間', hint: 'ナリヤラン・ツルラン・着生ランなど' },
+      { id: 'ラン', label: 'ラン', hint: 'ナリヤラン・ツルラン・着生ランなど' },
       { id: 'つる植物', label: 'つる植物', hint: 'モダマ・イルカンダ・カズラ類など' },
-      { id: 'シダ・コケの仲間', label: 'シダ・コケの仲間', hint: 'ヒカゲヘゴ・オオタニワタリ・コケ類など' },
-      { id: 'ヤシ・タケ・ススキの仲間', label: 'ヤシ・タケ・ススキの仲間', hint: 'ヤエヤマヤシ・クロツグ・リュウキュウチクなど' },
+      { id: 'シダ・コケ', label: 'シダ・コケ', hint: 'ヒカゲヘゴ・オオタニワタリ・コケ類など' },
+      { id: 'ヤシ・タケ・ススキ', label: 'ヤシ・タケ・ススキ', hint: 'ヤエヤマヤシ・クロツグ・リュウキュウチクなど' },
       { id: '水辺・湿地の植物', label: '水辺・湿地の植物', hint: 'スイレン・アシ・水草など' },
       { id: '食用・薬草・果樹', label: '食用・薬草・果樹', hint: 'シークヮーサー・パパイヤ・長命草など' },
       { id: 'キノコ・菌類', label: 'キノコ・菌類', hint: 'ヤコウタケ・森のキノコなど' },
@@ -206,11 +206,11 @@ window.YAEYAMA_TAXONOMY = {
       { id: 'サギ・ツル・水辺の大きな鳥', label: 'サギ・ツル・水辺の大きな鳥', hint: 'クロサギ・アマサギ・ムラサキサギ・ズグロミゾゴイなど' },
       { id: 'シギ・チドリ（干潟・砂浜の鳥）', label: 'シギ・チドリ（干潟・砂浜の鳥）', hint: 'シロチドリ・キアシシギ・イソシギなど' },
       { id: 'カモ・カモメ・アジサシ（海・湖の鳥）', label: 'カモ・カモメ・アジサシ（海・湖の鳥）', hint: 'エリグロアジサシ・ベニアジサシ・カモ類など' },
-      { id: 'カワセミ・アカショウビンの仲間', label: 'カワセミ・アカショウビンの仲間', hint: 'リュウキュウアカショウビン・カワセミなど' },
-      { id: 'ハト・クイナの仲間', label: 'ハト・クイナの仲間', hint: 'キンバト・カラスバト・シロハラクイナなど' },
+      { id: 'カワセミ・アカショウビン', label: 'カワセミ・アカショウビン', hint: 'リュウキュウアカショウビン・カワセミなど' },
+      { id: 'ハト・クイナ', label: 'ハト・クイナ', hint: 'キンバト・カラスバト・シロハラクイナなど' },
       { id: 'カラス・ムクドリ・ヒヨドリ（中型の鳥）', label: 'カラス・ムクドリ・ヒヨドリ（中型の鳥）', hint: 'オサハシブトガラス・ヒヨドリ・シロガシラなど' },
       { id: 'スズメ・メジロ・ウグイス（小鳥）', label: 'スズメ・メジロ・ウグイス（小鳥）', hint: 'リュウキュウメジロ・サンコウチョウ・セッカなど' },
-      { id: 'ツバメ・アマツバメの仲間', label: 'ツバメ・アマツバメの仲間', hint: 'リュウキュウツバメ・アマツバメなど' },
+      { id: 'ツバメ・アマツバメ', label: 'ツバメ・アマツバメ', hint: 'リュウキュウツバメ・アマツバメなど' },
       { id: '渡り鳥・旅鳥・迷鳥', label: '渡り鳥・旅鳥・迷鳥', hint: '季節の渡り鳥・珍しい迷鳥など' },
       { id: 'その他の鳥', label: 'その他の鳥', hint: '上記以外の鳥類' }
     ]
@@ -237,7 +237,7 @@ window.YAEYAMA_INITIAL_SPECIES = [
     localName: 'カマンタ（沖縄方言）',
     realm: 'marine',
     category: '魚類',
-    commonCategory: 'サメ・エイ・ウツボ・エソの仲間',
+    commonCategory: 'サメ・エイ・ウツボ・エソ',
     marineZone: 'ネクトン',
     size: '体盤幅 3.0〜4.5m（最大約5.5m）、体重 1〜1.5トン',
     taxonomy: {
@@ -288,7 +288,7 @@ window.YAEYAMA_INITIAL_SPECIES = [
     localName: 'クマノミ',
     realm: 'marine',
     category: '魚類',
-    commonCategory: 'スズメダイの仲間',
+    commonCategory: 'スズメダイ',
     marineZone: 'ネクトン',
     size: '全長 7〜11cm',
     taxonomy: {
@@ -425,7 +425,7 @@ window.YAEYAMA_INITIAL_SPECIES = [
     localName: 'サンゴ礁の掃除エビ',
     realm: 'marine',
     category: '節足動物',
-    commonCategory: 'エビ・シャコの仲間',
+    commonCategory: 'エビ・シャコ',
     marineZone: 'ベントス',
     size: '体長 5〜7cm（触角を含めると約15cm）',
     taxonomy: {
@@ -468,7 +468,7 @@ window.YAEYAMA_INITIAL_SPECIES = [
     localName: '海の宝石',
     realm: 'marine',
     category: '軟体動物',
-    commonCategory: 'ウミウシの仲間',
+    commonCategory: 'ウミウシ',
     marineZone: 'ベントス',
     size: '体長 2〜4cm',
     taxonomy: {
@@ -511,7 +511,7 @@ window.YAEYAMA_INITIAL_SPECIES = [
     localName: 'アオヒトデ',
     realm: 'marine',
     category: '棘皮動物',
-    commonCategory: 'ヒトデの仲間',
+    commonCategory: 'ヒトデ',
     marineZone: 'ベントス',
     size: '腕の長さ（輻長）10〜18cm、直径 20〜35cm',
     taxonomy: {
@@ -554,7 +554,7 @@ window.YAEYAMA_INITIAL_SPECIES = [
     localName: 'ウル（八重山方言でサンゴ）',
     realm: 'marine',
     category: '刺胞動物',
-    commonCategory: 'イシサンゴの仲間',
+    commonCategory: 'イシサンゴ',
     marineZone: 'ベントス',
     size: '群体直径 50cm〜2.5m以上',
     taxonomy: {
@@ -597,7 +597,7 @@ window.YAEYAMA_INITIAL_SPECIES = [
     localName: 'イラ（沖縄方言で刺すクラゲの総称）',
     realm: 'marine',
     category: '刺胞動物',
-    commonCategory: 'クラゲの仲間',
+    commonCategory: 'クラゲ',
     marineZone: 'プランクトン',
     size: '傘高 10〜15cm、触手の長さ 1.5〜4m',
     taxonomy: {
@@ -682,7 +682,7 @@ window.YAEYAMA_INITIAL_SPECIES = [
     localName: 'ヤママヤー（西表方言で「山の猫」）',
     realm: 'terrestrial',
     category: '動物',
-    commonCategory: 'ネコ・ケモノの仲間',
+    commonCategory: 'ネコ・ケモノ',
     marineZone: null,
     size: '頭胴長 50〜60cm、尾長 23〜24cm、体重 3〜5kg',
     taxonomy: {
@@ -775,7 +775,7 @@ window.YAEYAMA_INITIAL_SPECIES = [
     localName: '南国の貴婦人',
     realm: 'terrestrial',
     category: '昆虫',
-    commonCategory: 'チョウの仲間',
+    commonCategory: 'チョウ',
     marineZone: null,
     size: '開張（翅を広げた幅）12〜14cm（日本最大級のチョウ）',
     taxonomy: {
@@ -869,7 +869,7 @@ window.YAEYAMA_AI_VERIFIED_DB = {
     localName: 'マッカン（八重山方言）',
     realm: 'marine',
     category: '節足動物',
-    commonCategory: 'ヤドカリの仲間',
+    commonCategory: 'ヤドカリ',
     marineZone: 'ベントス',
     size: '甲長 10〜15cm、脚を広げると最大約1m、体重 最大4kg',
     taxonomy: { kingdom: '動物界', phylum: '節足動物門', class: '軟甲綱', order: '十脚目', family: 'オカヤドカリ科', genus: 'ヤシガニ属' },
@@ -893,7 +893,7 @@ window.YAEYAMA_AI_VERIFIED_DB = {
     localName: 'クブシミ（沖縄方言）',
     realm: 'marine',
     category: '軟体動物',
-    commonCategory: 'イカ・タコの仲間',
+    commonCategory: 'イカ・タコ',
     marineZone: 'ネクトン',
     size: '外套長 最大50cm、体重 10kg前後',
     taxonomy: { kingdom: '動物界', phylum: '軟体動物門', class: '頭足綱', order: 'コウイカ目', family: 'コウイカ科', genus: 'コウイカ属' },
@@ -965,7 +965,7 @@ window.YAEYAMA_AI_VERIFIED_DB = {
     localName: 'オニヒトデ',
     realm: 'marine',
     category: '棘皮動物',
-      commonCategory: 'ヒトデの仲間',
+      commonCategory: 'ヒトデ',
     marineZone: 'ベントス',
     size: '直径 30〜50cm（腕は10〜20本前後）',
     taxonomy: { kingdom: '動物界', phylum: '棘皮動物門', class: 'ヒトデ綱', order: 'アカヒトデ目', family: 'オニヒトデ科', genus: 'オニヒトデ属' },
@@ -989,7 +989,7 @@ window.YAEYAMA_AI_VERIFIED_DB = {
     localName: 'カーブヤー（八重山方言）',
     realm: 'terrestrial',
     category: '動物',
-    commonCategory: 'コウモリの仲間',
+    commonCategory: 'コウモリ',
     marineZone: '',
     size: '前腕長 12〜14cm、翼開長 約80〜90cm、体重 350〜550g',
     taxonomy: { kingdom: '動物界', phylum: '脊索動物門', class: '哺乳綱', order: '翼手目', family: 'オオコウモリ科', genus: 'オオコウモリ属' },
@@ -1013,7 +1013,7 @@ window.YAEYAMA_AI_VERIFIED_DB = {
     localName: 'ホタル',
     realm: 'terrestrial',
     category: '昆虫',
-    commonCategory: 'コガネムシ・カミキリ・甲虫の仲間',
+    commonCategory: 'コガネムシ・カミキリ・甲虫',
     marineZone: '',
     size: '体長 約4〜5mm（日本最小級のホタル）',
     taxonomy: { kingdom: '動物界', phylum: '節足動物門', class: '昆虫綱', order: 'コウチュウ目', family: 'ホタル科', genus: 'ヒメボタル属' },
@@ -1036,7 +1036,7 @@ window.YAEYAMA_AI_VERIFIED_DB = {
     localName: 'コッカル（八重山方言）',
     realm: 'terrestrial',
     category: '鳥',
-    commonCategory: 'カワセミ・アカショウビンの仲間',
+    commonCategory: 'カワセミ・アカショウビン',
     marineZone: '',
     size: '全長 約27cm',
     taxonomy: { kingdom: '動物界', phylum: '脊索動物門', class: '鳥綱', order: 'ブッポウソウ目', family: 'カワセミ科', genus: 'ショウビン属' },
@@ -1083,7 +1083,7 @@ window.YAEYAMA_AI_VERIFIED_DB = {
     localName: 'ヤマガメ',
     realm: 'terrestrial',
     category: '動物',
-    commonCategory: 'カメの仲間',
+    commonCategory: 'カメ',
     marineZone: '',
     size: '甲長 13〜18cm',
     taxonomy: { kingdom: '動物界', phylum: '脊索動物門', class: '爬虫綱', order: 'カメ目', family: 'イシガメ科', genus: 'ハコガメ属' },

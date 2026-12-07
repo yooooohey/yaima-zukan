@@ -2071,74 +2071,74 @@ window.YAEYAMA_SERVICES = (function () {
 
       const marineRules = [
         // 海綿動物
-        { cat: '海綿動物', re: /\bPorifera\b|海綿動物|カイメン|海綿/i, pick: () => 'カイメンの仲間' },
+        { cat: '海綿動物', re: /\bPorifera\b|海綿動物|カイメン|海綿/i, pick: () => 'カイメン' },
 
         // 刺胞動物
-        { cat: '刺胞動物', re: /\b(Hydrozoa|Anthoathecata|Leptothecata|Milleporidae|Stylasteridae)\b|ヒドロ虫綱|ウミヒドラ|シロガヤ|ハネガヤ|ガヤ|アナサンゴモドキ/i, pick: () => 'ウミヒドラの仲間' },
-        { cat: '刺胞動物', re: /\b(Scyphozoa|Cubozoa|Staurozoa|Siphonophorae)\b|鉢虫綱|箱虫綱|十文字クラゲ|管クラゲ|(?<!クシ)クラゲ/i, pick: () => 'クラゲの仲間' },
-        { cat: '刺胞動物', re: /\b(Gorgoniidae|Melithaeidae|Plexauridae|Ellisellidae|Subergorgiidae|Isididae|Acanthogorgiidae|Antipatharia)\b|ヤギ目|イソバナ|ウミウチワ|ムチカラマツ|ウミカラマツ|トゲトサカ|フトヤギ|ホソヤギ|ヤギ/i, pick: () => 'ヤギ、イソバナの仲間' },
-        { cat: '刺胞動物', re: /\b(Alcyoniidae|Nephtheidae|Xeniidae|Clavulariidae|Sarcophyton|Sinularia|Lobophytum|Dendronephthya)\b|ウミトサカ|ウミキノコ|チヂミトサカ|ウミアザミ|ソフトコーラル|ハナヅタ/i, pick: () => 'ウミトサカの仲間' },
-        { cat: '刺胞動物', re: /\b(Actiniaria|Corallimorpharia|Ceriantharia|Zoantharia)\b|イソギンチャク目|イソギンチャク|スナギンチャク|ハナギンチャク/i, pick: () => 'イソギンチャクの仲間' },
-        { cat: '刺胞動物', re: /\b(Scleractinia|Acroporidae|Poritidae|Pocilloporidae|Merulinidae|Faviidae|Fungiidae|Euphylliidae|Dendrophylliidae)\b|イシサンゴ目|イシサンゴ|ミドリイシ|ハマサンゴ|ハナヤサイサンゴ|キクメイシ|クサビライシ|テーブルサンゴ|サンゴ/i, pick: () => 'イシサンゴの仲間' },
+        { cat: '刺胞動物', re: /\b(Hydrozoa|Anthoathecata|Leptothecata|Milleporidae|Stylasteridae)\b|ヒドロ虫綱|ウミヒドラ|シロガヤ|ハネガヤ|ガヤ|アナサンゴモドキ/i, pick: () => 'ウミヒドラ' },
+        { cat: '刺胞動物', re: /\b(Scyphozoa|Cubozoa|Staurozoa|Siphonophorae)\b|鉢虫綱|箱虫綱|十文字クラゲ|管クラゲ|(?<!クシ)クラゲ/i, pick: () => 'クラゲ' },
+        { cat: '刺胞動物', re: /\b(Gorgoniidae|Melithaeidae|Plexauridae|Ellisellidae|Subergorgiidae|Isididae|Acanthogorgiidae|Antipatharia)\b|ヤギ目|イソバナ|ウミウチワ|ムチカラマツ|ウミカラマツ|トゲトサカ|フトヤギ|ホソヤギ|ヤギ/i, pick: () => 'ヤギ、イソバナ' },
+        { cat: '刺胞動物', re: /\b(Alcyoniidae|Nephtheidae|Xeniidae|Clavulariidae|Sarcophyton|Sinularia|Lobophytum|Dendronephthya)\b|ウミトサカ|ウミキノコ|チヂミトサカ|ウミアザミ|ソフトコーラル|ハナヅタ/i, pick: () => 'ウミトサカ' },
+        { cat: '刺胞動物', re: /\b(Actiniaria|Corallimorpharia|Ceriantharia|Zoantharia)\b|イソギンチャク目|イソギンチャク|スナギンチャク|ハナギンチャク/i, pick: () => 'イソギンチャク' },
+        { cat: '刺胞動物', re: /\b(Scleractinia|Acroporidae|Poritidae|Pocilloporidae|Merulinidae|Faviidae|Fungiidae|Euphylliidae|Dendrophylliidae)\b|イシサンゴ目|イシサンゴ|ミドリイシ|ハマサンゴ|ハナヤサイサンゴ|キクメイシ|クサビライシ|テーブルサンゴ|サンゴ/i, pick: () => 'イシサンゴ' },
 
         // 扁形動物
-        { cat: '扁形動物', re: /\b(Platyhelminthes|Polycladida|Pseudocerotidae)\b|扁形動物|多岐腸目|ヒラムシ/i, pick: () => 'ヒラムシの仲間' },
+        { cat: '扁形動物', re: /\b(Platyhelminthes|Polycladida|Pseudocerotidae)\b|扁形動物|多岐腸目|ヒラムシ/i, pick: () => 'ヒラムシ' },
 
         // 環形動物
-        { cat: '環形動物', re: /\b(Annelida|Polychaeta|Sabellidae|Serpulidae|Spirobranchus)\b|環形動物|多毛綱|ケヤリムシ|ケヤリ|カンザシゴカイ|イバラカンザシ|ゴカイ|ウミケムシ/i, pick: () => 'ケヤリムシ・カンザシゴカイの仲間' },
+        { cat: '環形動物', re: /\b(Annelida|Polychaeta|Sabellidae|Serpulidae|Spirobranchus)\b|環形動物|多毛綱|ケヤリムシ|ケヤリ|カンザシゴカイ|イバラカンザシ|ゴカイ|ウミケムシ/i, pick: () => 'ケヤリムシ・カンザシゴカイ' },
 
         // 節足動物（旧：甲殻類）
-        { cat: '節足動物', re: /\b(Paguroidea|Diogenidae|Paguridae|Coenobitidae|Porcellanidae|Galatheidae|Chirostylidae|Birgus)\b|ヤドカリ|ヤシガニ|カニダマシ|コシオリエビ/i, pick: () => 'ヤドカリの仲間' },
-        { cat: '節足動物', re: /\b(Brachyura|Portunidae|Xanthidae|Majidae|Ocypodidae|Grapsidae|Calappidae|Trapeziidae|Dromiidae)\b|短尾下目|カニ下目|ワタリガニ|ガザミ|カニ|ガニ/i, pick: () => 'カニの仲間' },
-        { cat: '節足動物', re: /\b(Caridea|Dendrobranchiata|Stenopodidea|Stomatopoda|Palinuridae|Scyllaridae|Penaeidae|Alpheidae|Palaemonidae|Hippolytidae|Rhynchocinetidae|Odontodactylidae|Astacidea|Cirripedia)\b|コエビ下目|シャコ目|エビ|シャコ|イセエビ|セミエビ|ザリガニ|フジツボ/i, pick: () => 'エビ・シャコの仲間' },
+        { cat: '節足動物', re: /\b(Paguroidea|Diogenidae|Paguridae|Coenobitidae|Porcellanidae|Galatheidae|Chirostylidae|Birgus)\b|ヤドカリ|ヤシガニ|カニダマシ|コシオリエビ/i, pick: () => 'ヤドカリ' },
+        { cat: '節足動物', re: /\b(Brachyura|Portunidae|Xanthidae|Majidae|Ocypodidae|Grapsidae|Calappidae|Trapeziidae|Dromiidae)\b|短尾下目|カニ下目|ワタリガニ|ガザミ|カニ|ガニ/i, pick: () => 'カニ' },
+        { cat: '節足動物', re: /\b(Caridea|Dendrobranchiata|Stenopodidea|Stomatopoda|Palinuridae|Scyllaridae|Penaeidae|Alpheidae|Palaemonidae|Hippolytidae|Rhynchocinetidae|Odontodactylidae|Astacidea|Cirripedia)\b|コエビ下目|シャコ目|エビ|シャコ|イセエビ|セミエビ|ザリガニ|フジツボ/i, pick: () => 'エビ・シャコ' },
 
         // 軟体動物
-        { cat: '軟体動物', re: /\b(Nudibranchia|Sacoglossa|Cephalaspidea|Anaspidea|Pleurobranchomorpha|Chromodorididae|Phyllidiidae|Dorididae|Flabellinidae|Facelinidae|Polyceridae|Aplysiidae)\b|裸鰓目|嚢舌目|頭楯目|アメフラシ|ウミウシ|ウミコチョウ/i, pick: () => 'ウミウシの仲間' },
-        { cat: '軟体動物', re: /\b(Cephalopoda|Octopoda|Decapodiformes|Sepiida|Teuthida|Myopsida|Oegopsida|Octopodidae|Sepiidae|Loliginidae|Ommastrephidae|Nautilidae)\b|頭足綱|タコ目|コウイカ目|ツツイカ目|イカ|タコ|コブシメ|オウムガイ/i, pick: () => 'イカ・タコの仲間' },
-        { cat: '軟体動物', re: /\b(Bivalvia|Gastropoda|Polyplacophora|Tridacninae|Cypraeidae|Conidae|Haliotidae|Turbinidae|Ostreidae|Mytilidae|Veneridae|Pectinidae|Ovulidae|Strombidae|Muricidae)\b|二枚貝|巻貝|腹足綱|多板綱|シャコガイ|タカラガイ|イモガイ|ウミウサギ|アワビ|サザエ|アサリ|ハマグリ|カキ|シジミ|マテガイ|タニシ|ツブ|バイ|ニナ|ヒザラガイ|貝/i, pick: () => '二枚貝・巻貝の仲間' },
+        { cat: '軟体動物', re: /\b(Nudibranchia|Sacoglossa|Cephalaspidea|Anaspidea|Pleurobranchomorpha|Chromodorididae|Phyllidiidae|Dorididae|Flabellinidae|Facelinidae|Polyceridae|Aplysiidae)\b|裸鰓目|嚢舌目|頭楯目|アメフラシ|ウミウシ|ウミコチョウ/i, pick: () => 'ウミウシ' },
+        { cat: '軟体動物', re: /\b(Cephalopoda|Octopoda|Decapodiformes|Sepiida|Teuthida|Myopsida|Oegopsida|Octopodidae|Sepiidae|Loliginidae|Ommastrephidae|Nautilidae)\b|頭足綱|タコ目|コウイカ目|ツツイカ目|イカ|タコ|コブシメ|オウムガイ/i, pick: () => 'イカ・タコ' },
+        { cat: '軟体動物', re: /\b(Bivalvia|Gastropoda|Polyplacophora|Tridacninae|Cypraeidae|Conidae|Haliotidae|Turbinidae|Ostreidae|Mytilidae|Veneridae|Pectinidae|Ovulidae|Strombidae|Muricidae)\b|二枚貝|巻貝|腹足綱|多板綱|シャコガイ|タカラガイ|イモガイ|ウミウサギ|アワビ|サザエ|アサリ|ハマグリ|カキ|シジミ|マテガイ|タニシ|ツブ|バイ|ニナ|ヒザラガイ|貝/i, pick: () => '二枚貝・巻貝' },
 
         // 触手動物
-        { cat: '触手動物', re: /\b(Bryozoa|Ectoprocta|Brachiopoda|Phoronida)\b|触手動物|外肛動物|苔虫|コケムシ|ホウキムシ|シャミセンガイ/i, pick: () => 'コケムシの仲間' },
+        { cat: '触手動物', re: /\b(Bryozoa|Ectoprocta|Brachiopoda|Phoronida)\b|触手動物|外肛動物|苔虫|コケムシ|ホウキムシ|シャミセンガイ/i, pick: () => 'コケムシ' },
 
         // 棘皮動物
-        { cat: '棘皮動物', re: /\b(Crinoidea|Comatulida)\b|ウミユリ綱|ウミシダ/i, pick: () => 'ウミシダの仲間' },
-        { cat: '棘皮動物', re: /\b(Asteroidea|Ophiuroidea)\b|ヒトデ綱|クモヒトデ綱|ヒトデ|クモヒトデ/i, pick: () => 'ヒトデの仲間' },
-        { cat: '棘皮動物', re: /\bEchinoidea\b|ウニ綱|ウニ|ガンガゼ|タコノマクラ|カシパン/i, pick: () => 'ウニの仲間' },
-        { cat: '棘皮動物', re: /\bHolothuroidea\b|ナマコ綱|ナマコ/i, pick: () => 'ナマコの仲間' },
+        { cat: '棘皮動物', re: /\b(Crinoidea|Comatulida)\b|ウミユリ綱|ウミシダ/i, pick: () => 'ウミシダ' },
+        { cat: '棘皮動物', re: /\b(Asteroidea|Ophiuroidea)\b|ヒトデ綱|クモヒトデ綱|ヒトデ|クモヒトデ/i, pick: () => 'ヒトデ' },
+        { cat: '棘皮動物', re: /\bEchinoidea\b|ウニ綱|ウニ|ガンガゼ|タコノマクラ|カシパン/i, pick: () => 'ウニ' },
+        { cat: '棘皮動物', re: /\bHolothuroidea\b|ナマコ綱|ナマコ/i, pick: () => 'ナマコ' },
 
         // 原索動物
-        { cat: '原索動物', re: /\b(Tunicata|Urochordata|Ascidiacea|Thaliacea|Cephalochordata)\b|尾索動物|原索動物|ホヤ綱|ホヤ|サルパ/i, pick: () => 'ホヤの仲間' },
+        { cat: '原索動物', re: /\b(Tunicata|Urochordata|Ascidiacea|Thaliacea|Cephalochordata)\b|尾索動物|原索動物|ホヤ綱|ホヤ|サルパ/i, pick: () => 'ホヤ' },
 
         // 魚類（29小分類 — 特異的な科・種を先に判定）
-        { cat: '魚類', re: /\b(Chondrichthyes|Elasmobranchii|Selachimorpha|Batoidea|Myliobatiformes|Carcharhiniformes|Orectolobiformes|Lamniformes|Squaliformes|Rajiformes|Torpediniformes|Mobulidae|Dasyatidae|Sphyrnidae|Muraenidae|Synodontidae|Ophichthidae|Congridae|Anguillidae|Muraenesocidae)\b|軟骨魚綱|サメ|ザメ|フカ|エイ|マンタ|カスベ|ウツボ|エソ|アナゴ|チンアナゴ|ウナギ|ハモ/i, pick: () => 'サメ・エイ・ウツボ・エソの仲間' },
-        { cat: '魚類', re: /\b(Antennariidae|Lophiiformes|Lophiidae|Gobiesocidae)\b|アンコウ目|カエルアンコウ科|カエルアンコウ|イザリウオ|ウバウオ|アンコウ/i, pick: () => 'イザリウオ・ウバウオの仲間' },
-        { cat: '魚類', re: /\b(Holocentridae|Zeidae|Zeiformes)\b|イットウダイ科|マトウダイ科|イットウダイ|アカマツカサ|マツカサ|エビスダイ|マトウダイ/i, pick: () => 'イットウダイ・アカマツカサ・マトウダイの仲間' },
-        { cat: '魚類', re: /\b(Syngnathiformes|Syngnathidae|Pegasidae|Solenostomidae|Fistulariidae|Aulostomidae|Centriscidae)\b|ヨウジウオ科|ウミテング科|カミソリウオ科|ヤガラ科|ヘコアユ科|ウミテング|ヨウジウオ|タツノオトシゴ|シーホース|カミソリウオ|ニシキフウライウオ|ヤガラ|ヘコアユ/i, pick: () => 'ウミテング・ヨウジウオの仲間' },
-        { cat: '魚類', re: /\b(Tripterygiidae|Pinguipedidae|Uranoscopidae|Trichonotidae)\b|ヘビギンポ科|トラギス科|ミシマオコゼ科|ヘビギンポ|トラギス|ミシマオコゼ|メガネウオ/i, pick: () => 'ヘビギンポ・トラギス・ミシマオコゼの仲間' },
-        { cat: '魚類', re: /\b(Blenniidae|Callionymidae|Chaenopsidae|Clinidae)\b|イソギンポ科|ネズッポ科|コケギンポ科|ギンポ|カエルウオ|テグリ|ヤマドリ|ネズミゴチ/i, pick: () => 'ギンポ・テグリの仲間' },
-        { cat: '魚類', re: /\b(Gobiidae|Oxudercidae|Microdesmidae|Ptereleotridae|Eleotridae)\b|ハゼ科|クロユリハゼ科|オオメワラスボ科|カワアナゴ科|ハゼ|ネジリンボウ|ダルマハゼ/i, pick: () => 'ハゼの仲間' },
-        { cat: '魚類', re: /\b(Scorpaenidae|Synanceiidae|Tetrarogidae|Sebastidae|Platycephalidae|Triglidae|Dactylopteridae|Caracanthidae|Aploactinidae|Hexagrammidae|Cottidae)\b|フサカサゴ科|オニオコゼ科|メバル科|コチ科|ホウボウ科|(?<!タ)カサゴ|ミノカサゴ|オコゼ|ハオコゼ|メバル|ソイ|メヌケ|キンキ|コチ|メゴチ|ホウボウ|アイナメ|ホッケ|カジカ/i, pick: () => 'カサゴの仲間' },
-        { cat: '魚類', re: /\b(Pseudochromidae|Plesiopidae|Priacanthidae|Opistognathidae)\b|メギス科|タナバタウオ科|キントキダイ科|アゴアマダイ科|メギス|ニセスズメ|タナバタウオ|キントキダイ|キントキ|ジョーフィッシュ|アゴアマダイ/i, pick: () => 'メギス・タナバタウオ・キントキダイの仲間' },
-        { cat: '魚類', re: /\b(Serranidae|Epinephelidae|Anthiadinae)\b|ハタ科|ハタ(?!ゴ|タテ|ンポ)|ミーバイ|ハナダイ|ハナゴイ|サクラダイ|スジアラ|ヌノサラシ/i, pick: () => 'ハタの仲間' },
-        { cat: '魚類', re: /\bApogonidae\b|テンジクダイ科|テンジクダイ|イシモチ/i, pick: () => 'テンジクダイの仲間' },
-        { cat: '魚類', re: /\b(Labracoglossidae|Sillaginidae|Malacanthidae|Branchiostegidae)\b|タカベ科|キス科|キツネアマダイ科|アマダイ科|タカベ|シロギス|(?<!ウ)キス|キツネアマダイ|サンゴアマダイ|アマダイ/i, pick: () => 'タカベ・キス・キツネアマダイの仲間' },
-        { cat: '魚類', re: /\b(Carangidae|Coryphaenidae|Rachycentridae)\b|アジ科|アジ|ヒラアジ|カイワリ|ブリ|カンパチ|ヒラマサ|シイラ/i, pick: () => 'アジ・ブリの仲間' },
-        { cat: '魚類', re: /\b(Oplegnathidae)\b|イシダイ科|イシダイ|イシガキダイ|ウマヅラハギ/i, pick: () => 'タカノハダイ・イシダイ・ウマヅラハギの仲間' },
-        { cat: '魚類', re: /\b(Cirrhitidae|Cheilodactylidae|Latridae)\b|ゴンベ科|タカノハダイ科|ゴンベ|タカノハダイ|ミギマキ/i, pick: () => 'ゴンベ・タカノハダイの仲間' },
-        { cat: '魚類', re: /\b(Pomacentridae|Amphiprion|Chromis|Dascyllus|Pomacentrus|Abudefduf|Chrysiptera)\b|スズメダイ科|スズメダイ|クマノミ|オヤビッチャ/i, pick: () => 'スズメダイの仲間' },
-        { cat: '魚類', re: /\b(Pomacanthidae)\b|キンチャクダイ科|キンチャクダイ|ヤッコ|ウズマキ/i, pick: () => 'キンチャクダイの仲間' },
-        { cat: '魚類', re: /\b(Chaetodontidae)\b|チョウチョウウオ科|チョウチョウウオ|ハタタテダイ|フエヤッコダイ/i, pick: () => 'チョウチョウウオの仲間' },
-        { cat: '魚類', re: /\b(Ephippidae|Platax)\b|マンジュウダイ科|ツバメウオ|アカククリ/i, pick: () => 'ツバメウオの仲間' },
-        { cat: '魚類', re: /\b(Berycidae|Pempheridae|Kyphosidae|Girellidae|Microcanthidae|Monodactylidae)\b|キンメダイ科|ハタンポ科|イスズミ科|メジナ科|カゴカキダイ科|キンメダイ|ハタンポ|イスズミ|テンジクイサキ|メジナ|カゴカキダイ/i, pick: () => 'キンメダイ・ハタンポ・イスズミの仲間' },
-        { cat: '魚類', re: /\bMullidae\b|ヒメジ科|ヒメジ|オジサン/i, pick: () => 'ヒメジの仲間' },
-        { cat: '魚類', re: /\b(Lutjanidae|Caesionidae|Haemulidae|Lethrinidae|Nemipteridae|Sparidae)\b|フエダイ科|タカサゴ科|イサキ科|フエフキダイ科|イトヨリダイ科|タイ科|フエダイ|タカサゴ|グルクン|クマササハナムロ|ウメイロ|イサキ|コショウダイ|フエフキダイ|フエフキ|タマン|ノコギリダイ|イトヨリ|タマガシラ|チビキ|タイ(?!マイ|ワン)/i, pick: () => 'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイの仲間' },
-        { cat: '魚類', re: /\b(Scaridae|Scarinae|Scarus|Chlorurus|Bolbometopon|Cetoscarus)\b|ブダイ科|ブダイ|イラブチャー/i, pick: () => 'ブダイの仲間' },
-        { cat: '魚類', re: /\bLabridae\b|ベラ科|ベラ|モチノウオ|ナポレオン|キュウセン|イラ|コブダイ/i, pick: () => 'ベラの仲間' },
-        { cat: '魚類', re: /\b(Siganidae|Siganus)\b|アイゴ科|アイゴ|カーエー/i, pick: () => 'アイゴの仲間' },
-        { cat: '魚類', re: /\b(Balistidae|Monacanthidae)\b|モンガラカワハギ科|カワハギ科|モンガラカワハギ|モンガラ|カワハギ|アミメハギ|ソウシハギ|ノコギリハギ/i, pick: () => 'モンガラカワハギ・カワハギの仲間' },
-        { cat: '魚類', re: /\b(Acanthuridae|Zanclidae)\b|ニザダイ科|ツノダシ科|ニザダイ|ツノダシ|テングハギ|ハギ/i, pick: () => 'ハギの仲間' },
-        { cat: '魚類', re: /\b(Sphyraenidae|Scombridae|Istiophoridae|Xiphiidae|Echeneidae|Bothidae|Paralichthyidae|Pleuronectidae|Soleidae|Cynoglossidae|Trichiuridae|Belonidae|Exocoetidae)\b|カマス科|サバ科|マカジキ科|メカジキ科|コバンザメ科|ダルマガレイ科|ヒラメ科|カレイ科|ウシノシタ科|タチウオ科|ダツ科|トビウオ科|カマス|サバ|マグロ|カツオ|サワラ|ツナ|カジキ|コバンザメ|カレイ|ヒラメ|ウシノシタ|シタビラメ|タチウオ|ダツ|トビウオ/i, pick: () => 'カマス・サバ・コバンザメ・カレイの仲間' },
-        { cat: '魚類', re: /\b(Tetraodontidae|Diodontidae|Ostraciidae|Molidae|Tetraodontiformes)\b|フグ目|フグ科|ハリセンボン科|ハコフグ科|マンボウ科|フグ|ハリセンボン|ハコフグ|キタマクラ|マンボウ/i, pick: () => 'フグの仲間' },
+        { cat: '魚類', re: /\b(Chondrichthyes|Elasmobranchii|Selachimorpha|Batoidea|Myliobatiformes|Carcharhiniformes|Orectolobiformes|Lamniformes|Squaliformes|Rajiformes|Torpediniformes|Mobulidae|Dasyatidae|Sphyrnidae|Muraenidae|Synodontidae|Ophichthidae|Congridae|Anguillidae|Muraenesocidae)\b|軟骨魚綱|サメ|ザメ|フカ|エイ|マンタ|カスベ|ウツボ|エソ|アナゴ|チンアナゴ|ウナギ|ハモ/i, pick: () => 'サメ・エイ・ウツボ・エソ' },
+        { cat: '魚類', re: /\b(Antennariidae|Lophiiformes|Lophiidae|Gobiesocidae)\b|アンコウ目|カエルアンコウ科|カエルアンコウ|イザリウオ|ウバウオ|アンコウ/i, pick: () => 'イザリウオ・ウバウオ' },
+        { cat: '魚類', re: /\b(Holocentridae|Zeidae|Zeiformes)\b|イットウダイ科|マトウダイ科|イットウダイ|アカマツカサ|マツカサ|エビスダイ|マトウダイ/i, pick: () => 'イットウダイ・アカマツカサ・マトウダイ' },
+        { cat: '魚類', re: /\b(Syngnathiformes|Syngnathidae|Pegasidae|Solenostomidae|Fistulariidae|Aulostomidae|Centriscidae)\b|ヨウジウオ科|ウミテング科|カミソリウオ科|ヤガラ科|ヘコアユ科|ウミテング|ヨウジウオ|タツノオトシゴ|シーホース|カミソリウオ|ニシキフウライウオ|ヤガラ|ヘコアユ/i, pick: () => 'ウミテング・ヨウジウオ' },
+        { cat: '魚類', re: /\b(Tripterygiidae|Pinguipedidae|Uranoscopidae|Trichonotidae)\b|ヘビギンポ科|トラギス科|ミシマオコゼ科|ヘビギンポ|トラギス|ミシマオコゼ|メガネウオ/i, pick: () => 'ヘビギンポ・トラギス・ミシマオコゼ' },
+        { cat: '魚類', re: /\b(Blenniidae|Callionymidae|Chaenopsidae|Clinidae)\b|イソギンポ科|ネズッポ科|コケギンポ科|ギンポ|カエルウオ|テグリ|ヤマドリ|ネズミゴチ/i, pick: () => 'ギンポ・テグリ' },
+        { cat: '魚類', re: /\b(Gobiidae|Oxudercidae|Microdesmidae|Ptereleotridae|Eleotridae)\b|ハゼ科|クロユリハゼ科|オオメワラスボ科|カワアナゴ科|ハゼ|ネジリンボウ|ダルマハゼ/i, pick: () => 'ハゼ' },
+        { cat: '魚類', re: /\b(Scorpaenidae|Synanceiidae|Tetrarogidae|Sebastidae|Platycephalidae|Triglidae|Dactylopteridae|Caracanthidae|Aploactinidae|Hexagrammidae|Cottidae)\b|フサカサゴ科|オニオコゼ科|メバル科|コチ科|ホウボウ科|(?<!タ)カサゴ|ミノカサゴ|オコゼ|ハオコゼ|メバル|ソイ|メヌケ|キンキ|コチ|メゴチ|ホウボウ|アイナメ|ホッケ|カジカ/i, pick: () => 'カサゴ' },
+        { cat: '魚類', re: /\b(Pseudochromidae|Plesiopidae|Priacanthidae|Opistognathidae)\b|メギス科|タナバタウオ科|キントキダイ科|アゴアマダイ科|メギス|ニセスズメ|タナバタウオ|キントキダイ|キントキ|ジョーフィッシュ|アゴアマダイ/i, pick: () => 'メギス・タナバタウオ・キントキダイ' },
+        { cat: '魚類', re: /\b(Serranidae|Epinephelidae|Anthiadinae)\b|ハタ科|ハタ(?!ゴ|タテ|ンポ)|ミーバイ|ハナダイ|ハナゴイ|サクラダイ|スジアラ|ヌノサラシ/i, pick: () => 'ハタ' },
+        { cat: '魚類', re: /\bApogonidae\b|テンジクダイ科|テンジクダイ|イシモチ/i, pick: () => 'テンジクダイ' },
+        { cat: '魚類', re: /\b(Labracoglossidae|Sillaginidae|Malacanthidae|Branchiostegidae)\b|タカベ科|キス科|キツネアマダイ科|アマダイ科|タカベ|シロギス|(?<!ウ)キス|キツネアマダイ|サンゴアマダイ|アマダイ/i, pick: () => 'タカベ・キス・キツネアマダイ' },
+        { cat: '魚類', re: /\b(Carangidae|Coryphaenidae|Rachycentridae)\b|アジ科|アジ|ヒラアジ|カイワリ|ブリ|カンパチ|ヒラマサ|シイラ/i, pick: () => 'アジ・ブリ' },
+        { cat: '魚類', re: /\b(Oplegnathidae)\b|イシダイ科|イシダイ|イシガキダイ|ウマヅラハギ/i, pick: () => 'タカノハダイ・イシダイ・ウマヅラハギ' },
+        { cat: '魚類', re: /\b(Cirrhitidae|Cheilodactylidae|Latridae)\b|ゴンベ科|タカノハダイ科|ゴンベ|タカノハダイ|ミギマキ/i, pick: () => 'ゴンベ・タカノハダイ' },
+        { cat: '魚類', re: /\b(Pomacentridae|Amphiprion|Chromis|Dascyllus|Pomacentrus|Abudefduf|Chrysiptera)\b|スズメダイ科|スズメダイ|クマノミ|オヤビッチャ/i, pick: () => 'スズメダイ' },
+        { cat: '魚類', re: /\b(Pomacanthidae)\b|キンチャクダイ科|キンチャクダイ|ヤッコ|ウズマキ/i, pick: () => 'キンチャクダイ' },
+        { cat: '魚類', re: /\b(Chaetodontidae)\b|チョウチョウウオ科|チョウチョウウオ|ハタタテダイ|フエヤッコダイ/i, pick: () => 'チョウチョウウオ' },
+        { cat: '魚類', re: /\b(Ephippidae|Platax)\b|マンジュウダイ科|ツバメウオ|アカククリ/i, pick: () => 'ツバメウオ' },
+        { cat: '魚類', re: /\b(Berycidae|Pempheridae|Kyphosidae|Girellidae|Microcanthidae|Monodactylidae)\b|キンメダイ科|ハタンポ科|イスズミ科|メジナ科|カゴカキダイ科|キンメダイ|ハタンポ|イスズミ|テンジクイサキ|メジナ|カゴカキダイ/i, pick: () => 'キンメダイ・ハタンポ・イスズミ' },
+        { cat: '魚類', re: /\bMullidae\b|ヒメジ科|ヒメジ|オジサン/i, pick: () => 'ヒメジ' },
+        { cat: '魚類', re: /\b(Lutjanidae|Caesionidae|Haemulidae|Lethrinidae|Nemipteridae|Sparidae)\b|フエダイ科|タカサゴ科|イサキ科|フエフキダイ科|イトヨリダイ科|タイ科|フエダイ|タカサゴ|グルクン|クマササハナムロ|ウメイロ|イサキ|コショウダイ|フエフキダイ|フエフキ|タマン|ノコギリダイ|イトヨリ|タマガシラ|チビキ|タイ(?!マイ|ワン)/i, pick: () => 'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイ' },
+        { cat: '魚類', re: /\b(Scaridae|Scarinae|Scarus|Chlorurus|Bolbometopon|Cetoscarus)\b|ブダイ科|ブダイ|イラブチャー/i, pick: () => 'ブダイ' },
+        { cat: '魚類', re: /\bLabridae\b|ベラ科|ベラ|モチノウオ|ナポレオン|キュウセン|イラ|コブダイ/i, pick: () => 'ベラ' },
+        { cat: '魚類', re: /\b(Siganidae|Siganus)\b|アイゴ科|アイゴ|カーエー/i, pick: () => 'アイゴ' },
+        { cat: '魚類', re: /\b(Balistidae|Monacanthidae)\b|モンガラカワハギ科|カワハギ科|モンガラカワハギ|モンガラ|カワハギ|アミメハギ|ソウシハギ|ノコギリハギ/i, pick: () => 'モンガラカワハギ・カワハギ' },
+        { cat: '魚類', re: /\b(Acanthuridae|Zanclidae)\b|ニザダイ科|ツノダシ科|ニザダイ|ツノダシ|テングハギ|ハギ/i, pick: () => 'ハギ' },
+        { cat: '魚類', re: /\b(Sphyraenidae|Scombridae|Istiophoridae|Xiphiidae|Echeneidae|Bothidae|Paralichthyidae|Pleuronectidae|Soleidae|Cynoglossidae|Trichiuridae|Belonidae|Exocoetidae)\b|カマス科|サバ科|マカジキ科|メカジキ科|コバンザメ科|ダルマガレイ科|ヒラメ科|カレイ科|ウシノシタ科|タチウオ科|ダツ科|トビウオ科|カマス|サバ|マグロ|カツオ|サワラ|ツナ|カジキ|コバンザメ|カレイ|ヒラメ|ウシノシタ|シタビラメ|タチウオ|ダツ|トビウオ/i, pick: () => 'カマス・サバ・コバンザメ・カレイ' },
+        { cat: '魚類', re: /\b(Tetraodontidae|Diodontidae|Ostraciidae|Molidae|Tetraodontiformes)\b|フグ目|フグ科|ハリセンボン科|ハコフグ科|マンボウ科|フグ|ハリセンボン|ハコフグ|キタマクラ|マンボウ/i, pick: () => 'フグ' },
 
         // 哺乳類（既存維持）
         { cat: '哺乳類', re: /\b(Cetacea|Odontoceti|Mysticeti|Delphinidae|Balaenopteridae|Physeteridae)\b|クジラ|イルカ|シャチ/i, pick: () => 'クジラ' },
@@ -2214,46 +2214,46 @@ window.YAEYAMA_SERVICES = (function () {
 
       if (effectiveMajor === '昆虫') {
         if (/\bOdonata\b|トンボ目|トンボ|ヤンマ|イトトンボ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('トンボの仲間');
+          terrestrialGroup = resolveTerr('トンボ');
         } else if (/\bLepidoptera\b|チョウ目|鱗翅目/i.test(textForTerr) || hasName(/チョウ|アゲハ|マダラ|シジミ|セセリ|タテハ|ヨナグニサン|スズメガ|ヤママユ|ガ$/)) {
           const isButterfly =
             /\b(Papilionoidea|Hesperiidae|Papilionidae|Pieridae|Nymphalidae|Lycaenidae|Riodinidae)\b|アゲハチョウ科|シロチョウ科|タテハチョウ科|シジミチョウ科|セセリチョウ科/i.test(ancestorsText) ||
             hasName(/チョウ|アゲハ|マダラ|シジミ|セセリ|タテハ/);
-          terrestrialGroup = resolveTerr(isButterfly ? 'チョウの仲間' : 'ガの仲間');
+          terrestrialGroup = resolveTerr(isButterfly ? 'チョウ' : 'ガ');
         } else if (/\b(Lucanidae|Dynastinae)\b|クワガタムシ科|クワガタ|カブトムシ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('カブトムシ・クワガタの仲間');
+          terrestrialGroup = resolveTerr('カブトムシ・クワガタ');
         } else if (/\b(Dytiscidae|Hydrophilidae|Belostomatidae|Nepidae|Gerridae|Notonectidae)\b|ゲンゴロウ|タガメ|タイコウチ|ミズカマキリ|アメンボ|マツモムシ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('水生昆虫の仲間');
+          terrestrialGroup = resolveTerr('水生昆虫');
         } else if (/\bColeoptera\b|コウチュウ目|甲虫目|ホタル|タマムシ|カミキリ|コガネムシ|テントウムシ|ゾウムシ|オサムシ|ハンミョウ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('コガネムシ・カミキリ・甲虫の仲間');
+          terrestrialGroup = resolveTerr('コガネムシ・カミキリ・甲虫');
         } else if (/\b(Orthoptera|Mantodea|Phasmatodea)\b|バッタ目|カマキリ目|ナナフシ目|バッタ|キリギリス|コオロギ|カマキリ|ナナフシ|イナゴ|スズムシ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('バッタ・コオロギ・カマキリの仲間');
+          terrestrialGroup = resolveTerr('バッタ・コオロギ・カマキリ');
         } else if (/\b(Hemiptera|Cicadidae)\b|カメムシ目|半翅目|セミ科|セミ|カメムシ|アブラムシ|ウンカ|ヨコバイ|ツノゼミ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('セミ・カメムシの仲間');
+          terrestrialGroup = resolveTerr('セミ・カメムシ');
         } else if (/\bHymenoptera\b|ハチ目|膜翅目|スズメバチ|ミツバチ|アシナガバチ|クマバチ|ハチ|アリ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('ハチ・アリの仲間');
+          terrestrialGroup = resolveTerr('ハチ・アリ');
         } else if (/\bDiptera\b|ハエ目|双翅目|ハナアブ|ムシヒキアブ|ガガンボ|ミバエ|ハエ|アブ|カ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('ハエ・アブ・カの仲間');
+          terrestrialGroup = resolveTerr('ハエ・アブ・カ');
         } else if (iconic === 'insecta' || hasAnc(/\bInsecta\b|昆虫綱/i)) {
           terrestrialGroup = resolveTerr('その他の昆虫');
         }
       } else if (effectiveMajor === '動物') {
         if (/\bChiroptera\b|コウモリ目|翼手目|コウモリ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('コウモリの仲間');
+          terrestrialGroup = resolveTerr('コウモリ');
         } else if (iconic === 'mammalia' || hasAnc(/\bMammalia\b|哺乳綱/i) || hasName(/ヤマネコ|ネコ|イノシシ|シカ|ネズミ|リス|サル|イヌ|キツネ|タヌキ|ウサギ/)) {
-          terrestrialGroup = resolveTerr('ネコ・ケモノの仲間');
+          terrestrialGroup = resolveTerr('ネコ・ケモノ');
         } else if (/\bTestudines\b|カメ目|ハコガメ|イシガメ|リクガメ|スッポン|カメ|ガメ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('カメの仲間');
+          terrestrialGroup = resolveTerr('カメ');
         } else if (/\bSerpentes\b|ヘビ亜目|クサリヘビ科|ナミヘビ科|コブラ科|ヘビ|ハブ|マムシ|アオダイショウ|ヤマカガシ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('ヘビの仲間');
+          terrestrialGroup = resolveTerr('ヘビ');
         } else if (/\b(Squamata|Lacertilia|Scincidae|Gekkonidae|Agamidae|Lacertidae)\b|トカゲ|ヤモリ|カナヘビ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('トカゲ・ヤモリの仲間');
+          terrestrialGroup = resolveTerr('トカゲ・ヤモリ');
         } else if (iconic === 'amphibia' || /\b(Amphibia|Anura|Caudata)\b|両生綱|カエル|ガエル|イモリ|サンショウウオ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('カエル・イモリの仲間');
+          terrestrialGroup = resolveTerr('カエル・イモリ');
         } else if (/\b(Decapoda|Crustacea|Coenobitidae|Gecarcinidae)\b|ヤシガニ|オカガニ|オカヤドカリ|サワガニ|カニ|ヤドカリ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('カニ・ヤドカリの仲間（陸・川）');
+          terrestrialGroup = resolveTerr('カニ・ヤドカリ（陸・川）');
         } else if (iconic === 'arachnida' || /\b(Arachnida|Chilopoda|Diplopoda|Araneae|Scorpiones)\b|クモ|グモ|サソリ|ムカデ|ヤスデ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('クモ・サソリ・ムカデの仲間');
+          terrestrialGroup = resolveTerr('クモ・サソリ・ムカデ');
         } else if (iconic === 'mollusca' || /\b(Mollusca|Stylommatophora|Annelida)\b|カタツムリ|マイマイ|ナメクジ|ミミズ|ヒル/i.test(textForTerr)) {
           terrestrialGroup = resolveTerr('カタツムリ・その他の小動物');
         }
@@ -2261,11 +2261,11 @@ window.YAEYAMA_SERVICES = (function () {
         if (iconic === 'fungi' || hasAnc(/\bFungi\b|菌界/i) || hasName(/キノコ|ヤコウタケ|タケ$/)) {
           terrestrialGroup = resolveTerr('キノコ・菌類');
         } else if (/\bOrchidaceae\b|ラン科|ナリヤラン|ツルラン|ラン/i.test(`${nameText} ${ancestorsText}`)) {
-          terrestrialGroup = resolveTerr('ランの仲間');
+          terrestrialGroup = resolveTerr('ラン');
         } else if (/\b(Polypodiopsida|Pteridophyta|Bryophyta|Marchantiophyta)\b|シダ植物|コケ植物|ヘゴ|タニワタリ|シダ|ワラビ|ゼンマイ|コケ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('シダ・コケの仲間');
+          terrestrialGroup = resolveTerr('シダ・コケ');
         } else if (/\b(Arecaceae|Poaceae|Bambusoideae)\b|ヤシ科|イネ科|ヤシ|タケ|ササ|ススキ|クロツグ/i.test(`${nameText} ${ancestorsText} ${wikiLead}`)) {
-          terrestrialGroup = resolveTerr('ヤシ・タケ・ススキの仲間');
+          terrestrialGroup = resolveTerr('ヤシ・タケ・ススキ');
         } else if (/\b(Rhizophoraceae|Sonneratia|Avicennia|Barringtonia|Pandanus|Heliotropium foertherianum|Heritiera)\b|マングローブ|ヒルギ|サガリバナ|アダン|モンパノキ|ハマボウ|グンバイヒルガオ|海岸林|汽水域|マングローブ林/i.test(textForTerr)) {
           terrestrialGroup = resolveTerr('マングローブ・海辺の植物');
         } else if (/\b(Nymphaeaceae|Potamogeton)\b|水草|湿地|水辺|抽水植物|浮葉植物|沈水植物|スイレン|ハス|アシ/i.test(`${nameText} ${ancestorsText} ${wikiLead}`)) {
@@ -2293,11 +2293,11 @@ window.YAEYAMA_SERVICES = (function () {
         } else if (/\b(Anatidae|Laridae|Sulidae|Procellariidae|Podicipedidae|Phalacrocoracidae)\b|カモ目|カモ科|カモメ科|アジサシ|カモ|ガン|ハクチョウ|カモメ|ウミネコ|カツオドリ|ミズナギドリ|カイツブリ/i.test(textForTerr)) {
           terrestrialGroup = resolveTerr('カモ・カモメ・アジサシ（海・湖の鳥）');
         } else if (/\bAlcedinidae\b|カワセミ科|カワセミ|ショウビン|ヤマセミ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('カワセミ・アカショウビンの仲間');
+          terrestrialGroup = resolveTerr('カワセミ・アカショウビン');
         } else if (/\b(Columbidae|Rallidae)\b|ハト目|ハト科|クイナ科|ハト|バト|クイナ|バン/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('ハト・クイナの仲間');
+          terrestrialGroup = resolveTerr('ハト・クイナ');
         } else if (/\b(Hirundinidae|Apodidae)\b|ツバメ科|アマツバメ科|ツバメ|アマツバメ/i.test(textForTerr)) {
-          terrestrialGroup = resolveTerr('ツバメ・アマツバメの仲間');
+          terrestrialGroup = resolveTerr('ツバメ・アマツバメ');
         } else if (/\b(Corvidae|Sturnidae|Pycnonotidae|Laniidae|Turdidae)\b|カラス科|ムクドリ科|ヒヨドリ科|モズ科|カラス|ムクドリ|ヒヨドリ|シロガシラ|モズ|ツグミ|イソヒヨドリ/i.test(textForTerr)) {
           terrestrialGroup = resolveTerr('カラス・ムクドリ・ヒヨドリ（中型の鳥）');
         } else if (/\bPasseriformes\b|スズメ目|スズメ|メジロ|ウグイス|セッカ|サンコウチョウ|シジュウカラ|ヤマガラ|ヒタキ|セキレイ|ホオジロ/i.test(textForTerr)) {
@@ -2317,115 +2317,115 @@ window.YAEYAMA_SERVICES = (function () {
   // 旧水生生物小分類（v4.x以前）→ 新中分類・新小分類の直接対応マップ
   const LEGACY_MARINE_COMMON_MAP = {
     // 魚類
-    サメ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソの仲間' },
-    エイ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソの仲間' },
-    カスベ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソの仲間' },
-    エソ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソの仲間' },
-    ウナギ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソの仲間' },
-    アナゴ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソの仲間' },
-    ハモ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソの仲間' },
-    'サメ・エイ': { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソの仲間' },
-    'ウツボ・アナゴ・ウナギ': { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソの仲間' },
-    アンコウ: { category: '魚類', commonCategory: 'イザリウオ・ウバウオの仲間' },
-    カサゴ: { category: '魚類', commonCategory: 'カサゴの仲間' },
-    オコゼ: { category: '魚類', commonCategory: 'カサゴの仲間' },
-    メバル: { category: '魚類', commonCategory: 'カサゴの仲間' },
-    ソイ: { category: '魚類', commonCategory: 'カサゴの仲間' },
-    メヌケ: { category: '魚類', commonCategory: 'カサゴの仲間' },
-    キンキ: { category: '魚類', commonCategory: 'カサゴの仲間' },
-    コチ: { category: '魚類', commonCategory: 'カサゴの仲間' },
-    メゴチ: { category: '魚類', commonCategory: 'カサゴの仲間' },
-    ホウボウ: { category: '魚類', commonCategory: 'カサゴの仲間' },
-    アイナメ: { category: '魚類', commonCategory: 'カサゴの仲間' },
-    ホッケ: { category: '魚類', commonCategory: 'カサゴの仲間' },
-    カジカ: { category: '魚類', commonCategory: 'カサゴの仲間' },
-    'カサゴ・ハゼ・ギンポ': { category: '魚類', commonCategory: 'カサゴの仲間' },
-    ハタ: { category: '魚類', commonCategory: 'ハタの仲間' },
-    'ハタ・タイ・フエダイ': { category: '魚類', commonCategory: 'ハタの仲間' },
-    キス: { category: '魚類', commonCategory: 'タカベ・キス・キツネアマダイの仲間' },
-    アジ: { category: '魚類', commonCategory: 'アジ・ブリの仲間' },
-    ブリ: { category: '魚類', commonCategory: 'アジ・ブリの仲間' },
-    カイワリ: { category: '魚類', commonCategory: 'アジ・ブリの仲間' },
-    'アジ・サバ・マグロ・回遊魚': { category: '魚類', commonCategory: 'アジ・ブリの仲間' },
-    グルクン: { category: '魚類', commonCategory: 'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイの仲間' },
-    イサキ: { category: '魚類', commonCategory: 'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイの仲間' },
-    イトヨリ: { category: '魚類', commonCategory: 'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイの仲間' },
-    タイ: { category: '魚類', commonCategory: 'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイの仲間' },
-    チビキ: { category: '魚類', commonCategory: 'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイの仲間' },
-    ヒメジ: { category: '魚類', commonCategory: 'ヒメジの仲間' },
-    オジサン: { category: '魚類', commonCategory: 'ヒメジの仲間' },
-    キンメダイ: { category: '魚類', commonCategory: 'キンメダイ・ハタンポ・イスズミの仲間' },
-    メジナ: { category: '魚類', commonCategory: 'キンメダイ・ハタンポ・イスズミの仲間' },
-    'スズメダイ・熱帯魚': { category: '魚類', commonCategory: 'スズメダイの仲間' },
-    ベラ: { category: '魚類', commonCategory: 'ベラの仲間' },
-    'ベラ・ブダイ': { category: '魚類', commonCategory: 'ベラの仲間' },
-    ギンポ: { category: '魚類', commonCategory: 'ギンポ・テグリの仲間' },
-    ハゼ: { category: '魚類', commonCategory: 'ハゼの仲間' },
-    ハギ: { category: '魚類', commonCategory: 'ハギの仲間' },
-    カマス: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイの仲間' },
-    サバ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイの仲間' },
-    マグロ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイの仲間' },
-    ツナ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイの仲間' },
-    サワラ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイの仲間' },
-    カジキ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイの仲間' },
-    カレイ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイの仲間' },
-    ヒラメ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイの仲間' },
-    シタビラメ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイの仲間' },
-    タチウオ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイの仲間' },
-    ダツ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイの仲間' },
-    トビウオ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイの仲間' },
-    フグ: { category: '魚類', commonCategory: 'フグの仲間' },
-    マンボウ: { category: '魚類', commonCategory: 'フグの仲間' },
-    'フグ・カワハギ・ハコフグ': { category: '魚類', commonCategory: 'フグの仲間' },
+    サメ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
+    エイ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
+    カスベ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
+    エソ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
+    ウナギ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
+    アナゴ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
+    ハモ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
+    'サメ・エイ': { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
+    'ウツボ・アナゴ・ウナギ': { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
+    アンコウ: { category: '魚類', commonCategory: 'イザリウオ・ウバウオ' },
+    カサゴ: { category: '魚類', commonCategory: 'カサゴ' },
+    オコゼ: { category: '魚類', commonCategory: 'カサゴ' },
+    メバル: { category: '魚類', commonCategory: 'カサゴ' },
+    ソイ: { category: '魚類', commonCategory: 'カサゴ' },
+    メヌケ: { category: '魚類', commonCategory: 'カサゴ' },
+    キンキ: { category: '魚類', commonCategory: 'カサゴ' },
+    コチ: { category: '魚類', commonCategory: 'カサゴ' },
+    メゴチ: { category: '魚類', commonCategory: 'カサゴ' },
+    ホウボウ: { category: '魚類', commonCategory: 'カサゴ' },
+    アイナメ: { category: '魚類', commonCategory: 'カサゴ' },
+    ホッケ: { category: '魚類', commonCategory: 'カサゴ' },
+    カジカ: { category: '魚類', commonCategory: 'カサゴ' },
+    'カサゴ・ハゼ・ギンポ': { category: '魚類', commonCategory: 'カサゴ' },
+    ハタ: { category: '魚類', commonCategory: 'ハタ' },
+    'ハタ・タイ・フエダイ': { category: '魚類', commonCategory: 'ハタ' },
+    キス: { category: '魚類', commonCategory: 'タカベ・キス・キツネアマダイ' },
+    アジ: { category: '魚類', commonCategory: 'アジ・ブリ' },
+    ブリ: { category: '魚類', commonCategory: 'アジ・ブリ' },
+    カイワリ: { category: '魚類', commonCategory: 'アジ・ブリ' },
+    'アジ・サバ・マグロ・回遊魚': { category: '魚類', commonCategory: 'アジ・ブリ' },
+    グルクン: { category: '魚類', commonCategory: 'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイ' },
+    イサキ: { category: '魚類', commonCategory: 'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイ' },
+    イトヨリ: { category: '魚類', commonCategory: 'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイ' },
+    タイ: { category: '魚類', commonCategory: 'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイ' },
+    チビキ: { category: '魚類', commonCategory: 'フエダイ・タカサゴ・イサキ・クマササハナムロ・イットウダイ・フエフキダイ' },
+    ヒメジ: { category: '魚類', commonCategory: 'ヒメジ' },
+    オジサン: { category: '魚類', commonCategory: 'ヒメジ' },
+    キンメダイ: { category: '魚類', commonCategory: 'キンメダイ・ハタンポ・イスズミ' },
+    メジナ: { category: '魚類', commonCategory: 'キンメダイ・ハタンポ・イスズミ' },
+    'スズメダイ・熱帯魚': { category: '魚類', commonCategory: 'スズメダイ' },
+    ベラ: { category: '魚類', commonCategory: 'ベラ' },
+    'ベラ・ブダイ': { category: '魚類', commonCategory: 'ベラ' },
+    ギンポ: { category: '魚類', commonCategory: 'ギンポ・テグリ' },
+    ハゼ: { category: '魚類', commonCategory: 'ハゼ' },
+    ハギ: { category: '魚類', commonCategory: 'ハギ' },
+    カマス: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイ' },
+    サバ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイ' },
+    マグロ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイ' },
+    ツナ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイ' },
+    サワラ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイ' },
+    カジキ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイ' },
+    カレイ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイ' },
+    ヒラメ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイ' },
+    シタビラメ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイ' },
+    タチウオ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイ' },
+    ダツ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイ' },
+    トビウオ: { category: '魚類', commonCategory: 'カマス・サバ・コバンザメ・カレイ' },
+    フグ: { category: '魚類', commonCategory: 'フグ' },
+    マンボウ: { category: '魚類', commonCategory: 'フグ' },
+    'フグ・カワハギ・ハコフグ': { category: '魚類', commonCategory: 'フグ' },
     // 節足動物（旧：甲殻類）
-    エビ: { category: '節足動物', commonCategory: 'エビ・シャコの仲間' },
-    イセエビ: { category: '節足動物', commonCategory: 'エビ・シャコの仲間' },
-    セミエビ: { category: '節足動物', commonCategory: 'エビ・シャコの仲間' },
-    ザリガニ: { category: '節足動物', commonCategory: 'エビ・シャコの仲間' },
-    フジツボ: { category: '節足動物', commonCategory: 'エビ・シャコの仲間' },
-    ヤドカリ: { category: '節足動物', commonCategory: 'ヤドカリの仲間' },
-    'ヤドカリ・シャコ': { category: '節足動物', commonCategory: 'ヤドカリの仲間' },
-    カニ: { category: '節足動物', commonCategory: 'カニの仲間' },
-    ガザミ: { category: '節足動物', commonCategory: 'カニの仲間' },
+    エビ: { category: '節足動物', commonCategory: 'エビ・シャコ' },
+    イセエビ: { category: '節足動物', commonCategory: 'エビ・シャコ' },
+    セミエビ: { category: '節足動物', commonCategory: 'エビ・シャコ' },
+    ザリガニ: { category: '節足動物', commonCategory: 'エビ・シャコ' },
+    フジツボ: { category: '節足動物', commonCategory: 'エビ・シャコ' },
+    ヤドカリ: { category: '節足動物', commonCategory: 'ヤドカリ' },
+    'ヤドカリ・シャコ': { category: '節足動物', commonCategory: 'ヤドカリ' },
+    カニ: { category: '節足動物', commonCategory: 'カニ' },
+    ガザミ: { category: '節足動物', commonCategory: 'カニ' },
     // 軟体動物
-    ウミウシ: { category: '軟体動物', commonCategory: 'ウミウシの仲間' },
-    イカ: { category: '軟体動物', commonCategory: 'イカ・タコの仲間' },
-    アカイカ: { category: '軟体動物', commonCategory: 'イカ・タコの仲間' },
-    タコ: { category: '軟体動物', commonCategory: 'イカ・タコの仲間' },
-    'イカ・タコ': { category: '軟体動物', commonCategory: 'イカ・タコの仲間' },
-    巻貝: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    二枚貝: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    アサリ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    アワビ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    イモガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    カキ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    サザエ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    シジミ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    シャコガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    シロガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    タカラガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    タニシ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    ツブ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    トウダイツブ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    ニナ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    ハマグリ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    バイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    マテガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    ミルガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    ムールガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    夜泣き貝: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    白バイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
-    '磯もの・潮干狩り': { category: '軟体動物', commonCategory: '二枚貝・巻貝の仲間' },
+    ウミウシ: { category: '軟体動物', commonCategory: 'ウミウシ' },
+    イカ: { category: '軟体動物', commonCategory: 'イカ・タコ' },
+    アカイカ: { category: '軟体動物', commonCategory: 'イカ・タコ' },
+    タコ: { category: '軟体動物', commonCategory: 'イカ・タコ' },
+    'イカ・タコ': { category: '軟体動物', commonCategory: 'イカ・タコ' },
+    巻貝: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    二枚貝: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    アサリ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    アワビ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    イモガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    カキ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    サザエ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    シジミ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    シャコガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    シロガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    タカラガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    タニシ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    ツブ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    トウダイツブ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    ニナ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    ハマグリ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    バイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    マテガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    ミルガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    ムールガイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    夜泣き貝: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    白バイ: { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
+    '磯もの・潮干狩り': { category: '軟体動物', commonCategory: '二枚貝・巻貝' },
     // 棘皮動物
-    ヒトデ: { category: '棘皮動物', commonCategory: 'ヒトデの仲間' },
-    ウニ: { category: '棘皮動物', commonCategory: 'ウニの仲間' },
-    ナマコ: { category: '棘皮動物', commonCategory: 'ナマコの仲間' },
+    ヒトデ: { category: '棘皮動物', commonCategory: 'ヒトデ' },
+    ウニ: { category: '棘皮動物', commonCategory: 'ウニ' },
+    ナマコ: { category: '棘皮動物', commonCategory: 'ナマコ' },
     // 刺胞動物
-    クラゲ: { category: '刺胞動物', commonCategory: 'クラゲの仲間' },
-    イソギンチャク: { category: '刺胞動物', commonCategory: 'イソギンチャクの仲間' },
-    サンゴ: { category: '刺胞動物', commonCategory: 'イシサンゴの仲間' },
+    クラゲ: { category: '刺胞動物', commonCategory: 'クラゲ' },
+    イソギンチャク: { category: '刺胞動物', commonCategory: 'イソギンチャク' },
+    サンゴ: { category: '刺胞動物', commonCategory: 'イシサンゴ' },
     // 原索動物
-    ホヤ: { category: '原索動物', commonCategory: 'ホヤの仲間' },
+    ホヤ: { category: '原索動物', commonCategory: 'ホヤ' },
     // その他
     'ホヤ・カイメン・その他': { category: 'その他', commonCategory: 'その他' },
     'その他の魚': { category: '魚類', commonCategory: '' },
@@ -2453,6 +2453,7 @@ window.YAEYAMA_SERVICES = (function () {
 
     const origCat = String(sp.category || '').trim();
     const origCommon = String(sp.commonCategory || '').trim();
+    const normalizedOrigCommon = origCommon.replace(/の仲間(?=$|（)/g, '');
 
     // 1. まず学名・生物学的分類・和名・基本情報から詳細ルールで判定（ブダイ／モンガラ／アイゴ／ウミトサカ／ヤギ等の細分化を優先）
     const inferred = inferClassificationsFromSources(
@@ -2473,8 +2474,11 @@ window.YAEYAMA_SERVICES = (function () {
     }
 
     // 2. 詳細判定で小分類が決まらなかった場合、旧小分類マップを参照
-    if (!nextCommon && origCommon && LEGACY_MARINE_COMMON_MAP[origCommon]) {
-      const mapped = LEGACY_MARINE_COMMON_MAP[origCommon];
+    const legacyHit =
+      (origCommon && LEGACY_MARINE_COMMON_MAP[origCommon]) ||
+      (normalizedOrigCommon && LEGACY_MARINE_COMMON_MAP[normalizedOrigCommon]);
+    if (!nextCommon && legacyHit) {
+      const mapped = legacyHit;
       if (!nextCat || nextCat === mapped.category || origCat === '甲殻類' || origCat === 'その他') {
         nextCat = mapped.category;
         nextCommon = mapped.commonCategory;
@@ -2490,10 +2494,10 @@ window.YAEYAMA_SERVICES = (function () {
       else nextCat = 'その他';
     }
 
-    if (!nextCommon && origCommon && presetGroupById.has(origCommon)) {
-      const grp = presetGroupById.get(origCommon);
+    if (!nextCommon && normalizedOrigCommon && presetGroupById.has(normalizedOrigCommon)) {
+      const grp = presetGroupById.get(normalizedOrigCommon);
       if (!grp || grp === nextCat) {
-        nextCommon = origCommon;
+        nextCommon = normalizedOrigCommon;
       }
     }
 
@@ -3657,7 +3661,7 @@ window.YAEYAMA_SERVICES = (function () {
       // 区分・分類・一般的な分類の自動推論
       const rawRealm = (rec.realm || '').trim();
       const rawCat = (rec.category || '').trim();
-      const rawCommon = (rec.commonCategory || '').trim();
+      const rawCommon = (rec.commonCategory || '').trim().replace(/の仲間(?=$|（)/g, '');
 
       let realm = '';
       let category = CATEGORY_ALIASES[rawCat] || CATEGORY_ALIASES[rawCat.toLowerCase()] || rawCat;
@@ -3911,7 +3915,7 @@ window.YAEYAMA_SERVICES = (function () {
         localName: 'アオビチャー',
         realm: 'marine',
         category: '魚類',
-        commonCategory: 'スズメダイの仲間',
+        commonCategory: 'スズメダイ',
         habitatPlaces: ['サンゴ礁'],
         size: '全長 約8cm',
         scientificName: 'Chromis viridis',
@@ -3941,7 +3945,7 @@ window.YAEYAMA_SERVICES = (function () {
         localName: 'クカル',
         realm: 'terrestrial',
         category: '鳥',
-        commonCategory: 'カワセミ・アカショウビンの仲間',
+        commonCategory: 'カワセミ・アカショウビン',
         size: '全長 約27cm',
         scientificName: 'Halcyon coromanda bangsi',
         taxonomy: {

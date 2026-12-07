@@ -141,7 +141,7 @@
         "サンゴ礁"
       ],
       "comments": [],
-      "commonCategory": "スズメダイの仲間"
+      "commonCategory": "スズメダイ"
     },
     {
       "id": "ao-umigame",
@@ -282,7 +282,7 @@
         "マクロ撮影"
       ],
       "comments": [],
-      "commonCategory": "エビ・シャコの仲間"
+      "commonCategory": "エビ・シャコ"
     },
     {
       "id": "ao-umiushi",
@@ -351,7 +351,7 @@
         "サンゴ礁"
       ],
       "comments": [],
-      "commonCategory": "ウミウシの仲間"
+      "commonCategory": "ウミウシ"
     },
     {
       "id": "ao-hitode",
@@ -421,7 +421,7 @@
         "ヒトデ"
       ],
       "comments": [],
-      "commonCategory": "ヒトデの仲間"
+      "commonCategory": "ヒトデ"
     },
     {
       "id": "kushihada-midoriishi",
@@ -491,7 +491,7 @@
         "サンゴ礁"
       ],
       "comments": [],
-      "commonCategory": "イシサンゴの仲間"
+      "commonCategory": "イシサンゴ"
     },
     {
       "id": "habu-kurage",
@@ -555,7 +555,7 @@
         "海水浴"
       ],
       "comments": [],
-      "commonCategory": "クラゲの仲間"
+      "commonCategory": "クラゲ"
     },
     {
       "id": "umibudou",
@@ -696,7 +696,7 @@
         "世界自然遺産"
       ],
       "comments": [],
-      "commonCategory": "ネコ・ケモノの仲間"
+      "commonCategory": "ネコ・ケモノ"
     },
     {
       "id": "nanyou-manta",
@@ -767,7 +767,7 @@
         "絶滅危惧種"
       ],
       "comments": [],
-      "commonCategory": "サメ・エイ・ウツボ・エソの仲間"
+      "commonCategory": "サメ・エイ・ウツボ・エソ"
     },
     {
       "id": "sagaribana",
@@ -982,7 +982,7 @@
         "年間観察"
       ],
       "comments": [],
-      "commonCategory": "チョウの仲間"
+      "commonCategory": "チョウ"
     }
   ]
 }

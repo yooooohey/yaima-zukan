@@ -32,7 +32,11 @@
     sortBy: CONFIG.storagePrefix + 'sort_by'
   };
 
-  const MARINE_TAXONOMY_VERSION = '2026-12-v5';
+  const MARINE_TAXONOMY_VERSION = '2026-12-v5.8';
+
+  function stripNoNakama(str) {
+    return String(str || '').trim().replace(/の仲間(?=$|（)/g, '');
+  }
 
   // 初期プリセットの複製（区分リセット用）
   const DEFAULT_COMMON_CATEGORIES = {
@@ -87,6 +91,7 @@
     },
     bioFilterOpen: false,
     expandedChipGroups: {
+      kind: false,
       habitat: false,
       category: false,
       commonCategory: false,
@@ -234,9 +239,9 @@
         }))
       : [];
 
-    const rawCommonCategory = typeof sp.commonCategory === 'string' ? sp.commonCategory.trim() : '';
+    const rawCommonCategory = typeof sp.commonCategory === 'string' ? stripNoNakama(sp.commonCategory) : '';
     const commonCategory =
-      rawCommonCategory || (sp.commonCategory === undefined ? getDefaultCommonCategory(sp) : '');
+      rawCommonCategory || (sp.commonCategory === undefined ? stripNoNakama(getDefaultCommonCategory(sp)) : '');
     const habitatPlaces = normalizeHabitatPlacesList(sp.habitatPlaces, sp.habitat || '', sp.realm || 'marine');
 
     return {
@@ -276,9 +281,10 @@
     return '魚類';
   }
 
-  function sanitizeCommonCategoryItem(item, isMarine, fallbackGroup = '魚類') {
+  function sanitizeCommonCategoryItem(item, isMarine, fallbackGroup = '魚類', stripSuffix = true) {
     if (!item || typeof item !== 'object') return null;
-    const label = String(item.label || item.id || '').trim();
+    const rawLabel = String(item.label || item.id || '').trim();
+    const label = stripSuffix ? stripNoNakama(rawLabel) : rawLabel;
     if (!label) return null;
     const hint = String(item.hint || '').trim();
     if (isMarine) {
@@ -307,7 +313,7 @@
     const seen = new Set();
     const cleaned = [];
     list.forEach((item) => {
-      const norm = sanitizeCommonCategoryItem(item, false);
+      const norm = sanitizeCommonCategoryItem(item, false, '魚類', false);
       if (norm && !seen.has(norm.id)) {
         seen.add(norm.id);
         cleaned.push(norm);
@@ -435,16 +441,25 @@
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         const cleaned = {};
+        let migrated = false;
         Object.entries(parsed).forEach(([k, v]) => {
           if (v && typeof v === 'object' && (v.src || v.speciesId)) {
-            cleaned[k] = {
-              speciesId: String(v.speciesId || ''),
-              src: String(v.src || ''),
-              speciesName: String(v.speciesName || '')
-            };
+            let nextKey = k;
+            if (k.startsWith('marineCommon:') || k.startsWith('terrGroup:')) {
+              nextKey = stripNoNakama(k);
+              if (nextKey !== k) migrated = true;
+            }
+            if (!cleaned[nextKey]) {
+              cleaned[nextKey] = {
+                speciesId: String(v.speciesId || ''),
+                src: String(v.src || ''),
+                speciesName: String(v.speciesName || '')
+              };
+            }
           }
         });
         state.categoryThumbnails = cleaned;
+        if (migrated) saveCategoryThumbnails();
       }
     } catch {
       state.categoryThumbnails = {};
@@ -828,6 +843,7 @@
       btn.classList.toggle('active', isActive);
       btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
+    scheduleChipStripCollapseSync();
   }
 
   function t(key, params) {
@@ -1360,6 +1376,7 @@
     state.filters.commonCategories = [];
     state.filters.tag = 'all';
     state.filters.bio = { kingdom: 'all', phylum: 'all', class: 'all', order: 'all', family: 'all', genus: 'all' };
+    state.expandedChipGroups.kind = false;
     state.expandedChipGroups.habitat = false;
     state.expandedChipGroups.category = false;
     state.expandedChipGroups.commonCategory = false;
@@ -1766,7 +1783,7 @@
     scheduleChipStripCollapseSync();
   }
 
-  function syncChipStripCollapse(stripId, btnId, groupKey) {
+  function syncChipStripCollapse(stripId, btnId, groupKey, maxRows = 3) {
     const strip = document.getElementById(stripId);
     const btn = document.getElementById(btnId);
     if (!strip || !btn) return;
@@ -1775,38 +1792,66 @@
     if (groupEl && groupEl.classList.contains('hidden')) {
       btn.classList.add('hidden');
       strip.classList.remove('is-collapsed');
+      strip.style.maxHeight = '';
       return;
     }
 
-    // Measure natural full height vs ~3-row height (7.4rem)
-    const wasCollapsed = strip.classList.contains('is-collapsed');
+    // Temporarily uncollapse to measure exact visual rows
     strip.classList.remove('is-collapsed');
-    const fullHeight = strip.scrollHeight;
-    const rootFontPx =
-      typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
-        ? parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16
-        : 16;
-    const limitPx = Math.round(rootFontPx * 7.4);
+    strip.style.maxHeight = '';
 
-    if (fullHeight <= limitPx + 6) {
+    const chips = Array.from(strip.children).filter((el) => el.offsetParent !== null || el.getBoundingClientRect().height > 0);
+    if (chips.length === 0) {
+      btn.classList.add('hidden');
+      return;
+    }
+
+    const stripRect = strip.getBoundingClientRect();
+    if (stripRect.width <= 0) {
+      return;
+    }
+
+    // Group chips into visual rows based on their top coordinate (±4px tolerance)
+    const rows = [];
+    chips.forEach((chip) => {
+      const rect = chip.getBoundingClientRect();
+      const relTop = rect.top - stripRect.top;
+      const relBottom = rect.bottom - stripRect.top;
+      let targetRow = rows.find((r) => Math.abs(r.top - relTop) <= 4);
+      if (!targetRow) {
+        targetRow = { top: relTop, bottom: relBottom };
+        rows.push(targetRow);
+      } else {
+        targetRow.bottom = Math.max(targetRow.bottom, relBottom);
+      }
+    });
+    rows.sort((a, b) => a.top - b.top);
+
+    if (rows.length <= maxRows) {
       btn.classList.add('hidden');
       strip.classList.remove('is-collapsed');
+      strip.style.maxHeight = '';
       return;
     }
 
     const isExpanded = Boolean(state.expandedChipGroups[groupKey]);
     btn.classList.remove('hidden');
     btn.setAttribute('aria-expanded', String(isExpanded));
-    strip.classList.toggle('is-collapsed', !isExpanded);
-    if (wasCollapsed && !isExpanded) {
+    if (isExpanded) {
+      strip.classList.remove('is-collapsed');
+      strip.style.maxHeight = '';
+    } else {
+      const exactLimitPx = Math.ceil(rows[maxRows - 1].bottom) + 2;
+      strip.style.maxHeight = `${exactLimitPx}px`;
       strip.classList.add('is-collapsed');
     }
   }
 
   function syncAllChipStripCollapses() {
-    syncChipStripCollapse('habitat-place-chips', 'expand-habitat-chips-btn', 'habitat');
-    syncChipStripCollapse('common-category-chips', 'expand-common-category-chips-btn', 'commonCategory');
-    syncChipStripCollapse('tag-chips', 'expand-tag-chips-btn', 'tag');
+    syncChipStripCollapse('search-kind-chips', 'expand-kind-chips-btn', 'kind', 3);
+    syncChipStripCollapse('habitat-place-chips', 'expand-habitat-chips-btn', 'habitat', 3);
+    syncChipStripCollapse('common-category-chips', 'expand-common-category-chips-btn', 'commonCategory', 3);
+    syncChipStripCollapse('tag-chips', 'expand-tag-chips-btn', 'tag', 3);
   }
 
   function scheduleChipStripCollapseSync() {
@@ -2652,7 +2697,7 @@
 
     if (inputEl) {
       inputEl.placeholder = isAquatic
-        ? '例: スズメダイの仲間 / ハゼの仲間 / ウミウシの仲間 など'
+        ? '例: スズメダイ / ハゼ / ウミウシ など'
         : `例: ${majorVal}の形（候補からタップまたは自由入力）`;
     }
 
@@ -3960,6 +4005,7 @@
     }
     document.getElementById('search-menu-btn')?.setAttribute('aria-expanded', 'true');
     scheduleChipStripCollapseSync();
+    setTimeout(syncAllChipStripCollapses, 280);
   }
 
   function closeSearchDrawer() {
@@ -4279,6 +4325,14 @@
         state.expandedChipGroups[key] = !state.expandedChipGroups[key];
         syncAllChipStripCollapses();
       });
+    });
+
+    let chipCollapseResizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(chipCollapseResizeTimer);
+      chipCollapseResizeTimer = setTimeout(() => {
+        scheduleChipStripCollapseSync();
+      }, 120);
     });
 
     document.getElementById('grid-zoom-out-btn')?.addEventListener('click', () => {
@@ -5463,11 +5517,11 @@
     if (addNameInput) {
       const sampleByKind = {
         habitat: '例: 洞窟・汽水域・滝つぼ・防波堤 など',
-        marine: '例: 深海魚の仲間 / 熱帯魚の仲間 / ウミウシの仲間 など',
-        動物: '例: イノシシ・シカの仲間 / クモの仲間 など',
-        昆虫: '例: ホタルの仲間 / カマキリの仲間 など',
+        marine: '例: 深海魚 / 熱帯魚 / ウミウシ など',
+        動物: '例: イノシシ・シカ / クモ など',
+        昆虫: '例: ホタル / カマキリ など',
         植物: '例: 南国の果樹 / ビーチの草花 など',
-        鳥: '例: フクロウの仲間 / 夜の鳥 など'
+        鳥: '例: フクロウ / 夜の鳥 など'
       };
       addNameInput.placeholder = sampleByKind[kind] || '新しい項目名を入力';
     }

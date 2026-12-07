@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v5.7 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v5.8 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v5.7</span>
+        <span class="version-badge" data-app-version>v5.8</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v5.7</span>
+              <span class="version-badge" data-app-version>v5.8</span>
               <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -133,6 +133,9 @@
               <button type="button" id="open-kind-thumb-picker-btn" class="inline-manage-btn admin-only" title="種類のサムネイル画像を一覧から選択">🖼 サムネイル</button>
             </div>
             <div id="search-kind-chips" class="chip-strip"></div>
+            <button type="button" id="expand-kind-chips-btn" class="chip-expand-btn hidden" data-chip-expand="kind" aria-expanded="false" aria-label="種類をすべて表示">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
           </div>
 
           <!-- 2. 生息場所 (複数登録・複数選択絞り込み可) -->
@@ -251,7 +254,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v5.7</span>
+        <span class="version-badge" data-app-version>v5.8</span>
         <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -687,7 +690,7 @@
             <label id="edit-common-category-label" class="field-label" for="edit-common-category">形（候補から選択または自由入力）</label>
             <button type="button" id="open-common-cat-manager-from-editor-btn" class="inline-manage-btn" title="形の追加・変更・並べ替え">✎ 形を編集</button>
           </div>
-          <input type="text" id="edit-common-category" class="input" list="marine-common-category-datalist" placeholder="例: スズメダイの仲間 / チョウの仲間 / ネコ・ケモノの仲間 / マングローブ・海辺の植物" autocomplete="off" />
+          <input type="text" id="edit-common-category" class="input" list="marine-common-category-datalist" placeholder="例: スズメダイ / チョウ / ネコ・ケモノ / マングローブ・海辺の植物" autocomplete="off" />
           <datalist id="marine-common-category-datalist"></datalist>
           <div id="edit-common-category-presets" class="common-cat-presets" aria-label="形の候補"></div>
         </div>
@@ -1115,7 +1118,7 @@
                   <span>形を空欄にする</span>
                 </label>
               </div>
-              <input type="text" id="bulk-edit-common-category" class="input" placeholder="例: スズメダイの仲間 / チョウの仲間 / ネコ・ケモノの仲間 など" autocomplete="off" />
+              <input type="text" id="bulk-edit-common-category" class="input" placeholder="例: スズメダイ / チョウ / ネコ・ケモノ など" autocomplete="off" />
               <div id="bulk-edit-common-presets" class="common-cat-presets" aria-label="形の候補"></div>
             </div>
           </div>
