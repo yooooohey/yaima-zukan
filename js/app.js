@@ -5404,20 +5404,6 @@
       openCommonCatManagerModal();
     });
 
-    // One-click reclassify all aquatic species to the latest taxonomy
-    document.getElementById('reclassify-marine-btn')?.addEventListener('click', () => {
-      if (!state.adminMode) return;
-      const { changedCount, totalMarine } = reclassifyMarineSpeciesList(state.species, { forceAll: true });
-      if (changedCount > 0) {
-        persistSpecies();
-        renderAll();
-        updateDataSummary();
-        showToast(`水生生物 ${totalMarine}種中 ${changedCount}種を新しい中分類・小分類へ再分類しました`);
-      } else {
-        showToast(`水生生物 ${totalMarine}種はすべて最新分類に分類済みです`);
-      }
-    });
-
     // Open from Search Drawer
     document.getElementById('open-common-cat-manager-from-search-btn')?.addEventListener('click', () => {
       const kind = getPrimarySelectedKind();
