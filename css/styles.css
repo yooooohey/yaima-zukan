@@ -4130,3 +4130,80 @@ body:not([data-admin="true"]) .admin-only {
     font-size: 0.74rem;
   }
 }
+
+/* ==========================================================================
+   v4.5: Desktop Split Layout (PC表示: 左に検索サイドバー・右に生き物一覧)
+   ========================================================================== */
+.app-workspace {
+  display: block;
+}
+
+@media (min-width: 1024px) {
+  .header-inner {
+    max-width: 1480px;
+    padding: 12px 24px;
+  }
+
+  .app-workspace {
+    max-width: 1480px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+    padding: 20px 24px 64px;
+  }
+
+  #search-menu-btn,
+  #search-drawer-backdrop,
+  #close-search-drawer-btn,
+  #search-drawer-apply-btn {
+    display: none !important;
+  }
+
+  #search-drawer {
+    position: sticky;
+    top: 78px;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    z-index: 10;
+    width: 100%;
+    max-height: calc(100vh - 96px);
+    transform: none !important;
+    transition: none;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+  }
+
+  #search-drawer .drawer-header {
+    padding: 13px 16px;
+  }
+
+  #search-drawer .search-drawer-body {
+    padding: 14px 16px 18px;
+    gap: 14px;
+  }
+
+  #search-drawer .drawer-footer {
+    padding: 10px 16px;
+  }
+
+  .app-main {
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 1280px) {
+  .app-workspace {
+    grid-template-columns: 356px minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+

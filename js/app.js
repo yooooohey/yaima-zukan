@@ -2963,8 +2963,37 @@
     persistSettings();
   }
 
+  function isDesktopSplitLayout() {
+    return typeof window !== 'undefined' && window.innerWidth >= 1024;
+  }
+
+  function syncSearchSidebarLayout() {
+    const drawer = document.getElementById('search-drawer');
+    const backdrop = document.getElementById('search-drawer-backdrop');
+    if (!drawer) return;
+    if (isDesktopSplitLayout()) {
+      drawer.classList.remove('open');
+      backdrop?.classList.remove('open');
+      drawer.setAttribute('aria-hidden', 'false');
+      drawer.setAttribute('role', 'complementary');
+      drawer.removeAttribute('aria-modal');
+      document.getElementById('search-menu-btn')?.setAttribute('aria-expanded', 'false');
+    } else {
+      const isOpen = drawer.classList.contains('open');
+      drawer.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+      drawer.setAttribute('role', 'dialog');
+      drawer.setAttribute('aria-modal', 'true');
+    }
+    scheduleChipStripCollapseSync();
+  }
+
   function openSearchDrawer() {
     closeDrawer();
+    if (isDesktopSplitLayout()) {
+      document.getElementById('search-input')?.focus();
+      scheduleChipStripCollapseSync();
+      return;
+    }
     document.getElementById('search-drawer-backdrop')?.classList.add('open');
     const drawer = document.getElementById('search-drawer');
     if (drawer) {
@@ -2980,7 +3009,9 @@
     const drawer = document.getElementById('search-drawer');
     if (drawer) {
       drawer.classList.remove('open');
-      drawer.setAttribute('aria-hidden', 'true');
+      if (!isDesktopSplitLayout()) {
+        drawer.setAttribute('aria-hidden', 'true');
+      }
     }
     document.getElementById('search-menu-btn')?.setAttribute('aria-expanded', 'false');
   }
@@ -3141,6 +3172,7 @@
     // Adjust bounds cleanly if orientation or window width crosses breakpoint
     window.addEventListener('resize', () => {
       applyGridCols(state.gridCols || loadSavedGridCols(), { persist: false });
+      syncSearchSidebarLayout();
     });
   }
 
@@ -6012,6 +6044,7 @@
     }
 
     renderAll();
+    syncSearchSidebarLayout();
     initPWA();
     hideLockScreen();
 

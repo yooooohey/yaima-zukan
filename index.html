@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v4.4 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v4.5 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v4.4</span>
+        <span class="version-badge" data-app-version>v4.5</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v4.4</span>
+              <span class="version-badge" data-app-version>v4.5</span>
             </div>
           </div>
         </div>
@@ -98,127 +98,127 @@
       </div>
     </header>
 
-    <main class="app-main">
-      <!-- Desktop Kind Navigation (海の生き物 / 動物 / 昆虫 / 植物 / 鳥) — on mobile shown at bottom -->
-      <div class="kind-tabs-wrap">
-        <div id="kind-tabs" class="kind-tabs" role="tablist" aria-label="生き物の種類"></div>
-      </div>
-
-      <!-- Results Count, Sort & Grid Size Controls -->
-      <div class="results-bar">
-        <div class="results-bar-left">
-          <div id="results-count" class="results-count"></div>
-          <button type="button" id="reset-filters-btn" class="reset-filters-btn hidden" data-i18n="reset">リセット</button>
-        </div>
-        <div class="results-bar-right">
-          <select id="sort-select" class="select sort-select" aria-label="並び替え"></select>
-          <div class="grid-zoom-controls" aria-label="一覧表示の列数">
-            <button type="button" id="grid-zoom-out-btn" class="grid-zoom-btn" title="列数を減らす" aria-label="列数を減らす">−</button>
-            <span id="grid-cols-label" class="grid-cols-label">2列</span>
-            <button type="button" id="grid-zoom-in-btn" class="grid-zoom-btn" title="列数を増やす" aria-label="列数を増やす">＋</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Species Grid (Thumbnails & Names Only — Pinch In/Out supported on mobile) -->
-      <section id="species-grid" class="species-grid" aria-label="生き物一覧"></section>
-    </main>
-
-    <!-- Mobile Fixed Bottom Navigation (海の生き物 / 動物 / 昆虫 / 植物 / 鳥) -->
-    <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="生き物の種類ナビゲーション"></nav>
-  </div>
-
-  <!-- ======================================================================
-       Left Hamburger Drawer: Search & Classification Filters
-       ====================================================================== -->
-  <div id="search-drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
-  <aside id="search-drawer" class="drawer drawer-left" role="dialog" aria-modal="true" aria-labelledby="search-drawer-title" aria-hidden="true">
-    <div class="drawer-header">
-      <h2 id="search-drawer-title" class="drawer-title" data-i18n="searchTitle">検索・絞り込み</h2>
-      <button type="button" id="close-search-drawer-btn" class="icon-btn" aria-label="検索メニューを閉じる">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-
-    <div class="drawer-body search-drawer-body">
-      <form class="controls-top" role="search" autocomplete="off" onsubmit="return false;">
-        <div class="search-box">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-            <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
-          </svg>
-          <input type="search" id="search-input" name="zukan-filter-query" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="名前・学名・分類・外国語名・#タグ..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" />
-          <button type="button" id="search-clear" class="search-clear hidden" aria-label="検索語をクリア">×</button>
-        </div>
-      </form>
-
-      <!-- Major Kind Chips (大区分: 水生生物 / 昆虫 / 植物 / 動物 / 鳥) -->
-      <div class="filter-group" id="search-kind-group">
-        <div class="filter-label-row">
-          <span class="filter-label" data-i18n="majorKindHeading">大区分</span>
-          <button type="button" id="open-kind-thumb-picker-btn" class="inline-manage-btn admin-only" title="大区分のサムネイル画像を一覧から選択">🖼 サムネイル</button>
-        </div>
-        <div id="search-kind-chips" class="chip-strip"></div>
-      </div>
-
-      <!-- Aquatic Sub-Category Chips (shown for 水生生物) -->
-      <div class="filter-group" id="marine-category-group">
-        <div class="filter-label-row">
-          <span class="filter-label" data-i18n="marineCategoryHeading">分類グループ</span>
-          <button type="button" id="open-cat-thumb-picker-btn" class="inline-manage-btn admin-only" title="分類グループのサムネイル画像を一覧から選択">🖼 サムネイル</button>
-        </div>
-        <div id="category-chips" class="chip-strip"></div>
-        <button type="button" id="expand-category-chips-btn" class="chip-expand-btn hidden" data-chip-expand="category" aria-expanded="false" aria-label="分類グループをすべて表示">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-      </div>
-
-      <!-- Common / Shape-Based Category Chips (海・動物・昆虫・植物・鳥すべてに対応) -->
-      <div class="filter-group" id="marine-common-category-group">
-        <div class="filter-label-row">
-          <span id="common-category-heading" class="filter-label" data-i18n="marineCommonHeading">一般的な分類</span>
-          <div class="filter-label-actions">
-            <button type="button" id="open-common-thumb-picker-btn" class="inline-manage-btn admin-only" title="サムネイル画像を一覧から選択">🖼 サムネイル</button>
-            <button type="button" id="open-common-cat-manager-from-search-btn" class="inline-manage-btn admin-only" title="分類の追加・変更・並べ替え">✎ 編集</button>
-          </div>
-        </div>
-        <div id="common-category-chips" class="chip-strip"></div>
-        <button type="button" id="expand-common-category-chips-btn" class="chip-expand-btn hidden" data-chip-expand="commonCategory" aria-expanded="false" aria-label="一般的な分類をすべて表示">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-      </div>
-
-      <!-- 6-Stage Biological Taxonomy Filter -->
-      <div class="filter-group">
-        <div class="bio-filter-header">
-          <span class="filter-label" data-i18n="bioGroupHeading">生物学的グループ</span>
-          <button type="button" id="bio-filter-toggle" class="bio-filter-toggle" aria-expanded="false">
-            <span id="bio-filter-toggle-icon"></span>
-            <span id="bio-filter-toggle-label">界・門・綱・目・科・属</span>
+    <div class="app-workspace">
+      <!-- Left Search Panel (Desktop: sticky left sidebar / Mobile: slide-out drawer) -->
+      <div id="search-drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+      <aside id="search-drawer" class="drawer drawer-left" role="dialog" aria-modal="true" aria-labelledby="search-drawer-title" aria-hidden="true">
+        <div class="drawer-header">
+          <h2 id="search-drawer-title" class="drawer-title" data-i18n="searchTitle">検索・絞り込み</h2>
+          <button type="button" id="close-search-drawer-btn" class="icon-btn" aria-label="検索メニューを閉じる">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
         </div>
-        <div id="bio-filter-grid" class="bio-filter-grid hidden"></div>
-      </div>
 
-      <!-- Tag Chips -->
-      <div class="filter-group">
-        <div class="filter-label-row">
-          <span class="filter-label" data-i18n="tagHeading">タグ絞り込み</span>
+        <div class="drawer-body search-drawer-body">
+          <form class="controls-top" role="search" autocomplete="off" onsubmit="return false;">
+            <div class="search-box">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+              </svg>
+              <input type="search" id="search-input" name="zukan-filter-query" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="名前・学名・分類・外国語名・#タグ..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" />
+              <button type="button" id="search-clear" class="search-clear hidden" aria-label="検索語をクリア">×</button>
+            </div>
+          </form>
+
+          <!-- Major Kind Chips (大区分: 水生生物 / 昆虫 / 植物 / 動物 / 鳥) -->
+          <div class="filter-group" id="search-kind-group">
+            <div class="filter-label-row">
+              <span class="filter-label" data-i18n="majorKindHeading">大区分</span>
+              <button type="button" id="open-kind-thumb-picker-btn" class="inline-manage-btn admin-only" title="大区分のサムネイル画像を一覧から選択">🖼 サムネイル</button>
+            </div>
+            <div id="search-kind-chips" class="chip-strip"></div>
+          </div>
+
+          <!-- Aquatic Sub-Category Chips (shown for 水生生物) -->
+          <div class="filter-group" id="marine-category-group">
+            <div class="filter-label-row">
+              <span class="filter-label" data-i18n="marineCategoryHeading">分類グループ</span>
+              <button type="button" id="open-cat-thumb-picker-btn" class="inline-manage-btn admin-only" title="分類グループのサムネイル画像を一覧から選択">🖼 サムネイル</button>
+            </div>
+            <div id="category-chips" class="chip-strip"></div>
+            <button type="button" id="expand-category-chips-btn" class="chip-expand-btn hidden" data-chip-expand="category" aria-expanded="false" aria-label="分類グループをすべて表示">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
+
+          <!-- Common / Shape-Based Category Chips (海・動物・昆虫・植物・鳥すべてに対応) -->
+          <div class="filter-group" id="marine-common-category-group">
+            <div class="filter-label-row">
+              <span id="common-category-heading" class="filter-label" data-i18n="marineCommonHeading">一般的な分類</span>
+              <div class="filter-label-actions">
+                <button type="button" id="open-common-thumb-picker-btn" class="inline-manage-btn admin-only" title="サムネイル画像を一覧から選択">🖼 サムネイル</button>
+                <button type="button" id="open-common-cat-manager-from-search-btn" class="inline-manage-btn admin-only" title="分類の追加・変更・並べ替え">✎ 編集</button>
+              </div>
+            </div>
+            <div id="common-category-chips" class="chip-strip"></div>
+            <button type="button" id="expand-common-category-chips-btn" class="chip-expand-btn hidden" data-chip-expand="commonCategory" aria-expanded="false" aria-label="一般的な分類をすべて表示">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
+
+          <!-- 6-Stage Biological Taxonomy Filter -->
+          <div class="filter-group">
+            <div class="bio-filter-header">
+              <span class="filter-label" data-i18n="bioGroupHeading">生物学的グループ</span>
+              <button type="button" id="bio-filter-toggle" class="bio-filter-toggle" aria-expanded="false">
+                <span id="bio-filter-toggle-icon"></span>
+                <span id="bio-filter-toggle-label">界・門・綱・目・科・属</span>
+              </button>
+            </div>
+            <div id="bio-filter-grid" class="bio-filter-grid hidden"></div>
+          </div>
+
+          <!-- Tag Chips -->
+          <div class="filter-group">
+            <div class="filter-label-row">
+              <span class="filter-label" data-i18n="tagHeading">タグ絞り込み</span>
+            </div>
+            <div id="tag-chips" class="chip-strip"></div>
+            <button type="button" id="expand-tag-chips-btn" class="chip-expand-btn hidden" data-chip-expand="tag" aria-expanded="false" aria-label="タグをすべて表示">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
         </div>
-        <div id="tag-chips" class="chip-strip"></div>
-        <button type="button" id="expand-tag-chips-btn" class="chip-expand-btn hidden" data-chip-expand="tag" aria-expanded="false" aria-label="タグをすべて表示">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-      </div>
+
+        <div class="drawer-footer">
+          <span id="search-drawer-count" class="results-count"></span>
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="search-drawer-reset-btn" class="btn btn-sm hidden" data-i18n="reset">リセット</button>
+            <button type="button" id="search-drawer-apply-btn" class="btn btn-primary btn-sm" data-i18n="showList">一覧を見る</button>
+          </div>
+        </div>
+      </aside>
+
+      <main class="app-main">
+        <!-- Desktop Kind Navigation (水生生物 / 昆虫 / 植物 / 動物 / 鳥) — on mobile shown at bottom -->
+        <div class="kind-tabs-wrap">
+          <div id="kind-tabs" class="kind-tabs" role="tablist" aria-label="生き物の種類"></div>
+        </div>
+
+        <!-- Results Count, Sort & Grid Size Controls -->
+        <div class="results-bar">
+          <div class="results-bar-left">
+            <div id="results-count" class="results-count"></div>
+            <button type="button" id="reset-filters-btn" class="reset-filters-btn hidden" data-i18n="reset">リセット</button>
+          </div>
+          <div class="results-bar-right">
+            <select id="sort-select" class="select sort-select" aria-label="並び替え"></select>
+            <div class="grid-zoom-controls" aria-label="一覧表示の列数">
+              <button type="button" id="grid-zoom-out-btn" class="grid-zoom-btn" title="列数を減らす" aria-label="列数を減らす">−</button>
+              <span id="grid-cols-label" class="grid-cols-label">2列</span>
+              <button type="button" id="grid-zoom-in-btn" class="grid-zoom-btn" title="列数を増やす" aria-label="列数を増やす">＋</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Species Grid (Thumbnails & Names Only — Pinch In/Out supported on mobile) -->
+        <section id="species-grid" class="species-grid" aria-label="生き物一覧"></section>
+      </main>
     </div>
 
-    <div class="drawer-footer">
-      <span id="search-drawer-count" class="results-count"></span>
-      <div style="display:flex;gap:8px;">
-        <button type="button" id="search-drawer-reset-btn" class="btn btn-sm hidden" data-i18n="reset">リセット</button>
-        <button type="button" id="search-drawer-apply-btn" class="btn btn-primary btn-sm" data-i18n="showList">一覧を見る</button>
-      </div>
-    </div>
-  </aside>
+    <!-- Mobile Fixed Bottom Navigation (水生生物 / 昆虫 / 植物 / 動物 / 鳥) -->
+    <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="生き物の種類ナビゲーション"></nav>
+  </div>
 
   <!-- ======================================================================
        Right Gear Drawer: Settings
@@ -228,7 +228,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:baseline;gap:8px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v4.4</span>
+        <span class="version-badge" data-app-version>v4.5</span>
       </div>
       <button type="button" id="close-drawer-btn" class="icon-btn" aria-label="閉じる">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -499,7 +499,7 @@
             <span>アプリ名</span><strong style="color:var(--text-primary);" data-i18n="appTitle">八重山生き物図鑑</strong>
           </div>
           <div style="display:flex;justify-content:space-between;">
-            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v4.4</strong>
+            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v4.5</strong>
           </div>
           <div style="font-size:0.75rem;color:var(--text-muted);">
             アップデートごとに0.1刻み（v0.1 → v0.2 → …）でカウントアップします。
