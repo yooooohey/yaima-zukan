@@ -6002,7 +6002,9 @@
     const removeBox = document.getElementById('bulk-edit-remove-tag-chips');
 
     if (addBox) {
-      const allTags = getAllTags('all').map(([tag]) => tag);
+      const allTags = getAllTags('all')
+        .map((item) => (typeof item === 'string' ? item : item?.tag))
+        .filter(Boolean);
       if (allTags.length === 0) {
         addBox.innerHTML = '';
       } else {
@@ -6076,7 +6078,7 @@
       const preview = targets.slice(0, 8);
       const rest = targets.length - preview.length;
       summaryEl.innerHTML =
-        `<span style="font-size:0.8rem;font-weight:700;color:var(--accent);width:100%;">選択中：${targets.length}種</span>` +
+        `<span style="font-size:0.8rem;font-weight:700;color:var(--accent-marine-text);width:100%;">選択中：${targets.length}種</span>` +
         preview.map((s) => `<span class="bulk-edit-target-pill">${escapeHtml(s.name || s.scientificName || s.id)}</span>`).join('') +
         (rest > 0 ? `<span class="bulk-edit-target-pill">他 ${rest}種</span>` : '');
     }
