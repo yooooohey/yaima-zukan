@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v5.1 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v5.2 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v5.1</span>
+        <span class="version-badge" data-app-version>v5.2</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v5.1</span>
+              <span class="version-badge" data-app-version>v5.2</span>
               <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -248,7 +248,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v5.1</span>
+        <span class="version-badge" data-app-version>v5.2</span>
         <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -547,10 +547,14 @@
   <div id="editor-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editor-modal-title">
     <div class="modal-panel">
       <div class="modal-header">
-        <h2 id="editor-modal-title" style="margin:0;font-size:1rem;font-weight:700;">新しい生き物を登録</h2>
-        <button type="button" id="close-editor-btn" class="icon-btn" aria-label="登録フォームを閉じる">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
+        <h2 id="editor-modal-title" class="modal-title-truncate" style="margin:0;font-size:1rem;font-weight:700;">新しい生き物を登録</h2>
+        <div class="modal-header-actions">
+          <button type="button" id="cancel-editor-btn" class="btn btn-sm">キャンセル</button>
+          <button type="submit" form="species-editor-form" id="save-editor-btn" class="btn btn-primary btn-sm">保存する</button>
+          <button type="button" id="close-editor-btn" class="icon-btn" aria-label="登録フォームを閉じる">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
       </div>
       <form id="species-editor-form" class="modal-body">
         <input type="hidden" id="edit-id" />
@@ -725,11 +729,6 @@
         <div class="field-stack">
           <label class="field-label" for="edit-tags">タグ（カンマまたはスペース区切り）</label>
           <input type="text" id="edit-tags" class="input" placeholder="例: 石垣島, サンゴ礁, 夜行性" />
-        </div>
-
-        <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:8px;border-top:1px solid var(--border-hairline);">
-          <button type="button" id="cancel-editor-btn" class="btn">キャンセル</button>
-          <button type="submit" class="btn btn-primary">保存する</button>
         </div>
       </form>
     </div>
