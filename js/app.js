@@ -2071,78 +2071,84 @@
       : '';
 
     body.innerHTML = `
-      <!-- Multi-Media Stage (Viewing Only; edit via Edit modal) -->
-      <div class="detail-media-stage">
-        <div class="detail-stage-main">${stageHtml}</div>
-        ${showMediaBar ? `
-        <div class="detail-media-bar">
-          <div class="media-thumbs">${thumbsHtml}</div>
-        </div>` : ''}
-        ${showMemoRow ? `
-        <div class="detail-memo-row">
-          <div class="detail-memo-display">
-            📝 ${escapeHtml(t('detailMemoPrefix'))}: ${escapeHtml(activeMedia.caption)}
-          </div>
-        </div>` : ''}
-      </div>
-
-      <!-- Title & Icon Badges -->
-      <div class="detail-head">
-        <div class="detail-badges">
-          <span class="badge ${sp.realm === 'marine' ? 'badge-marine' : 'badge-land'}">
-            ${ICONS.get(sp.category)}
-            <span>${escapeHtml(realmLabel)}・${escapeHtml(catLabel)}</span>
-          </span>
-          ${sp.commonCategory ? `
-            <button type="button" class="badge badge-coral" style="border:0;cursor:pointer;" data-jump-common-cat="${escapeHtml(sp.commonCategory)}">
-              <span>${escapeHtml(commonLabel)}</span>
-            </button>` : ''}
+      <!-- Responsive Hero: 1-col on Mobile/Tablet, 2-col (Media Left / Summary Right) on Desktop -->
+      <div class="detail-hero-grid">
+        <!-- Multi-Media Stage (Viewing Only; edit via Edit modal) -->
+        <div class="detail-media-stage">
+          <div class="detail-stage-main">${stageHtml}</div>
+          ${showMediaBar ? `
+          <div class="detail-media-bar">
+            <div class="media-thumbs">${thumbsHtml}</div>
+          </div>` : ''}
+          ${showMemoRow ? `
+          <div class="detail-memo-row">
+            <div class="detail-memo-display">
+              📝 ${escapeHtml(t('detailMemoPrefix'))}: ${escapeHtml(activeMedia.caption)}
+            </div>
+          </div>` : ''}
         </div>
-        <div>
-          <div class="detail-name-row">
-            <div class="detail-name-main">
-              <h3 class="${detailNameCls}">
-                ${escapeHtml(localized.displayName)}
-              </h3>
-              ${localized.isScientific && sciName ? `
-                <button type="button" class="sci-tts-btn sci-tts-icon-only" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}" aria-label="${escapeHtml(sciName)}">
-                  <span class="sci-tts-icon">${ICONS.get('speaker')}</span>
+
+        <!-- Summary Column: Badges, Name, Scientific Name, Caution & Quick Specs -->
+        <div class="detail-hero-summary">
+          <!-- Title & Icon Badges -->
+          <div class="detail-head">
+            <div class="detail-badges">
+              <span class="badge ${sp.realm === 'marine' ? 'badge-marine' : 'badge-land'}">
+                ${ICONS.get(sp.category)}
+                <span>${escapeHtml(realmLabel)}・${escapeHtml(catLabel)}</span>
+              </span>
+              ${sp.commonCategory ? `
+                <button type="button" class="badge badge-coral" style="border:0;cursor:pointer;" data-jump-common-cat="${escapeHtml(sp.commonCategory)}">
+                  <span>${escapeHtml(commonLabel)}</span>
                 </button>` : ''}
             </div>
-            ${extLinksHtml}
+            <div class="detail-title-block">
+              <div class="detail-name-row">
+                <div class="detail-name-main">
+                  <h3 class="${detailNameCls}">
+                    ${escapeHtml(localized.displayName)}
+                  </h3>
+                  ${localized.isScientific && sciName ? `
+                    <button type="button" class="sci-tts-btn sci-tts-icon-only" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}" aria-label="${escapeHtml(sciName)}">
+                      <span class="sci-tts-icon">${ICONS.get('speaker')}</span>
+                    </button>` : ''}
+                </div>
+                ${extLinksHtml}
+              </div>
+              ${!localized.isScientific
+                ? sciName
+                  ? `<button type="button" class="sci-tts-btn" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}">
+                      <span>${escapeHtml(sciName)}</span>
+                      <span class="sci-tts-icon">${ICONS.get('speaker')}</span>
+                    </button>`
+                  : `<div class="detail-sci">${escapeHtml(unregistered)}</div>`
+                : ''}
+              ${state.lang !== 'ja' && sp.name ? `<div class="detail-sub-meta">${escapeHtml(t('detailJpName'))}: ${escapeHtml(sp.name)}</div>` : ''}
+              ${sp.localName ? `<div class="detail-sub-meta">${escapeHtml(t('detailLocalName'))}: ${escapeHtml(sp.localName)}</div>` : ''}
+            </div>
           </div>
-          ${!localized.isScientific
-            ? sciName
-              ? `<button type="button" class="sci-tts-btn" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}">
-                  <span>${escapeHtml(sciName)}</span>
-                  <span class="sci-tts-icon">${ICONS.get('speaker')}</span>
-                </button>`
-              : `<div class="detail-sci">${escapeHtml(unregistered)}</div>`
-            : ''}
-          ${state.lang !== 'ja' && sp.name ? `<div style="font-size:0.84rem;color:var(--text-secondary);margin-top:2px;">${escapeHtml(t('detailJpName'))}: ${escapeHtml(sp.name)}</div>` : ''}
-          ${sp.localName ? `<div style="font-size:0.82rem;color:var(--text-secondary);margin-top:2px;">${escapeHtml(t('detailLocalName'))}: ${escapeHtml(sp.localName)}</div>` : ''}
-        </div>
-      </div>
 
-      ${sp.caution ? `<div class="badge-warn" style="padding:11px 14px;border-radius:var(--radius-sm);font-size:0.85rem;font-weight:600;line-height:1.55;">⚠️ ${escapeHtml(sp.caution)}</div>` : ''}
+          ${sp.caution ? `<div class="badge-warn detail-caution-box">⚠️ ${escapeHtml(sp.caution)}</div>` : ''}
 
-      <!-- Quick Specs -->
-      <div class="detail-info-grid">
-        <div class="info-cell">
-          <div class="info-cell-label">${escapeHtml(t('detailSize'))}</div>
-          <div class="info-cell-value">${escapeHtml(sp.size || unregistered)}</div>
-        </div>
-        <div class="info-cell">
-          <div class="info-cell-label">${escapeHtml(
-            state.lang === 'ja'
-              ? sp.realm === 'marine'
-                ? '小分類（水生生物）'
-                : `中分類（${sp.category}）`
-              : t('detailCommonCategory')
-          )}</div>
-          <div class="info-cell-value">${sp.commonCategory
-            ? `<button type="button" class="tax-step" data-jump-common-cat="${escapeHtml(sp.commonCategory)}"><span class="tax-step-val">${escapeHtml(commonLabel)}</span></button>`
-            : escapeHtml(unregistered)}</div>
+          <!-- Quick Specs -->
+          <div class="detail-info-grid">
+            <div class="info-cell">
+              <div class="info-cell-label">${escapeHtml(t('detailSize'))}</div>
+              <div class="info-cell-value">${escapeHtml(sp.size || unregistered)}</div>
+            </div>
+            <div class="info-cell">
+              <div class="info-cell-label">${escapeHtml(
+                state.lang === 'ja'
+                  ? sp.realm === 'marine'
+                    ? '小分類（水生生物）'
+                    : `中分類（${sp.category}）`
+                  : t('detailCommonCategory')
+              )}</div>
+              <div class="info-cell-value">${sp.commonCategory
+                ? `<button type="button" class="tax-step" data-jump-common-cat="${escapeHtml(sp.commonCategory)}"><span class="tax-step-val">${escapeHtml(commonLabel)}</span></button>`
+                : escapeHtml(unregistered)}</div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -2160,30 +2166,33 @@
 
       <!-- Foreign Names (Tap to Speak) -->
       <section class="detail-section">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border-hairline);padding-bottom:6px;">
+        <div class="detail-section-head-row">
           <h4 style="margin:0;font-size:0.92rem;font-weight:700;">${escapeHtml(t('detailForeignNames'))}</h4>
           <span style="font-size:0.72rem;color:var(--text-muted);">${escapeHtml(ttsModeLabel)}</span>
         </div>
         <div class="foreign-names-grid">${foreignHtml}</div>
       </section>
 
-      <!-- Etymology -->
-      <section class="detail-section">
-        <h4 class="detail-section-title">${escapeHtml(t('detailEtymology'))}</h4>
-        <p class="detail-text">${escapeHtml(sp.etymology || unregistered)}</p>
-      </section>
+      <!-- Narrative Details (1-col Mobile/Tablet, 2-col Desktop) -->
+      <div class="detail-narrative-grid">
+        <!-- Etymology -->
+        <section class="detail-section detail-narrative-card">
+          <h4 class="detail-section-title">${escapeHtml(t('detailEtymology'))}</h4>
+          <p class="detail-text">${escapeHtml(sp.etymology || unregistered)}</p>
+        </section>
 
-      <!-- Habitat -->
-      <section class="detail-section">
-        <h4 class="detail-section-title">${escapeHtml(t('detailHabitat'))}</h4>
-        <p class="detail-text">${escapeHtml(sp.habitat || unregistered)}</p>
-      </section>
+        <!-- Habitat -->
+        <section class="detail-section detail-narrative-card">
+          <h4 class="detail-section-title">${escapeHtml(t('detailHabitat'))}</h4>
+          <p class="detail-text">${escapeHtml(sp.habitat || unregistered)}</p>
+        </section>
 
-      <!-- Ecology -->
-      <section class="detail-section">
-        <h4 class="detail-section-title">${escapeHtml(t('detailEcology'))}</h4>
-        <p class="detail-text">${escapeHtml(sp.ecology || unregistered)}</p>
-      </section>
+        <!-- Ecology -->
+        <section class="detail-section detail-narrative-card detail-narrative-wide">
+          <h4 class="detail-section-title">${escapeHtml(t('detailEcology'))}</h4>
+          <p class="detail-text">${escapeHtml(sp.ecology || unregistered)}</p>
+        </section>
+      </div>
 
       <!-- Tags -->
       <section class="detail-section">
@@ -3799,17 +3808,22 @@
   // Grid Thumbnail Size & Smartphone Pinch-In / Pinch-Out Zoom
   // =========================================================================
   function getGridColBounds() {
-    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 640;
-    return isMobile
-      ? { min: 1, max: 4, defaultCols: 2 }
-      : { min: 2, max: 6, defaultCols: 4 };
+    const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    if (w <= 640) {
+      return { tier: 'mobile', min: 1, max: 4, defaultCols: 2 };
+    }
+    if (w < 1024) {
+      return { tier: 'tablet', min: 2, max: 5, defaultCols: 3 };
+    }
+    return { tier: 'desktop', min: 2, max: 6, defaultCols: 4 };
   }
 
   function loadSavedGridCols() {
     const bounds = getGridColBounds();
-    const raw = Number(safeStorageGet(KEYS.gridCols, ''));
-    if (Number.isInteger(raw) && raw >= bounds.min && raw <= bounds.max) {
-      return raw;
+    const tierKey = `${KEYS.gridCols}_${bounds.tier}`;
+    const rawTier = Number(safeStorageGet(tierKey, ''));
+    if (Number.isInteger(rawTier) && rawTier >= bounds.min && rawTier <= bounds.max) {
+      return rawTier;
     }
     return bounds.defaultCols;
   }
@@ -3819,6 +3833,7 @@
     const clamped = Math.max(bounds.min, Math.min(bounds.max, Number(cols) || bounds.defaultCols));
     const changed = state.gridCols !== clamped;
     state.gridCols = clamped;
+    state.gridTier = bounds.tier;
 
     const grid = document.getElementById('species-grid');
     if (grid) {
@@ -3843,7 +3858,7 @@
     }
 
     if (persist) {
-      safeStorageSet(KEYS.gridCols, String(clamped));
+      safeStorageSet(`${KEYS.gridCols}_${bounds.tier}`, String(clamped));
     }
     if (announce && changed) {
       showToast(t('gridSizeToast', { n: clamped }));
@@ -3933,7 +3948,11 @@
 
     // Adjust bounds cleanly if orientation or window width crosses breakpoint
     window.addEventListener('resize', () => {
-      applyGridCols(state.gridCols || loadSavedGridCols(), { persist: false });
+      const bounds = getGridColBounds();
+      const targetCols = state.gridTier && state.gridTier !== bounds.tier
+        ? loadSavedGridCols()
+        : (state.gridCols || loadSavedGridCols());
+      applyGridCols(targetCols, { persist: false });
       syncSearchSidebarLayout();
     });
   }
