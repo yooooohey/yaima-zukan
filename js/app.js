@@ -26,6 +26,7 @@
     adminMode: CONFIG.storagePrefix + 'admin_mode',
     cloudSettings: CONFIG.storagePrefix + 'cloud_settings',
     commonCategories: CONFIG.storagePrefix + 'common_categories_v1',
+    categoryThumbnails: CONFIG.storagePrefix + 'category_thumbnails_v1',
     sortBy: CONFIG.storagePrefix + 'sort_by'
   };
 
@@ -85,6 +86,16 @@
       tag: false
     },
     collapsedGridSections: new Set(),
+    categoryThumbnails: {},
+    catThumbPicker: {
+      section: 'kind', // 'kind' | 'group' | 'common'
+      groupKind: 'marine', // 'marine' | '昆虫' | '植物' | '動物' | '鳥'
+      marineGroup: 'all', // 'all' | '魚類' | ...
+      catSearch: '',
+      target: null, // { key, label, subLabel, isLand, matchFn }
+      scope: 'category', // 'category' | 'all'
+      speciesSearch: ''
+    },
     activeSpeciesId: null,
     activeMediaIndex: 0,
     editorMedia: [], // Staging list for multi-photo/video + thumbnail selection in editor
@@ -299,8 +310,110 @@
     } catch {}
   }
 
+  function saveCategoryThumbnails() {
+    safeStorageSet(KEYS.categoryThumbnails, JSON.stringify(state.categoryThumbnails || {}));
+  }
+
+  function loadCategoryThumbnails() {
+    const raw = safeStorageGet(KEYS.categoryThumbnails, null);
+    if (!raw) {
+      state.categoryThumbnails = {};
+      return;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const cleaned = {};
+        Object.entries(parsed).forEach(([k, v]) => {
+          if (v && typeof v === 'object' && (v.src || v.speciesId)) {
+            cleaned[k] = {
+              speciesId: String(v.speciesId || ''),
+              src: String(v.src || ''),
+              speciesName: String(v.speciesName || '')
+            };
+          }
+        });
+        state.categoryThumbnails = cleaned;
+      }
+    } catch {
+      state.categoryThumbnails = {};
+    }
+  }
+
+  function makeKindThumbKey(kindId) {
+    return `kind:${kindId}`;
+  }
+
+  function makeMarineCatThumbKey(catId) {
+    return `marineCat:${catId}`;
+  }
+
+  function makeTerrestrialGroupThumbKey(kindId, groupId) {
+    return `terrGroup:${kindId}:${groupId}`;
+  }
+
+  function makeMarineCommonThumbKey(commonId) {
+    return `marineCommon:${commonId}`;
+  }
+
+  function getSpeciesRealPhotos(sp) {
+    return (sp?.media || []).filter(
+      (m) =>
+        m &&
+        m.type === 'image' &&
+        m.src &&
+        !String(m.src).endsWith('/icon.svg') &&
+        m.caption !== '画像未設定' &&
+        m.caption !== '画像未登録'
+    );
+  }
+
+  function resolveCategoryThumbnail(thumbKey, fallbackPool = []) {
+    const custom = state.categoryThumbnails && state.categoryThumbnails[thumbKey];
+    if (custom) {
+      let resolvedSrc = custom.src || '';
+      let resolvedName = custom.speciesName || '';
+      if (custom.speciesId) {
+        const sp = state.species.find((s) => s.id === custom.speciesId);
+        if (sp) {
+          resolvedName = sp.name || resolvedName;
+          const photos = getSpeciesRealPhotos(sp);
+          if (photos.length > 0) {
+            const exact = photos.find((p) => p.src === custom.src);
+            resolvedSrc = exact ? exact.src : (getThumbnailMedia(sp).src || photos[0].src);
+          }
+        }
+      }
+      if (resolvedSrc) {
+        return {
+          src: resolvedSrc,
+          isCustom: true,
+          speciesId: custom.speciesId || '',
+          speciesName: resolvedName
+        };
+      }
+    }
+
+    for (const sp of fallbackPool || []) {
+      if (hasRealImage(sp.media)) {
+        const thumb = getThumbnailMedia(sp);
+        if (thumb && thumb.type === 'image' && thumb.src) {
+          return {
+            src: thumb.src,
+            isCustom: false,
+            speciesId: sp.id,
+            speciesName: sp.name || ''
+          };
+        }
+      }
+    }
+
+    return { src: '', isCustom: false, speciesId: '', speciesName: '' };
+  }
+
   function loadState() {
     loadCommonCategoryPresets();
+    loadCategoryThumbnails();
 
     const savedTheme = safeStorageGet(KEYS.theme, CONFIG.defaultTheme);
     state.theme = savedTheme === 'dark' ? 'dark' : 'light';
@@ -1152,9 +1265,14 @@
           const isActive = activeKind === k.id;
           const isLand = k.id !== 'marine';
           const activeCls = isActive ? (isLand ? 'active-land' : 'active') : '';
-          const cnt = state.species.filter((sp) => matchesKind(sp, k.id)).length;
+          const matching = state.species.filter((sp) => matchesKind(sp, k.id));
+          const cnt = matching.length;
           const label = I18N ? I18N.tKind(state.lang, k.id) : k.label;
-          return `<button type="button" class="chip ${activeCls}" data-search-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(label)}</span> <span class="chip-sub">${cnt}</span></button>`;
+          const thumb = resolveCategoryThumbnail(makeKindThumbKey(k.id), matching);
+          const leadHtml = thumb.src
+            ? `<span class="chip-thumb"><img src="${escapeHtml(thumb.src)}" alt="" loading="lazy" /></span>`
+            : ICONS.get(k.icon);
+          return `<button type="button" class="chip ${thumb.src ? 'chip-with-thumb' : ''} ${activeCls}" data-search-kind="${escapeHtml(k.id)}">${leadHtml}<span>${escapeHtml(label)}</span> <span class="chip-sub">${cnt}</span></button>`;
         })
         .join('');
       kindContainer.querySelectorAll('[data-search-kind]').forEach((btn) => {
@@ -1167,21 +1285,27 @@
     // 2. 分類グループ（水生生物選択時: 魚類〜その他 + 件数）
     marineCatGroup.classList.toggle('hidden', !isAquatic);
     if (isAquatic) {
-      const catCounts = new Map();
-      state.species
-        .filter((sp) => sp.realm === 'marine')
-        .forEach((sp) => {
-          const c = (sp.category || '').trim();
-          if (c) catCounts.set(c, (catCounts.get(c) || 0) + 1);
-        });
+      const marineSpecies = state.species.filter((sp) => sp.realm === 'marine');
+      const catPoolMap = new Map();
+      marineSpecies.forEach((sp) => {
+        const c = (sp.category || '').trim();
+        if (!c) return;
+        if (!catPoolMap.has(c)) catPoolMap.set(c, []);
+        catPoolMap.get(c).push(sp);
+      });
 
       const catButtons = [
         `<button type="button" class="chip ${state.filters.category === 'all' ? 'active' : ''}" data-cat="all">${escapeHtml(t('all'))}</button>`,
         ...TAXONOMY.marineCategories.map((c) => {
           const isActive = state.filters.category === c.id;
-          const cnt = catCounts.get(c.id) || 0;
+          const matching = catPoolMap.get(c.id) || [];
+          const cnt = matching.length;
           const catLabel = I18N ? I18N.tCategory(state.lang, c.id) : c.label;
-          return `<button type="button" class="chip ${isActive ? 'active' : ''} ${cnt === 0 ? 'is-empty' : ''}" data-cat="${escapeHtml(c.id)}" title="${escapeHtml(c.hint)}">${ICONS.get(c.id)}<span>${escapeHtml(catLabel)}</span> <span class="chip-sub">${cnt}</span></button>`;
+          const thumb = resolveCategoryThumbnail(makeMarineCatThumbKey(c.id), matching);
+          const leadHtml = thumb.src
+            ? `<span class="chip-thumb"><img src="${escapeHtml(thumb.src)}" alt="" loading="lazy" /></span>`
+            : ICONS.get(c.id);
+          return `<button type="button" class="chip ${thumb.src ? 'chip-with-thumb' : ''} ${isActive ? 'active' : ''} ${cnt === 0 ? 'is-empty' : ''}" data-cat="${escapeHtml(c.id)}" title="${escapeHtml(c.hint)}">${leadHtml}<span>${escapeHtml(catLabel)}</span> <span class="chip-sub">${cnt}</span></button>`;
         })
       ];
       catContainer.innerHTML = catButtons.join('');
@@ -1220,10 +1344,12 @@
         }
         return Boolean(sp.commonCategory);
       });
-      const countMap = new Map();
+      const commonPoolMap = new Map();
       pool.forEach((sp) => {
         const key = sp.commonCategory.trim();
-        if (key) countMap.set(key, (countMap.get(key) || 0) + 1);
+        if (!key) return;
+        if (!commonPoolMap.has(key)) commonPoolMap.set(key, []);
+        commonPoolMap.get(key).push(sp);
       });
 
       const allPresetMeta = [
@@ -1245,7 +1371,7 @@
         basePresets = (TAXONOMY.terrestrialCommonCategories && TAXONOMY.terrestrialCommonCategories[activeKind]) || [];
       }
 
-      const keySet = new Set([...basePresets.map((p) => p.id), ...countMap.keys()]);
+      const keySet = new Set([...basePresets.map((p) => p.id), ...commonPoolMap.keys()]);
       if (state.filters.commonCategory !== 'all') {
         keySet.add(state.filters.commonCategory);
       }
@@ -1274,9 +1400,17 @@
           ...orderedKeys.map((key) => {
             const isActive = state.filters.commonCategory === key;
             const meta = allPresetMeta.find((p) => p.id === key);
-            const cnt = countMap.get(key) || 0;
+            const matching = commonPoolMap.get(key) || [];
+            const cnt = matching.length;
             const commonLabel = I18N ? I18N.tCommonCategory(state.lang, key) : key;
-            return `<button type="button" class="chip ${isActive ? activeCls : ''} ${cnt === 0 ? 'is-empty' : ''}" data-common-cat="${escapeHtml(key)}" title="${escapeHtml(meta?.hint || key)}"><span>${escapeHtml(commonLabel)}</span> <span class="chip-sub">${cnt}</span></button>`;
+            const thumbKey = isAquatic
+              ? makeMarineCommonThumbKey(key)
+              : makeTerrestrialGroupThumbKey(activeKind, key);
+            const thumb = resolveCategoryThumbnail(thumbKey, matching);
+            const leadHtml = thumb.src
+              ? `<span class="chip-thumb"><img src="${escapeHtml(thumb.src)}" alt="" loading="lazy" /></span>`
+              : '';
+            return `<button type="button" class="chip ${thumb.src ? 'chip-with-thumb' : ''} ${isActive ? activeCls : ''} ${cnt === 0 ? 'is-empty' : ''}" data-common-cat="${escapeHtml(key)}" title="${escapeHtml(meta?.hint || key)}">${leadHtml}<span>${escapeHtml(commonLabel)}</span> <span class="chip-sub">${cnt}</span></button>`;
           })
         ];
         commonCatContainer.innerHTML = commonButtons.join('');
@@ -3733,7 +3867,8 @@
         version: CONFIG.version,
         exportedAt: new Date().toISOString(),
         species: state.species,
-        commonCategories: exportCommonCategoriesSnapshot()
+        commonCategories: exportCommonCategoriesSnapshot(),
+        categoryThumbnails: state.categoryThumbnails || {}
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -3758,6 +3893,10 @@
           if (parsed && !Array.isArray(parsed) && parsed.commonCategories) {
             applyCustomCommonCategories(parsed.commonCategories);
             saveCommonCategoryPresets();
+          }
+          if (parsed && !Array.isArray(parsed) && parsed.categoryThumbnails && typeof parsed.categoryThumbnails === 'object') {
+            state.categoryThumbnails = parsed.categoryThumbnails;
+            saveCategoryThumbnails();
           }
           state.species = list.map(normalizeSpeciesItem);
           persistSpecies();
@@ -3995,6 +4134,19 @@
       }
       if (state.filters.commonCategory === oldId) {
         state.filters.commonCategory = newName;
+      }
+      const oldThumbKey =
+        kind === 'marine'
+          ? makeMarineCommonThumbKey(oldId)
+          : makeTerrestrialGroupThumbKey(kind, oldId);
+      const newThumbKey =
+        kind === 'marine'
+          ? makeMarineCommonThumbKey(newName)
+          : makeTerrestrialGroupThumbKey(kind, newName);
+      if (state.categoryThumbnails && state.categoryThumbnails[oldThumbKey]) {
+        state.categoryThumbnails[newThumbKey] = state.categoryThumbnails[oldThumbKey];
+        delete state.categoryThumbnails[oldThumbKey];
+        saveCategoryThumbnails();
       }
       const editCommonInput = document.getElementById('edit-common-category');
       if (editCommonInput && editCommonInput.value.trim() === oldId) {
@@ -4817,6 +4969,464 @@
   }
 
   // =========================================================================
+  // Category Thumbnail Picker Modal (大区分・分類グループ・一般的な分類のサムネイル選択)
+  // =========================================================================
+  function getCategoryThumbItemsForCurrentView() {
+    const { section, groupKind, marineGroup } = state.catThumbPicker;
+
+    if (section === 'kind') {
+      return (TAXONOMY.kinds || []).map((k) => {
+        const matchFn = (sp) => matchesKind(sp, k.id);
+        return {
+          key: makeKindThumbKey(k.id),
+          label: k.label,
+          subLabel: '大区分',
+          isLand: k.id !== 'marine',
+          fallbackIcon: ICONS.get(k.icon),
+          matchFn
+        };
+      });
+    }
+
+    if (section === 'group') {
+      if (groupKind === 'marine') {
+        return (TAXONOMY.marineCategories || []).map((c) => ({
+          key: makeMarineCatThumbKey(c.id),
+          label: c.label,
+          subLabel: '分類グループ（水生生物）',
+          isLand: false,
+          fallbackIcon: ICONS.get(c.id),
+          matchFn: (sp) => sp.realm === 'marine' && sp.category === c.id
+        }));
+      }
+      const presets = (TAXONOMY.terrestrialCommonCategories && TAXONOMY.terrestrialCommonCategories[groupKind]) || [];
+      const existingCustom = Array.from(
+        new Set(
+          state.species
+            .filter((sp) => sp.realm === 'terrestrial' && sp.category === groupKind && sp.commonCategory)
+            .map((sp) => sp.commonCategory.trim())
+        )
+      ).filter((id) => !presets.some((p) => p.id === id));
+
+      return [
+        ...presets.map((p) => ({ id: p.id, label: p.label })),
+        ...existingCustom.map((id) => ({ id, label: id }))
+      ].map((item) => ({
+        key: makeTerrestrialGroupThumbKey(groupKind, item.id),
+        label: item.label,
+        subLabel: `分類グループ（${groupKind}）`,
+        isLand: true,
+        fallbackIcon: ICONS.get(groupKind),
+        matchFn: (sp) =>
+          sp.realm === 'terrestrial' && sp.category === groupKind && (sp.commonCategory || '').trim() === item.id
+      }));
+    }
+
+    // section === 'common' (水生生物の一般的な分類)
+    const allMarinePresets = TAXONOMY.marineCommonCategories || [];
+    const presetList =
+      marineGroup && marineGroup !== 'all'
+        ? allMarinePresets.filter((p) => p.group === marineGroup)
+        : allMarinePresets;
+
+    const existingMarineCommon = Array.from(
+      new Set(
+        state.species
+          .filter(
+            (sp) =>
+              sp.realm === 'marine' &&
+              sp.commonCategory &&
+              (marineGroup === 'all' || sp.category === marineGroup)
+          )
+          .map((sp) => sp.commonCategory.trim())
+      )
+    ).filter((id) => !presetList.some((p) => p.id === id));
+
+    const combined = [
+      ...presetList.map((p) => ({ id: p.id, label: p.label, group: p.group || '' })),
+      ...existingMarineCommon.map((id) => ({ id, label: id, group: marineGroup === 'all' ? '' : marineGroup }))
+    ];
+
+    return combined.map((item) => ({
+      key: makeMarineCommonThumbKey(item.id),
+      label: item.label,
+      subLabel: item.group ? `一般的な分類（${item.group}）` : '一般的な分類（水生生物）',
+      isLand: false,
+      fallbackIcon: ICONS.get(item.group || '水生生物'),
+      matchFn: (sp) => sp.realm === 'marine' && (sp.commonCategory || '').trim() === item.id
+    }));
+  }
+
+  function openCategoryThumbModal(opts = {}) {
+    if (!state.adminMode) {
+      showToast('サムネイル画像の選択は管理者モードで行えます');
+      return;
+    }
+    const activeKind = state.filters.kind && state.filters.kind !== 'all' ? state.filters.kind : 'marine';
+    state.catThumbPicker.section = opts.section || 'kind';
+    state.catThumbPicker.groupKind = opts.groupKind || activeKind;
+    state.catThumbPicker.marineGroup =
+      opts.marineGroup !== undefined ? opts.marineGroup : state.filters.category || 'all';
+    state.catThumbPicker.catSearch = '';
+    state.catThumbPicker.target = null;
+    state.catThumbPicker.scope = 'category';
+    state.catThumbPicker.speciesSearch = '';
+
+    const catSearchEl = document.getElementById('cat-thumb-cat-search');
+    if (catSearchEl) catSearchEl.value = '';
+    const spSearchEl = document.getElementById('cat-thumb-species-search');
+    if (spSearchEl) spSearchEl.value = '';
+
+    renderCategoryThumbModal();
+    document.getElementById('cat-thumb-modal')?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeCategoryThumbModal() {
+    document.getElementById('cat-thumb-modal')?.classList.add('hidden');
+    const anyOpen =
+      document.getElementById('search-drawer')?.classList.contains('open') ||
+      document.getElementById('settings-drawer')?.classList.contains('open') ||
+      !document.getElementById('detail-modal')?.classList.contains('hidden') ||
+      !document.getElementById('editor-modal')?.classList.contains('hidden') ||
+      !document.getElementById('common-cat-manager-modal')?.classList.contains('hidden') ||
+      !document.getElementById('bulk-enrich-modal')?.classList.contains('hidden');
+    if (!anyOpen) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function openCategoryThumbPickerForTarget(target) {
+    if (!target) return;
+    state.catThumbPicker.target = target;
+    state.catThumbPicker.speciesSearch = '';
+    const matchingPhotosCount = state.species
+      .filter(target.matchFn)
+      .reduce((acc, sp) => acc + getSpeciesRealPhotos(sp).length, 0);
+    // 該当分類に写真があれば「この分類の生き物」、なければ自動で「すべての生き物」を表示
+    state.catThumbPicker.scope = matchingPhotosCount > 0 ? 'category' : 'all';
+    const spSearchEl = document.getElementById('cat-thumb-species-search');
+    if (spSearchEl) spSearchEl.value = '';
+    renderCategoryThumbModal();
+  }
+
+  function applyCategoryThumbnail(thumbKey, label, speciesId, src, speciesName) {
+    if (!thumbKey || !src) return;
+    state.categoryThumbnails[thumbKey] = {
+      speciesId: speciesId || '',
+      src,
+      speciesName: speciesName || ''
+    };
+    saveCategoryThumbnails();
+    renderFilterChips();
+    state.catThumbPicker.target = null;
+    renderCategoryThumbModal();
+    showToast(`「${label}」のサムネイルを「${speciesName || '選択画像'}」に設定しました`);
+  }
+
+  function resetCategoryThumbnail(thumbKey, label) {
+    if (!thumbKey) return;
+    delete state.categoryThumbnails[thumbKey];
+    saveCategoryThumbnails();
+    renderFilterChips();
+    renderCategoryThumbModal();
+    showToast(`「${label}」のサムネイルを自動表示に戻しました`);
+  }
+
+  function renderCategoryThumbModal() {
+    const listView = document.getElementById('cat-thumb-list-view');
+    const pickerView = document.getElementById('cat-thumb-picker-view');
+    if (!listView || !pickerView) return;
+
+    const target = state.catThumbPicker.target;
+    listView.classList.toggle('hidden', Boolean(target));
+    pickerView.classList.toggle('hidden', !target);
+
+    if (!target) {
+      const { section, groupKind, marineGroup, catSearch } = state.catThumbPicker;
+
+      document.querySelectorAll('#cat-thumb-section-tabs [data-ct-section]').forEach((btn) => {
+        const active = btn.dataset.ctSection === section;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+
+      const subtabsEl = document.getElementById('cat-thumb-subtabs');
+      if (subtabsEl) {
+        if (section === 'group') {
+          subtabsEl.classList.remove('hidden');
+          subtabsEl.innerHTML = (TAXONOMY.kinds || [])
+            .map((k) => {
+              const active = groupKind === k.id;
+              return `<button type="button" class="ccm-subtab ${active ? 'active' : ''}" data-ct-group-kind="${escapeHtml(k.id)}">${escapeHtml(k.label)}</button>`;
+            })
+            .join('');
+          subtabsEl.querySelectorAll('[data-ct-group-kind]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.catThumbPicker.groupKind = btn.dataset.ctGroupKind;
+              renderCategoryThumbModal();
+            });
+          });
+        } else if (section === 'common') {
+          subtabsEl.classList.remove('hidden');
+          const groups = [{ id: 'all', label: 'すべて' }, ...(TAXONOMY.marineCategories || [])];
+          subtabsEl.innerHTML = groups
+            .map((g) => {
+              const active = marineGroup === g.id;
+              return `<button type="button" class="ccm-subtab ${active ? 'active' : ''}" data-ct-marine-group="${escapeHtml(g.id)}">${escapeHtml(g.label)}</button>`;
+            })
+            .join('');
+          subtabsEl.querySelectorAll('[data-ct-marine-group]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.catThumbPicker.marineGroup = btn.dataset.ctMarineGroup;
+              renderCategoryThumbModal();
+            });
+          });
+        } else {
+          subtabsEl.classList.add('hidden');
+          subtabsEl.innerHTML = '';
+        }
+      }
+
+      const searchWrap = document.getElementById('cat-thumb-cat-search-wrap');
+      if (searchWrap) {
+        searchWrap.classList.toggle('hidden', section === 'kind');
+      }
+
+      const items = getCategoryThumbItemsForCurrentView();
+      const q = (catSearch || '').trim().toLowerCase();
+      const filteredItems = q
+        ? items.filter((it) => `${it.label} ${it.subLabel}`.toLowerCase().includes(q))
+        : items;
+
+      const listEl = document.getElementById('cat-thumb-cat-list');
+      if (!listEl) return;
+
+      if (filteredItems.length === 0) {
+        listEl.innerHTML = '<div class="ccm-empty">一致する分類がありません</div>';
+        return;
+      }
+
+      listEl.innerHTML = filteredItems
+        .map((it, idx) => {
+          const matching = state.species.filter(it.matchFn);
+          const thumb = resolveCategoryThumbnail(it.key, matching);
+          const previewHtml = thumb.src
+            ? `<img src="${escapeHtml(thumb.src)}" alt="${escapeHtml(it.label)}" loading="lazy" />`
+            : it.fallbackIcon || '🖼';
+          const badgeHtml = thumb.isCustom
+            ? '<span class="cat-thumb-badge is-custom">選択済み</span>'
+            : thumb.src
+            ? '<span class="cat-thumb-badge">自動</span>'
+            : '<span class="cat-thumb-badge">未設定</span>';
+          const subDesc = thumb.speciesName
+            ? `表示中: ${thumb.speciesName}（登録 ${matching.length}種）`
+            : `登録 ${matching.length}種`;
+          return `
+            <div class="cat-thumb-row ${it.isLand ? 'is-land' : ''}" data-ct-item-idx="${idx}">
+              <div class="cat-thumb-preview">${previewHtml}</div>
+              <div class="cat-thumb-row-info">
+                <div class="cat-thumb-row-title">
+                  <span class="cat-thumb-row-name">${escapeHtml(it.label)}</span>
+                  ${badgeHtml}
+                </div>
+                <div class="cat-thumb-row-sub">${escapeHtml(subDesc)}</div>
+              </div>
+              <div class="cat-thumb-row-actions">
+                ${thumb.isCustom ? `<button type="button" class="btn btn-sm" data-ct-reset-idx="${idx}">自動に戻す</button>` : ''}
+                <button type="button" class="btn btn-primary btn-sm" data-ct-pick-idx="${idx}">一覧から選択</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      listEl.querySelectorAll('[data-ct-item-idx]').forEach((row) => {
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('[data-ct-reset-idx]')) return;
+          const idx = Number.parseInt(row.dataset.ctItemIdx, 10);
+          if (Number.isFinite(idx) && filteredItems[idx]) {
+            openCategoryThumbPickerForTarget(filteredItems[idx]);
+          }
+        });
+      });
+
+      listEl.querySelectorAll('[data-ct-reset-idx]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = Number.parseInt(btn.dataset.ctResetIdx, 10);
+          if (Number.isFinite(idx) && filteredItems[idx]) {
+            resetCategoryThumbnail(filteredItems[idx].key, filteredItems[idx].label);
+          }
+        });
+      });
+      return;
+    }
+
+    // --- Picker View: Species photo grid ---
+    const matchingSpecies = state.species.filter(target.matchFn);
+    const currentThumb = resolveCategoryThumbnail(target.key, matchingSpecies);
+
+    const resetItemBtn = document.getElementById('cat-thumb-reset-item-btn');
+    if (resetItemBtn) {
+      resetItemBtn.classList.toggle('hidden', !currentThumb.isCustom);
+    }
+
+    const bannerEl = document.getElementById('cat-thumb-target-banner');
+    if (bannerEl) {
+      const previewHtml = currentThumb.src
+        ? `<img src="${escapeHtml(currentThumb.src)}" alt="${escapeHtml(target.label)}" />`
+        : target.fallbackIcon || '🖼';
+      const statusText = currentThumb.isCustom
+        ? `選択中: ${currentThumb.speciesName || 'カスタム画像'}`
+        : currentThumb.src
+        ? `自動表示中: ${currentThumb.speciesName || '代表写真'}`
+        : 'サムネイル未設定（下の一覧から写真を選んでください）';
+      bannerEl.innerHTML = `
+        <div class="cat-thumb-preview">${previewHtml}</div>
+        <div class="cat-thumb-row-info">
+          <div class="cat-thumb-row-title">
+            <span class="cat-thumb-row-name">${escapeHtml(target.label)}</span>
+            <span class="cat-thumb-badge ${currentThumb.isCustom ? 'is-custom' : ''}">${escapeHtml(target.subLabel)}</span>
+          </div>
+          <div class="cat-thumb-row-sub">${escapeHtml(statusText)}</div>
+        </div>
+      `;
+    }
+
+    const buildPhotoEntries = (speciesPool) => {
+      const out = [];
+      speciesPool.forEach((sp) => {
+        const photos = getSpeciesRealPhotos(sp);
+        photos.forEach((ph, phIdx) => {
+          out.push({
+            speciesId: sp.id,
+            speciesName: sp.name || sp.scientificName || '無名',
+            scientificName: sp.scientificName || '',
+            reading: sp.reading || '',
+            src: ph.src,
+            photoLabel: photos.length > 1 ? `${sp.name} (${phIdx + 1})` : sp.name
+          });
+        });
+      });
+      return out;
+    };
+
+    const catPhotos = buildPhotoEntries(matchingSpecies);
+    const allPhotos = buildPhotoEntries(state.species);
+
+    const scopeCatBtn = document.getElementById('cat-thumb-scope-cat-btn');
+    const scopeAllBtn = document.getElementById('cat-thumb-scope-all-btn');
+    if (scopeCatBtn) {
+      scopeCatBtn.textContent = `この分類の生き物 (${catPhotos.length})`;
+      scopeCatBtn.classList.toggle('active', state.catThumbPicker.scope === 'category');
+    }
+    if (scopeAllBtn) {
+      scopeAllBtn.textContent = `すべての生き物 (${allPhotos.length})`;
+      scopeAllBtn.classList.toggle('active', state.catThumbPicker.scope === 'all');
+    }
+
+    const q = (state.catThumbPicker.speciesSearch || '').trim().toLowerCase();
+    const baseEntries = state.catThumbPicker.scope === 'category' ? catPhotos : allPhotos;
+    const filteredEntries = q
+      ? baseEntries.filter((e) => `${e.speciesName} ${e.reading} ${e.scientificName}`.toLowerCase().includes(q))
+      : baseEntries;
+
+    const gridEl = document.getElementById('cat-thumb-photo-grid');
+    if (!gridEl) return;
+
+    if (filteredEntries.length === 0) {
+      gridEl.innerHTML =
+        state.catThumbPicker.scope === 'category' && allPhotos.length > 0 && !q
+          ? '<div class="ccm-empty" style="grid-column:1/-1;">この分類に登録済みの写真がありません。「すべての生き物」タブから選択できます。</div>'
+          : '<div class="ccm-empty" style="grid-column:1/-1;">条件に一致する生き物写真がありません</div>';
+      return;
+    }
+
+    gridEl.innerHTML = filteredEntries
+      .map((entry, idx) => {
+        const isSelected = Boolean(currentThumb.src && currentThumb.src === entry.src);
+        return `
+          <button type="button" class="cat-thumb-photo-card ${isSelected ? 'is-selected' : ''}" data-ct-photo-idx="${idx}" title="${escapeHtml(entry.photoLabel)}">
+            <img class="cat-thumb-photo-img" src="${escapeHtml(entry.src)}" alt="${escapeHtml(entry.speciesName)}" loading="lazy" />
+            <span class="cat-thumb-photo-name">${escapeHtml(entry.photoLabel)}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    gridEl.querySelectorAll('[data-ct-photo-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number.parseInt(btn.dataset.ctPhotoIdx, 10);
+        const picked = filteredEntries[idx];
+        if (!picked) return;
+        applyCategoryThumbnail(target.key, target.label, picked.speciesId, picked.src, picked.speciesName);
+      });
+    });
+  }
+
+  function bindCategoryThumbEvents() {
+    document.getElementById('open-kind-thumb-picker-btn')?.addEventListener('click', () => {
+      openCategoryThumbModal({ section: 'kind' });
+    });
+
+    document.getElementById('open-cat-thumb-picker-btn')?.addEventListener('click', () => {
+      openCategoryThumbModal({ section: 'group', groupKind: 'marine' });
+    });
+
+    document.getElementById('open-common-thumb-picker-btn')?.addEventListener('click', () => {
+      const activeKind = state.filters.kind && state.filters.kind !== 'all' ? state.filters.kind : 'marine';
+      if (activeKind === 'marine') {
+        openCategoryThumbModal({ section: 'common', marineGroup: state.filters.category || 'all' });
+      } else {
+        openCategoryThumbModal({ section: 'group', groupKind: activeKind });
+      }
+    });
+
+    document.getElementById('close-cat-thumb-btn')?.addEventListener('click', closeCategoryThumbModal);
+    document.getElementById('cat-thumb-done-btn')?.addEventListener('click', closeCategoryThumbModal);
+    const modalEl = document.getElementById('cat-thumb-modal');
+    modalEl?.addEventListener('click', (e) => {
+      if (e.target === modalEl) closeCategoryThumbModal();
+    });
+
+    document.querySelectorAll('#cat-thumb-section-tabs [data-ct-section]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.catThumbPicker.section = btn.dataset.ctSection;
+        state.catThumbPicker.target = null;
+        renderCategoryThumbModal();
+      });
+    });
+
+    document.getElementById('cat-thumb-cat-search')?.addEventListener('input', (e) => {
+      state.catThumbPicker.catSearch = e.target.value;
+      renderCategoryThumbModal();
+    });
+
+    document.getElementById('cat-thumb-back-btn')?.addEventListener('click', () => {
+      state.catThumbPicker.target = null;
+      renderCategoryThumbModal();
+    });
+
+    document.getElementById('cat-thumb-reset-item-btn')?.addEventListener('click', () => {
+      const t = state.catThumbPicker.target;
+      if (t) resetCategoryThumbnail(t.key, t.label);
+    });
+
+    document.getElementById('cat-thumb-species-search')?.addEventListener('input', (e) => {
+      state.catThumbPicker.speciesSearch = e.target.value;
+      renderCategoryThumbModal();
+    });
+
+    document.querySelectorAll('[data-ct-scope]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.catThumbPicker.scope = btn.dataset.ctScope;
+        renderCategoryThumbModal();
+      });
+    });
+  }
+
+  // =========================================================================
   // PWA Setup
   // =========================================================================
   function initPWA() {
@@ -5101,10 +5711,18 @@
       }
 
       if (e.key !== 'Escape') return;
+      const catThumbEl = document.getElementById('cat-thumb-modal');
       const bulkEnrichEl = document.getElementById('bulk-enrich-modal');
       const ccmEl = document.getElementById('common-cat-manager-modal');
       const sheetImportEl = document.getElementById('sheet-import-modal');
-      if (bulkEnrichEl && !bulkEnrichEl.classList.contains('hidden')) {
+      if (catThumbEl && !catThumbEl.classList.contains('hidden')) {
+        if (state.catThumbPicker.target) {
+          state.catThumbPicker.target = null;
+          renderCategoryThumbModal();
+        } else {
+          closeCategoryThumbModal();
+        }
+      } else if (bulkEnrichEl && !bulkEnrichEl.classList.contains('hidden')) {
         closeBulkEnrichModal();
       } else if (ccmEl && !ccmEl.classList.contains('hidden')) {
         closeCommonCatManagerModal();
@@ -5291,6 +5909,7 @@
     bindSettingsEvents();
     bindCommonCatManagerEvents();
     bindBulkEnrichEvents();
+    bindCategoryThumbEvents();
     bindImageLightboxEvents();
     bindMainEvents();
     initGridPinchZoom();
