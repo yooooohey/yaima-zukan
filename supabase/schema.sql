@@ -17,6 +17,7 @@ create table if not exists public.species (
   realm text not null check (realm in ('marine', 'terrestrial')),
   category text not null,
   common_category text not null default '',
+  habitat_places text[] not null default '{}',
   marine_zone text check (marine_zone is null or marine_zone in ('プランクトン', 'ネクトン', 'ベントス')),
   size text not null default '',
 
@@ -43,6 +44,9 @@ create table if not exists public.species (
   updated_at timestamptz not null default now()
 );
 
+-- 既存DB向け：生息場所（複数登録可）カラム追加
+alter table public.species add column if not exists habitat_places text[] not null default '{}';
+
 -- 2. 写真・動画メディアテーブル（複数添付 & サムネイル選択 & Google Drive -> Supabase移行対応）
 create table if not exists public.species_media (
   id uuid primary key default gen_random_uuid(),
@@ -68,9 +72,10 @@ create table if not exists public.species_comments (
   created_at timestamptz not null default now()
 );
 
--- インデックス（分類・生活型・生物学的グループ各段階・タグの高速絞り込み）
+-- インデックス（種類・分類・形・生息場所・生物学的グループ各段階・タグの高速絞り込み）
 create index if not exists idx_species_realm_category on public.species (realm, category);
 create index if not exists idx_species_common_category on public.species (common_category);
+create index if not exists idx_species_habitat_places_gin on public.species using gin (habitat_places);
 create index if not exists idx_species_marine_zone on public.species (marine_zone);
 create index if not exists idx_species_tax_kingdom on public.species (tax_kingdom);
 create index if not exists idx_species_tax_phylum on public.species (tax_phylum);

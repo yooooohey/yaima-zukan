@@ -5,7 +5,7 @@
 
 window.YAEYAMA_CONFIG = {
   appName: '八重山生き物図鑑',
-  version: '5.6',
+  version: '5.7',
   fixedPassword: '8800', // 変更不可・端末の初回起動時のみ要求
   defaultTheme: 'light',
   defaultFontSize: 'medium',
@@ -27,6 +27,22 @@ window.YAEYAMA_TAXONOMY = {
     { id: '植物', label: '植物', icon: '植物' },
     { id: '動物', label: '動物', icon: '動物' },
     { id: '鳥', label: '鳥', icon: '鳥' }
+  ],
+  habitatPlaces: [
+    { id: 'サンゴ礁', label: 'サンゴ礁', hint: 'リーフ・礁池・サンゴ群落など' },
+    { id: '砂地', label: '砂地', hint: '海底の砂地・砂礫底など' },
+    { id: '岩礁', label: '岩礁', hint: '岩場・オーバーハング・タイドプールなど' },
+    { id: '外洋・ドロップオフ', label: '外洋・ドロップオフ', hint: '潮通しの良い水路・礁外縁・深場など' },
+    { id: '藻場', label: '藻場', hint: '海草藻場・海藻帯など' },
+    { id: '干潟・河口', label: '干潟・河口', hint: '泥干潟・汽水域・河口など' },
+    { id: 'マングローブ', label: 'マングローブ', hint: 'マングローブ林・後背湿地など' },
+    { id: '川・沢', label: '川・沢', hint: '河川・渓流・沢沿いなど' },
+    { id: '湿地・水辺', label: '湿地・水辺', hint: '淡水湿地・池・水田・水辺など' },
+    { id: '砂浜・海岸', label: '砂浜・海岸', hint: '砂浜・磯・内湾の浅瀬など' },
+    { id: '海岸林', label: '海岸林', hint: 'アダン林・防風林・林縁など' },
+    { id: '森・林', label: '森・林', hint: '亜熱帯照葉樹林・山林・林床など' },
+    { id: '草地・農地', label: '草地・農地', hint: '草原・牧草地・畑・農耕地など' },
+    { id: '市街地・公園', label: '市街地・公園', hint: '集落・庭・公園など' }
   ],
   marineCategories: [
     { id: '海綿動物', label: '海綿動物', hint: 'カイメンの仲間' },

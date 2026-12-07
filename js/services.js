@@ -524,7 +524,9 @@ window.YAEYAMA_SERVICES = (function () {
     return Boolean(settings.supabaseUrl && settings.supabaseAnonKey);
   }
 
-  function speciesToRow(sp, includeCommonCategory = true) {
+  function speciesToRow(sp, opts = {}) {
+    const includeCommonCategory = typeof opts === 'boolean' ? opts : opts.includeCommonCategory !== false;
+    const includeHabitatPlaces = typeof opts === 'boolean' ? true : opts.includeHabitatPlaces !== false;
     const row = {
       slug: sp.id,
       name: sp.name,
@@ -552,23 +554,38 @@ window.YAEYAMA_SERVICES = (function () {
     if (includeCommonCategory) {
       row.common_category = sp.commonCategory || '';
     }
+    if (includeHabitatPlaces) {
+      row.habitat_places = Array.isArray(sp.habitatPlaces) ? sp.habitatPlaces : [];
+    }
     return row;
   }
 
   async function upsertSpeciesRows(base, headers, speciesList) {
-    const postRows = (includeCommon) =>
+    let includeCommonCategory = true;
+    let includeHabitatPlaces = true;
+    const postRows = () =>
       fetch(`${base}/rest/v1/species?on_conflict=slug`, {
         method: 'POST',
         headers,
-        body: JSON.stringify(speciesList.map((sp) => speciesToRow(sp, includeCommon)))
+        body: JSON.stringify(
+          speciesList.map((sp) => speciesToRow(sp, { includeCommonCategory, includeHabitatPlaces }))
+        )
       });
 
-    let res = await postRows(true);
-    if (!res.ok && res.status === 400) {
+    let res = await postRows();
+    for (let attempt = 0; attempt < 2 && !res.ok && res.status === 400; attempt++) {
       const errText = await res.clone().text().catch(() => '');
-      if (errText.includes('common_category')) {
-        res = await postRows(false);
+      let changed = false;
+      if (includeHabitatPlaces && errText.includes('habitat_places')) {
+        includeHabitatPlaces = false;
+        changed = true;
       }
+      if (includeCommonCategory && errText.includes('common_category')) {
+        includeCommonCategory = false;
+        changed = true;
+      }
+      if (!changed) break;
+      res = await postRows();
     }
     return res;
   }
@@ -747,6 +764,7 @@ window.YAEYAMA_SERVICES = (function () {
         realm: r.realm,
         category: r.category,
         commonCategory: r.common_category || '',
+        habitatPlaces: Array.isArray(r.habitat_places) ? r.habitat_places : undefined,
         marineZone: r.marine_zone || null,
         size: r.size || '',
         taxonomy: {
@@ -2594,45 +2612,45 @@ window.YAEYAMA_SERVICES = (function () {
     const filledFields = [];
     const sourcesUsed = new Set();
 
-    // 0. 大分類 / 中分類 / 小分類（空欄項目のみ推論して補完）
+    // 0. 種類 / 分類 / 形（空欄項目のみ推論して補完）
     if (needsMajorKind || needsCategoryGroup || needsCommonCategory) {
       const inferred = inferClassificationsFromSources(species, inat, wiki, taxMaster);
       const classSrc = inferred.source || (inat ? 'iNaturalist' : wiki ? 'Wikipedia' : '');
 
-      // 大分類
+      // 種類
       if (needsMajorKind && inferred.realm) {
         patch.realm = inferred.realm;
         if (inferred.realm === 'terrestrial' && inferred.majorKind) {
           patch.category = inferred.majorKind;
         }
-        filledFields.push('大分類');
+        filledFields.push('種類');
         if (classSrc) sourcesUsed.add(classSrc);
       }
 
       const effectiveRealm = patch.realm || curRealm;
 
-      // 中分類
+      // 分類（水生生物）
       if (needsCategoryGroup) {
         if (effectiveRealm === 'marine' && !curCat && inferred.aquaticCategory) {
           patch.category = inferred.aquaticCategory;
-          filledFields.push('中分類');
+          filledFields.push('分類');
           if (classSrc) sourcesUsed.add(classSrc);
         } else if (effectiveRealm === 'terrestrial' && !curCommon && inferred.terrestrialGroup) {
           patch.commonCategory = inferred.terrestrialGroup;
-          filledFields.push('中分類');
+          filledFields.push('形');
           if (classSrc) sourcesUsed.add(classSrc);
         }
       }
 
-      // 小分類
+      // 形
       if (needsCommonCategory && !curCommon && !patch.commonCategory) {
         if (effectiveRealm === 'marine' && inferred.marineCommonCategory) {
           patch.commonCategory = inferred.marineCommonCategory;
-          filledFields.push('小分類');
+          filledFields.push('形');
           if (classSrc) sourcesUsed.add(classSrc);
         } else if (effectiveRealm === 'terrestrial' && inferred.terrestrialGroup) {
           patch.commonCategory = inferred.terrestrialGroup;
-          filledFields.push('小分類');
+          filledFields.push('形');
           if (classSrc) sourcesUsed.add(classSrc);
         }
       }
@@ -3261,7 +3279,10 @@ window.YAEYAMA_SERVICES = (function () {
     カテゴリ: 'category',
     カテゴリー: 'category',
     category: 'category',
-    // 小分類（旧列名: 一般的な分類も互換対応）
+    // 小分類 / 形（旧列名: 小分類・一般的な分類も互換対応）
+    形: 'commonCategory',
+    かたち: 'commonCategory',
+    shape: 'commonCategory',
     小分類: 'commonCategory',
     一般的な分類: 'commonCategory',
     一般分類: 'commonCategory',
@@ -3270,6 +3291,10 @@ window.YAEYAMA_SERVICES = (function () {
     ぼうず分類: 'commonCategory',
     commoncategory: 'commonCategory',
     commongroup: 'commonCategory',
+    // 生息場所（複数可）
+    生息場所: 'habitatPlaces',
+    habitatplaces: 'habitatPlaces',
+    habitats: 'habitatPlaces',
     // サイズ
     サイズ: 'size',
     大きさ: 'size',
@@ -3335,7 +3360,6 @@ window.YAEYAMA_SERVICES = (function () {
     語源: 'etymology',
     etymology: 'etymology',
     生息域: 'habitat',
-    生息場所: 'habitat',
     生息地: 'habitat',
     分布: 'habitat',
     環境: 'habitat',
@@ -3680,6 +3704,16 @@ window.YAEYAMA_SERVICES = (function () {
 
       const commonCategory = rawCommon;
       const idBase = rec.id || `sp-csv-${now}-${r}`;
+      const habitatPlaces = rec.habitatPlaces
+        ? Array.from(
+            new Set(
+              rec.habitatPlaces
+                .split(/[,、;；|｜\s]+/)
+                .map((h) => h.trim())
+                .filter(Boolean)
+            )
+          )
+        : inferHabitatPlacesFromText(rec.habitat || '', realm);
       const tags = rec.tags
         ? Array.from(
             new Set(
@@ -3721,6 +3755,7 @@ window.YAEYAMA_SERVICES = (function () {
           realm,
           category,
           commonCategory,
+          habitatPlaces,
           marineZone: null,
           size: rec.size || '',
           taxonomy: {
@@ -3758,6 +3793,38 @@ window.YAEYAMA_SERVICES = (function () {
     };
   }
 
+  function inferHabitatPlacesFromText(habitatText = '', realm = 'marine') {
+    const text = String(habitatText || '').trim();
+    if (!text) return [];
+    const found = [];
+    const add = (label) => {
+      if (!found.includes(label)) found.push(label);
+    };
+    const rules = [
+      { label: 'サンゴ礁', re: /サンゴ礁|サンゴ|礁池|礁湖|リーフ|枝サンゴ|テーブルサンゴ/ },
+      { label: '砂地', re: /砂地|砂礫|礫底|砂底/ },
+      { label: '岩礁', re: /岩礁|岩陰|岩場|転石|オーバーハング|亀裂|タイドプール|潮だまり|岩穴|石灰岩/ },
+      { label: '外洋・ドロップオフ', re: /外洋|ドロップオフ|チャネル|水路|礁外縁|潮通し|沖合|深場/ },
+      { label: '藻場', re: /藻場|海草|アマモ/ },
+      { label: '干潟・河口', re: /干潟|河口|汽水|泥干潟|アンパル/ },
+      { label: 'マングローブ', re: /マングローブ|ヒルギ/ },
+      { label: '川・沢', re: /河川|渓流|沢沿い|川沿い|流域|川\b|渓谷/ },
+      { label: '湿地・水辺', re: /湿地|水田|水辺|池|沼/ },
+      { label: '砂浜・海岸', re: /砂浜|ビーチ|内湾|浅瀬|潮間帯|磯|沿岸/ },
+      { label: '海岸林', re: /海岸林|アダン|防風林|林縁/ },
+      { label: '森・林', re: /森林|照葉樹林|林床|山林|ジャングル|樹林|森/ },
+      { label: '草地・農地', re: /農耕地|農地|牧草地|草地|草原|畑/ },
+      { label: '市街地・公園', re: /市街地|公園|集落|庭|電柱|人里/ }
+    ];
+    rules.forEach((rule) => {
+      if (rule.re.test(text)) add(rule.label);
+    });
+    if (found.length === 0 && realm === 'marine' && /海|水深/.test(text)) {
+      add('サンゴ礁');
+    }
+    return found;
+  }
+
   function escapeCsvCell(val) {
     const str = String(val === undefined || val === null ? '' : val);
     if (/[",\r\n]/.test(str)) {
@@ -3771,9 +3838,10 @@ window.YAEYAMA_SERVICES = (function () {
     '名前',
     '読み',
     '方言名',
-    '大分類',
-    '中分類',
-    '小分類',
+    '種類',
+    '生息場所',
+    '形',
+    '分類',
     'サイズ',
     '学名',
     '界',
@@ -3809,8 +3877,9 @@ window.YAEYAMA_SERVICES = (function () {
         sp.reading || '',
         sp.localName || '',
         sp.realm === 'terrestrial' ? (sp.category || '陸生生物') : '水生生物',
-        sp.realm === 'marine' ? (sp.category || '') : '',
+        Array.isArray(sp.habitatPlaces) ? sp.habitatPlaces.join(', ') : '',
         sp.commonCategory || '',
+        sp.realm === 'marine' ? (sp.category || '') : '',
         sp.size || '',
         sp.scientificName || '',
         tax.kingdom || '',
@@ -3842,7 +3911,8 @@ window.YAEYAMA_SERVICES = (function () {
         localName: 'アオビチャー',
         realm: 'marine',
         category: '魚類',
-        commonCategory: 'グルクン',
+        commonCategory: 'スズメダイの仲間',
+        habitatPlaces: ['サンゴ礁'],
         size: '全長 約8cm',
         scientificName: 'Chromis viridis',
         taxonomy: {
@@ -4023,6 +4093,7 @@ window.YAEYAMA_SERVICES = (function () {
     fetchWikimediaCommonsPhotos,
     searchBioDatabasePhotos,
     inferClassificationsFromSources,
+    inferHabitatPlacesFromText,
     isLegacyMarineSpecies,
     reclassifyMarineSpecies,
     enrichSpeciesFromSources,

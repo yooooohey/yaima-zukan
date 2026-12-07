@@ -50,7 +50,8 @@ window.YAEYAMA_ICONS = (function () {
     starFilled: () => svg('<polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.7 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2" fill="currentColor"/>', 14),
     sparkle: () => svg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/>', 15),
     cloud: () => svg('<path d="M17.5 19H7a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17.2 9.5 3.5 3.5 0 0 1 17.5 19z"/>', 14),
-    taxonomy: () => svg('<path d="M6 4v16M6 8h6M6 14h6M12 6h6v4h-6zM12 12h6v4h-6z"/>', 15)
+    taxonomy: () => svg('<path d="M6 4v16M6 8h6M6 14h6M12 6h6v4h-6zM12 12h6v4h-6z"/>', 15),
+    habitat: () => svg('<path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/>', 14)
   };
 
   return {

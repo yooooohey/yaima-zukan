@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v5.6 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v5.7 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v5.6</span>
+        <span class="version-badge" data-app-version>v5.7</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v5.6</span>
+              <span class="version-badge" data-app-version>v5.7</span>
               <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -121,43 +121,46 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
                 <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
               </svg>
-              <input type="search" id="search-input" name="zukan-filter-query" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="名前・学名・分類・外国語名・#タグ..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" />
+              <input type="search" id="search-input" name="zukan-filter-query" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="名前・学名・種類・生息場所・形・外国語名・#タグ..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" />
               <button type="button" id="search-clear" class="search-clear hidden" aria-label="検索語をクリア">×</button>
             </div>
           </form>
 
-          <!-- Major Kind Chips (大分類: 水生生物 / 昆虫 / 植物 / 動物 / 鳥) -->
+          <!-- 1. 種類 (旧: 大分類 / 水生生物・昆虫・植物・動物・鳥) -->
           <div class="filter-group" id="search-kind-group">
             <div class="filter-label-row">
-              <span class="filter-label" data-i18n="majorKindHeading">大分類</span>
-              <button type="button" id="open-kind-thumb-picker-btn" class="inline-manage-btn admin-only" title="大分類のサムネイル画像を一覧から選択">🖼 サムネイル</button>
+              <span class="filter-label" data-i18n="majorKindHeading">種類</span>
+              <button type="button" id="open-kind-thumb-picker-btn" class="inline-manage-btn admin-only" title="種類のサムネイル画像を一覧から選択">🖼 サムネイル</button>
             </div>
             <div id="search-kind-chips" class="chip-strip"></div>
           </div>
 
-          <!-- Aquatic Sub-Category Chips (shown for 水生生物) -->
-          <div class="filter-group" id="marine-category-group">
+          <!-- 2. 生息場所 (複数登録・複数選択絞り込み可) -->
+          <div class="filter-group" id="habitat-place-group">
             <div class="filter-label-row">
-              <span class="filter-label" data-i18n="marineCategoryHeading">中分類</span>
-              <button type="button" id="open-cat-thumb-picker-btn" class="inline-manage-btn admin-only" title="中分類のサムネイル画像を一覧から選択">🖼 サムネイル</button>
+              <span class="filter-label" data-i18n="habitatPlaceHeading">生息場所</span>
+              <div class="filter-label-actions">
+                <button type="button" id="open-habitat-thumb-picker-btn" class="inline-manage-btn admin-only" title="生息場所のサムネイル画像を一覧から選択">🖼 サムネイル</button>
+                <button type="button" id="open-habitat-manager-from-search-btn" class="inline-manage-btn admin-only" title="生息場所の追加・変更・並べ替え">✎ 編集</button>
+              </div>
             </div>
-            <div id="category-chips" class="chip-strip"></div>
-            <button type="button" id="expand-category-chips-btn" class="chip-expand-btn hidden" data-chip-expand="category" aria-expanded="false" aria-label="中分類をすべて表示">
+            <div id="habitat-place-chips" class="chip-strip"></div>
+            <button type="button" id="expand-habitat-chips-btn" class="chip-expand-btn hidden" data-chip-expand="habitat" aria-expanded="false" aria-label="生息場所をすべて表示">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
             </button>
           </div>
 
-          <!-- Common / Shape-Based Category Chips (海・動物・昆虫・植物・鳥すべてに対応) -->
+          <!-- 3. 形 (旧: 小分類 & 陸生の中分類を移行) -->
           <div class="filter-group" id="marine-common-category-group">
             <div class="filter-label-row">
-              <span id="common-category-heading" class="filter-label" data-i18n="marineCommonHeading">小分類</span>
+              <span id="common-category-heading" class="filter-label" data-i18n="marineCommonHeading">形</span>
               <div class="filter-label-actions">
-                <button type="button" id="open-common-thumb-picker-btn" class="inline-manage-btn admin-only" title="サムネイル画像を一覧から選択">🖼 サムネイル</button>
-                <button type="button" id="open-common-cat-manager-from-search-btn" class="inline-manage-btn admin-only" title="分類の追加・変更・並べ替え">✎ 編集</button>
+                <button type="button" id="open-common-thumb-picker-btn" class="inline-manage-btn admin-only" title="形のサムネイル画像を一覧から選択">🖼 サムネイル</button>
+                <button type="button" id="open-common-cat-manager-from-search-btn" class="inline-manage-btn admin-only" title="形の追加・変更・並べ替え">✎ 編集</button>
               </div>
             </div>
             <div id="common-category-chips" class="chip-strip"></div>
-            <button type="button" id="expand-common-category-chips-btn" class="chip-expand-btn hidden" data-chip-expand="commonCategory" aria-expanded="false" aria-label="小分類をすべて表示">
+            <button type="button" id="expand-common-category-chips-btn" class="chip-expand-btn hidden" data-chip-expand="commonCategory" aria-expanded="false" aria-label="形をすべて表示">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
             </button>
           </div>
@@ -208,7 +211,7 @@
             <button type="button" id="reset-filters-btn" class="reset-filters-btn hidden" data-i18n="reset">リセット</button>
           </div>
           <div class="results-bar-right">
-            <button type="button" id="bulk-select-mode-btn" class="btn btn-sm admin-only" aria-pressed="false" title="一覧から複数選択して分類・タグを一括編集">☑ 複数選択</button>
+            <button type="button" id="bulk-select-mode-btn" class="btn btn-sm admin-only" aria-pressed="false" title="一覧から複数選択して種類・生息場所・形・タグを一括編集">☑ 複数選択</button>
             <select id="sort-select" class="select sort-select" aria-label="並び替え"></select>
             <div class="grid-zoom-controls" aria-label="一覧表示の列数">
               <button type="button" id="grid-zoom-out-btn" class="grid-zoom-btn" title="列数を減らす" aria-label="列数を減らす">−</button>
@@ -226,7 +229,7 @@
             <button type="button" id="bulk-clear-selection-btn" class="btn btn-sm">選択解除</button>
           </div>
           <div class="bulk-edit-bar-right">
-            <button type="button" id="open-bulk-edit-modal-btn" class="btn btn-primary btn-sm" disabled>分類・タグを一括編集</button>
+            <button type="button" id="open-bulk-edit-modal-btn" class="btn btn-primary btn-sm" disabled>一括編集</button>
             <button type="button" id="exit-bulk-select-btn" class="btn btn-sm">終了</button>
           </div>
         </div>
@@ -248,7 +251,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v5.6</span>
+        <span class="version-badge" data-app-version>v5.7</span>
         <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -490,7 +493,7 @@
         <div class="settings-card">
           <div id="data-summary" style="font-size:0.84rem;color:var(--text-secondary);"></div>
           <button type="button" id="open-common-cat-manager-btn" class="btn btn-sm">
-            🏷️ 中分類・小分類の管理（追加・変更・並べ替え）
+            🏷️ 生息場所・形の管理（追加・変更・並べ替え）
           </button>
           <button type="button" id="open-sheet-import-btn" class="btn btn-primary btn-sm">
             CSV / Googleスプレッドシートから取込
@@ -648,7 +651,7 @@
 
         <div class="form-grid-2">
           <div class="field-stack">
-            <label class="field-label" for="edit-realm">大分類 *</label>
+            <label class="field-label" for="edit-realm">種類 *</label>
             <select id="edit-realm" class="select" required>
               <option value="marine">水生生物</option>
               <option value="昆虫">昆虫</option>
@@ -659,21 +662,34 @@
           </div>
           <div class="field-stack" id="edit-category-wrap">
             <div class="field-label-row">
-              <label class="field-label" for="edit-category">中分類 *</label>
-              <button type="button" id="open-land-cat-manager-from-editor-btn" class="inline-manage-btn hidden" title="中分類の追加・変更・並べ替え">✎ 編集</button>
+              <label class="field-label" for="edit-category">分類（水生生物） *</label>
             </div>
             <select id="edit-category" class="select" required></select>
           </div>
         </div>
 
+        <!-- 生息場所（複数選択・複数登録可） -->
+        <div class="field-stack" id="edit-habitat-places-wrap">
+          <div class="field-label-row">
+            <label class="field-label" for="edit-habitat-place-custom">生息場所（複数選択可）</label>
+            <button type="button" id="open-habitat-manager-from-editor-btn" class="inline-manage-btn" title="生息場所の追加・変更・並べ替え">✎ 生息場所を編集</button>
+          </div>
+          <div id="edit-habitat-places-chips" class="habitat-picker-chips" aria-label="生息場所の複数選択"></div>
+          <div class="inline-add-row">
+            <input type="text" id="edit-habitat-place-custom" class="input" placeholder="候補にない生息場所を追加（例: 洞窟・渓谷）..." autocomplete="off" />
+            <button type="button" id="edit-add-habitat-place-btn" class="btn btn-sm">+ 追加</button>
+          </div>
+        </div>
+
+        <!-- 形（旧: 小分類 & 陸生の中分類を移行 / 全種類共通） -->
         <div class="field-stack" id="edit-common-category-wrap">
           <div class="field-label-row">
-            <label id="edit-common-category-label" class="field-label" for="edit-common-category">小分類（候補から選択または自由入力）</label>
-            <button type="button" id="open-common-cat-manager-from-editor-btn" class="inline-manage-btn" title="分類の追加・変更・並べ替え">✎ 分類を編集</button>
+            <label id="edit-common-category-label" class="field-label" for="edit-common-category">形（候補から選択または自由入力）</label>
+            <button type="button" id="open-common-cat-manager-from-editor-btn" class="inline-manage-btn" title="形の追加・変更・並べ替え">✎ 形を編集</button>
           </div>
-          <input type="text" id="edit-common-category" class="input" list="marine-common-category-datalist" placeholder="例: エイ / アジ / ネコ・ケモノの仲間 / チョウの仲間 / マングローブ・海辺の植物 / ワシ・タカ・フクロウ（猛禽類）" autocomplete="off" />
+          <input type="text" id="edit-common-category" class="input" list="marine-common-category-datalist" placeholder="例: スズメダイの仲間 / チョウの仲間 / ネコ・ケモノの仲間 / マングローブ・海辺の植物" autocomplete="off" />
           <datalist id="marine-common-category-datalist"></datalist>
-          <div id="edit-common-category-presets" class="common-cat-presets" aria-label="小分類の候補"></div>
+          <div id="edit-common-category-presets" class="common-cat-presets" aria-label="形の候補"></div>
         </div>
 
         <div class="field-stack">
@@ -768,7 +784,7 @@
           </label>
           <div class="sheet-import-help">
             Excel・Googleスプレッドシートから書き出した CSV / TSV に対応しています（UTF-8・Shift_JIS 自動判定）。<br>
-            1行目に <code>名前</code>（必須）のほか、<code>大分類</code>・<code>中分類</code>・<code>小分類</code>・<code>学名</code>・<code>基本情報</code>・<code>画像URL</code> などの列名を入れてください。
+            1行目に <code>名前</code>（必須）のほか、<code>種類</code>・<code>生息場所</code>・<code>形</code>・<code>分類</code>・<code>学名</code>・<code>基本情報</code>・<code>画像URL</code> などの列名を入れてください（旧列名 <code>大分類</code>・<code>中分類</code>・<code>小分類</code> にも対応）。
           </div>
         </div>
 
@@ -806,9 +822,10 @@
                 <tr>
                   <th>処理</th>
                   <th>名前</th>
-                  <th>大分類</th>
-                  <th>中分類</th>
-                  <th>小分類</th>
+                  <th>種類</th>
+                  <th>生息場所</th>
+                  <th>形</th>
+                  <th>分類</th>
                   <th>学名</th>
                 </tr>
               </thead>
@@ -847,30 +864,30 @@
   </div>
 
   <!-- ======================================================================
-       Common Category Manager Modal (追加・変更・並べ替え・削除)
+       Habitat & Shape Manager Modal (生息場所・形の追加・変更・並べ替え・削除)
        ====================================================================== -->
   <div id="common-cat-manager-modal" class="modal-backdrop modal-backdrop-elevated hidden" role="dialog" aria-modal="true" aria-labelledby="common-cat-manager-title">
     <div class="modal-panel ccm-modal-panel">
       <div class="modal-header">
-        <h2 id="common-cat-manager-title" class="modal-title modal-title-truncate">中分類・小分類の管理</h2>
+        <h2 id="common-cat-manager-title" class="modal-title modal-title-truncate">生息場所・形の管理</h2>
         <button type="button" id="close-common-cat-manager-btn" class="icon-btn" aria-label="閉じる">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
 
       <div class="modal-body ccm-modal-body">
-        <!-- Kind tabs: 水生生物 / 昆虫 / 植物 / 動物 / 鳥 -->
-        <div id="ccm-kind-tabs" class="ccm-kind-tabs" role="tablist" aria-label="大分類"></div>
+        <!-- Tabs: 生息場所 / 形（水生生物・昆虫・植物・動物・鳥） -->
+        <div id="ccm-kind-tabs" class="ccm-kind-tabs" role="tablist" aria-label="管理対象"></div>
 
-        <!-- Aquatic classification group tabs (中分類) -->
-        <div id="ccm-marine-group-tabs" class="common-cat-group-tabs hidden" role="tablist" aria-label="中分類"></div>
+        <!-- Aquatic classification tabs (分類: 海綿動物〜その他) -->
+        <div id="ccm-marine-group-tabs" class="common-cat-group-tabs hidden" role="tablist" aria-label="水生生物の分類"></div>
 
         <div id="ccm-section-desc" class="ccm-section-desc"></div>
 
-        <!-- Add new category form -->
+        <!-- Add new item form -->
         <form id="ccm-add-form" class="ccm-add-form" autocomplete="off">
           <div class="ccm-add-inputs">
-            <input type="text" id="ccm-add-name" class="input" placeholder="新しい分類名を入力（例: 深海魚の仲間）" required />
+            <input type="text" id="ccm-add-name" class="input" placeholder="新しい項目名を入力" required />
             <input type="text" id="ccm-add-hint" class="input" placeholder="代表例・メモ（任意）" />
           </div>
           <button type="submit" id="ccm-add-btn" class="btn btn-primary btn-sm">+ 追加</button>
@@ -886,10 +903,10 @@
         </div>
 
         <!-- Sortable / Editable List -->
-        <div id="ccm-list" class="ccm-list" aria-label="分類一覧"></div>
+        <div id="ccm-list" class="ccm-list" aria-label="項目一覧"></div>
 
         <div class="ccm-footer">
-          <button type="button" id="ccm-reset-group-btn" class="btn btn-danger btn-sm">この分類を初期状態に戻す</button>
+          <button type="button" id="ccm-reset-group-btn" class="btn btn-danger btn-sm">この項目を初期状態に戻す</button>
           <button type="button" id="ccm-done-btn" class="btn btn-primary btn-sm">完了</button>
         </div>
       </div>
@@ -914,7 +931,7 @@
         </div>
 
         <!-- Kind Filter Tabs -->
-        <div id="bulk-enrich-kind-tabs" class="ccm-kind-tabs" role="tablist" aria-label="大分類で絞り込み"></div>
+        <div id="bulk-enrich-kind-tabs" class="ccm-kind-tabs" role="tablist" aria-label="種類で絞り込み"></div>
 
         <!-- Search & Selection Controls -->
         <div class="bulk-enrich-controls">
@@ -942,9 +959,9 @@
           <div class="bulk-enrich-opt-box">
             <div class="bulk-enrich-opt-title">補完する空欄項目</div>
             <div id="bulk-enrich-fields" class="bulk-enrich-opt-checks">
-              <label class="bulk-enrich-check-pill"><input type="checkbox" data-be-field="majorKind" checked /><span>大分類</span></label>
-              <label class="bulk-enrich-check-pill"><input type="checkbox" data-be-field="categoryGroup" checked /><span>中分類</span></label>
-              <label class="bulk-enrich-check-pill"><input type="checkbox" data-be-field="commonCategory" checked /><span>小分類</span></label>
+              <label class="bulk-enrich-check-pill"><input type="checkbox" data-be-field="majorKind" checked /><span>種類</span></label>
+              <label class="bulk-enrich-check-pill"><input type="checkbox" data-be-field="categoryGroup" checked /><span>分類</span></label>
+              <label class="bulk-enrich-check-pill"><input type="checkbox" data-be-field="commonCategory" checked /><span>形</span></label>
               <label class="bulk-enrich-check-pill"><input type="checkbox" data-be-field="photo" checked /><span>写真</span></label>
               <label class="bulk-enrich-check-pill"><input type="checkbox" data-be-field="scientificName" checked /><span>学名</span></label>
               <label class="bulk-enrich-check-pill"><input type="checkbox" data-be-field="reading" checked /><span>読み仮名</span></label>
@@ -986,13 +1003,13 @@
   </div>
 
   <!-- ======================================================================
-       Category Thumbnail Picker Modal (大分類・中分類・小分類のサムネイル選択)
+       Category Thumbnail Picker Modal (種類・生息場所・形のサムネイル選択)
        ====================================================================== -->
   <div id="cat-thumb-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cat-thumb-title">
     <div class="modal-panel modal-sheet ccm-sheet cat-thumb-sheet">
       <div class="modal-header">
         <div class="modal-title-group" style="min-width:0;">
-          <h2 id="cat-thumb-title" class="modal-title modal-title-truncate">分類サムネイル画像を選択</h2>
+          <h2 id="cat-thumb-title" class="modal-title modal-title-truncate">サムネイル画像を選択</h2>
         </div>
         <button type="button" id="close-cat-thumb-btn" class="icon-btn" aria-label="閉じる">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -1003,19 +1020,19 @@
         <!-- Overview View: 3-section tabs + category list -->
         <div id="cat-thumb-list-view">
           <div class="ccm-section-desc">
-            検索の<strong>大分類・中分類・小分類</strong>に表示するサムネイル画像を、一覧から選択できます。未設定の分類は代表写真が自動で表示されます。
+            検索の<strong>種類・生息場所・形</strong>に表示するサムネイル画像を、一覧から選択できます。未設定の項目は代表写真が自動で表示されます。
           </div>
 
-          <div id="cat-thumb-section-tabs" class="ccm-kind-tabs" role="tablist" aria-label="分類レベルを選択">
-            <button type="button" class="ccm-kind-tab" data-ct-section="kind" role="tab">大分類</button>
-            <button type="button" class="ccm-kind-tab" data-ct-section="group" role="tab">中分類</button>
-            <button type="button" class="ccm-kind-tab" data-ct-section="common" role="tab">小分類</button>
+          <div id="cat-thumb-section-tabs" class="ccm-kind-tabs" role="tablist" aria-label="対象項目を選択">
+            <button type="button" class="ccm-kind-tab" data-ct-section="kind" role="tab">種類</button>
+            <button type="button" class="ccm-kind-tab" data-ct-section="habitat" role="tab">生息場所</button>
+            <button type="button" class="ccm-kind-tab" data-ct-section="shape" role="tab">形</button>
           </div>
 
           <div id="cat-thumb-subtabs" class="ccm-marine-subtabs hidden"></div>
 
           <div id="cat-thumb-cat-search-wrap" class="cat-thumb-search-row hidden">
-            <input type="search" id="cat-thumb-cat-search" class="input" placeholder="分類名で絞り込み..." autocomplete="off" style="font-size:0.82rem;" />
+            <input type="search" id="cat-thumb-cat-search" class="input" placeholder="項目名で絞り込み..." autocomplete="off" style="font-size:0.82rem;" />
           </div>
 
           <div id="cat-thumb-cat-list" class="cat-thumb-cat-list"></div>
@@ -1024,7 +1041,7 @@
         <!-- Picker View: Species photo grid for selected category -->
         <div id="cat-thumb-picker-view" class="hidden">
           <div class="cat-thumb-picker-head">
-            <button type="button" id="cat-thumb-back-btn" class="btn btn-sm">← 分類一覧に戻る</button>
+            <button type="button" id="cat-thumb-back-btn" class="btn btn-sm">← 一覧に戻る</button>
             <button type="button" id="cat-thumb-reset-item-btn" class="btn btn-sm hidden">自動に戻す</button>
           </div>
 
@@ -1033,7 +1050,7 @@
           <div class="cat-thumb-picker-controls">
             <input type="search" id="cat-thumb-species-search" class="input" placeholder="生き物名・学名で絞り込み..." autocomplete="off" style="flex:1;min-width:0;font-size:0.82rem;" />
             <div class="cat-thumb-scope-tabs" role="tablist" aria-label="表示範囲">
-              <button type="button" id="cat-thumb-scope-cat-btn" class="ccm-subtab" data-ct-scope="category">この分類の生き物</button>
+              <button type="button" id="cat-thumb-scope-cat-btn" class="ccm-subtab" data-ct-scope="category">この項目の生き物</button>
               <button type="button" id="cat-thumb-scope-all-btn" class="ccm-subtab" data-ct-scope="all">すべての生き物</button>
             </div>
           </div>
@@ -1049,12 +1066,12 @@
   </div>
 
   <!-- ======================================================================
-       Bulk Edit Modal (一覧から複数選択して分類変更・タグ付けを一括編集)
+       Bulk Edit Modal (一覧から複数選択して種類・生息場所・形・分類・タグを一括編集)
        ====================================================================== -->
   <div id="bulk-edit-modal" class="modal-backdrop modal-backdrop-elevated hidden" role="dialog" aria-modal="true" aria-labelledby="bulk-edit-title">
     <div class="modal-panel bulk-edit-panel">
       <div class="modal-header">
-        <h2 id="bulk-edit-title" class="modal-title modal-title-truncate">分類・タグの一括編集</h2>
+        <h2 id="bulk-edit-title" class="modal-title modal-title-truncate">種類・生息場所・形・タグの一括編集</h2>
         <button type="button" id="close-bulk-edit-btn" class="icon-btn" aria-label="閉じる">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
@@ -1063,19 +1080,19 @@
       <form id="bulk-edit-form" class="modal-body bulk-edit-body" autocomplete="off">
         <div id="bulk-edit-target-summary" class="bulk-edit-target-summary"></div>
 
-        <!-- 1. 分類の一括変更 -->
+        <!-- 1. 種類・分類・形の一括変更 -->
         <section class="bulk-edit-section">
           <div class="bulk-edit-section-head">
             <label class="bulk-enrich-check-pill">
               <input type="checkbox" id="bulk-edit-apply-class" />
-              <span>分類を変更する</span>
+              <span>種類・形・分類を変更する</span>
             </label>
           </div>
 
           <div id="bulk-edit-class-fields" class="bulk-edit-class-fields hidden">
             <div class="form-grid-2">
               <div class="field-stack">
-                <label class="field-label" for="bulk-edit-major">大分類</label>
+                <label class="field-label" for="bulk-edit-major">種類</label>
                 <select id="bulk-edit-major" class="select">
                   <option value="marine">水生生物</option>
                   <option value="昆虫">昆虫</option>
@@ -1084,27 +1101,42 @@
                   <option value="鳥">鳥</option>
                 </select>
               </div>
-              <div class="field-stack">
-                <label class="field-label" for="bulk-edit-category">中分類</label>
+              <div class="field-stack" id="bulk-edit-category-wrap">
+                <label class="field-label" for="bulk-edit-category">分類（水生生物）</label>
                 <select id="bulk-edit-category" class="select"></select>
               </div>
             </div>
 
             <div class="field-stack" id="bulk-edit-common-wrap">
               <div class="filter-label-row">
-                <label class="field-label" for="bulk-edit-common-category">小分類（空欄なら変更しない）</label>
+                <label class="field-label" for="bulk-edit-common-category">形（空欄なら変更しない）</label>
                 <label class="bulk-enrich-check-pill" style="padding:2px 8px;font-size:0.74rem;">
                   <input type="checkbox" id="bulk-edit-clear-common" />
-                  <span>小分類を空欄にする</span>
+                  <span>形を空欄にする</span>
                 </label>
               </div>
-              <input type="text" id="bulk-edit-common-category" class="input" placeholder="例: スズメダイの仲間 / ハゼの仲間 / ウミウシの仲間 など" autocomplete="off" />
-              <div id="bulk-edit-common-presets" class="common-cat-presets" aria-label="小分類の候補"></div>
+              <input type="text" id="bulk-edit-common-category" class="input" placeholder="例: スズメダイの仲間 / チョウの仲間 / ネコ・ケモノの仲間 など" autocomplete="off" />
+              <div id="bulk-edit-common-presets" class="common-cat-presets" aria-label="形の候補"></div>
             </div>
           </div>
         </section>
 
-        <!-- 2. タグの一括追加・削除 -->
+        <!-- 2. 生息場所の一括編集（複数追加・削除） -->
+        <section class="bulk-edit-section">
+          <div class="bulk-edit-section-title">生息場所の一括編集（複数選択可）</div>
+
+          <div class="field-stack">
+            <label class="field-label">追加する生息場所（タップで複数選択）</label>
+            <div id="bulk-edit-add-habitat-chips" class="bulk-edit-tag-chips" aria-label="追加する生息場所の選択"></div>
+          </div>
+
+          <div class="field-stack hidden" id="bulk-edit-remove-habitats-wrap">
+            <label class="field-label">選択中の生き物から削除する生息場所（タップで選択）</label>
+            <div id="bulk-edit-remove-habitat-chips" class="bulk-edit-tag-chips" aria-label="削除する生息場所の選択"></div>
+          </div>
+        </section>
+
+        <!-- 3. タグの一括追加・削除 -->
         <section class="bulk-edit-section">
           <div class="bulk-edit-section-title">タグの一括編集</div>
 
