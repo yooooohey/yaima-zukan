@@ -2643,7 +2643,7 @@
         : sourceMode === 'google'
         ? 'Google / Wikimedia'
         : 'iNaturalist / Wikipedia / Google';
-    if (statusEl) statusEl.textContent = `「${query}」を ${sourceDesc} から検索中...`;
+    if (statusEl) statusEl.textContent = `「${query}」の CC0 / CC BY 写真を ${sourceDesc} から検索中...`;
     if (gridEl) gridEl.innerHTML = '';
 
     const result = await SERVICES.searchImages(query, state.settings, {
@@ -2656,13 +2656,13 @@
     if (!result.items || result.items.length === 0) {
       if (statusEl) {
         statusEl.textContent =
-          '写真候補を取得できませんでした。学名（例: Mobula alfredi）で検索するか、「Google画像検索を開く ↗」からURLを貼り付けてください。';
+          'CC0 / CC BY（商用利用可）の写真候補が見つかりませんでした。学名（例: Mobula alfredi）で検索するか、「Google画像検索を開く ↗」からクリエイティブ・コモンズ画像をご確認ください。';
       }
       return;
     }
 
     if (statusEl) {
-      statusEl.textContent = `取得元（${result.provider}）：${result.items.length}件 — 登録したい写真を選択してください`;
+      statusEl.textContent = `CC0 / CC BY のみ表示（${result.provider}）：${result.items.length}件 — CC BY はメモにクレジットが自動表記されます`;
     }
 
     gridEl.innerHTML = result.items
@@ -2673,14 +2673,20 @@
           : srcName.includes('Wikipedia')
           ? 'is-wiki'
           : '';
+        const licType = it.licenseType === 'CC0' ? 'CC0' : 'CC BY';
+        const licLabel = it.licenseLabel || licType;
+        const licCls = licType === 'CC0' ? 'is-cc0' : 'is-ccby';
+        const creditMemo = SERVICES.formatPhotoCreditMemo(it);
         return `
         <div class="image-search-card">
           <div class="image-search-thumb">
             <img src="${escapeHtml(it.thumbnailUrl || it.imageUrl)}" alt="${escapeHtml(it.title)}" loading="lazy" />
             <span class="image-search-source-badge ${srcCls}">${escapeHtml(srcName)}</span>
+            <span class="image-search-license-badge ${licCls}" title="${licType === 'CC0' ? '商用OK・クレジット不要' : '商用OK・メモにクレジット表記を自動記入'}">${escapeHtml(licLabel)}</span>
           </div>
           <div class="image-search-meta">
-            <div class="image-search-title" title="${escapeHtml(it.attribution || it.title)}">${escapeHtml(it.title)}</div>
+            <div class="image-search-title" title="${escapeHtml(creditMemo || it.title)}">${escapeHtml(it.title)}</div>
+            ${creditMemo ? `<div class="image-search-credit" title="${escapeHtml(creditMemo)}">${escapeHtml(creditMemo)}</div>` : '<div class="image-search-credit is-cc0-note">CC0（クレジット不要）</div>'}
             <button type="button" class="btn btn-primary btn-sm" style="padding:4px 6px;font-size:0.72rem;width:100%;" data-pick-search-img="${idx}">
               この画像を保存・登録
             </button>
@@ -2698,11 +2704,8 @@
         try {
           const spName = document.getElementById('edit-name')?.value.trim() || query;
           const newMedia = await SERVICES.importImageUrlToMedia(picked.imageUrl, spName, state.settings);
-          if (!newMedia.caption && picked.source) {
-            newMedia.caption = picked.attribution
-              ? `出典: ${picked.source} / ${picked.attribution}`
-              : `出典: ${picked.source}`;
-          }
+          // CC BY の場合はメモ（caption）にクレジット表記を自動記入、CC0 は空欄のまま
+          newMedia.caption = SERVICES.formatPhotoCreditMemo(picked);
           // Remove default placeholder icon if present
           state.editorMedia = state.editorMedia.filter(
             (m) => !(m.caption === '画像未設定' || String(m.src).endsWith('/icon.svg'))
@@ -2715,10 +2718,11 @@
           state.editorMedia.push(newMedia);
           renderEditorMediaManager();
           document.getElementById('image-search-panel')?.classList.add('hidden');
+          const licNote = picked.licenseType === 'CC BY' ? '（メモにクレジット表記を記入）' : '（CC0）';
           showToast(
             newMedia.storageProvider === 'google_drive'
-              ? `${picked.source || '検索'}の画像をGoogleドライブへ保存・登録しました`
-              : warn || `${picked.source || '検索'}の画像を登録しました（保存ボタンで図鑑に反映されます）`
+              ? `${picked.source || '検索'}の画像をGoogleドライブへ保存・登録しました${licNote}`
+              : warn || `${picked.source || '検索'}の画像を登録しました${licNote}`
           );
         } catch {
           btn.disabled = false;

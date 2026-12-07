@@ -1039,7 +1039,7 @@ window.YAEYAMA_SERVICES = (function () {
   // =========================================================================
   function getGoogleImageSearchPageUrl(query) {
     const q = (query || '').trim();
-    return `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`;
+    return `https://www.google.com/search?tbm=isch&tbs=il:cl&q=${encodeURIComponent(q)}`;
   }
 
   function isValidPhotoUrl(url) {
@@ -1052,6 +1052,77 @@ window.YAEYAMA_SERVICES = (function () {
   function upgradeInatPhotoUrl(url, size = 'large') {
     if (!url) return '';
     return String(url).replace(/\/(square|small|medium|thumb)\./i, `/${size}.`);
+  }
+
+  /**
+   * 商用利用可能な「CC0」または「CC BY（NC/ND/SAなし）」のみを許可するライセンス判定
+   */
+  function classifyAllowedPhotoLicense(rawLicense, licenseUrl = '') {
+    const text = String(rawLicense || '').trim();
+    const url = String(licenseUrl || '').trim().toLowerCase();
+    const combined = `${text} ${url}`.toLowerCase();
+    if (!text && !url) return { allowed: false, type: '', label: '' };
+
+    // 1. CC0（パブリックドメイン・クレジット不要）
+    if (
+      /^cc[\s-]?0(?:\s*1\.0)?(?:\s|$)/i.test(text) ||
+      /creativecommons\.org\/publicdomain\/zero\b/i.test(url)
+    ) {
+      return { allowed: true, type: 'CC0', label: 'CC0' };
+    }
+
+    // 2. 非商用(NC)・改変禁止(ND)・継承(SA)が含まれるライセンスは除外
+    if (
+      /(?:^|[\s\-\/_])(nc|nd|sa)(?:$|[\s\-\/_0-9.])/i.test(text) ||
+      /(noncommercial|noderiv|sharealike|by-sa|by-nc|by-nd)/i.test(combined)
+    ) {
+      return { allowed: false, type: '', label: '' };
+    }
+
+    // 3. CC BY（商用OK・クレジット表記あり）
+    const textMatch = text.match(/^cc[\s-]?by(?:[\s-]?(\d\.\d))?(?:\s+(?:unported|generic|igo|[a-z]{2}))?$/i);
+    if (textMatch) {
+      const ver = textMatch[1] || '';
+      return { allowed: true, type: 'CC BY', label: ver ? `CC BY ${ver}` : 'CC BY' };
+    }
+    const urlMatch = url.match(/creativecommons\.org\/licenses\/by\/(\d\.\d)/i);
+    if (urlMatch) {
+      return { allowed: true, type: 'CC BY', label: `CC BY ${urlMatch[1]}` };
+    }
+
+    return { allowed: false, type: '', label: '' };
+  }
+
+  function cleanPhotoAuthor(raw) {
+    let s = String(raw || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&copy;/gi, '')
+      .replace(/^(?:\(c\)|©|copyright)\s*/i, '')
+      .replace(/,?\s*(?:some|all|no)\s+rights\s+reserved.*$/i, '')
+      .replace(/,?\s*uploaded\s+by\b.*$/i, '')
+      .replace(/\(\s*cc[\s-]?by[^)]*\)\s*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (s.length > 60) s = s.slice(0, 60).trim();
+    return s;
+  }
+
+  /**
+   * 写真のメモ（caption）へ自動記録するクレジット表記を生成
+   * - CC BY の場合: クレジット表記を返す（例: © Author / CC BY 4.0 (iNaturalist)）
+   * - CC0 の場合: クレジット不要のため空文字を返す
+   */
+  function formatPhotoCreditMemo(item) {
+    if (!item || item.licenseType !== 'CC BY') return '';
+    const lic = item.licenseLabel || 'CC BY';
+    const author = cleanPhotoAuthor(item.author || item.attribution || '');
+    const src = String(item.source || '').trim();
+    if (author) {
+      return `© ${author} / ${lic}${src ? ` (${src})` : ''}`;
+    }
+    return src ? `${src} / ${lic}` : lic;
   }
 
   async function fetchINaturalistPhotos(scientificName, fallbackName) {
@@ -1075,8 +1146,32 @@ window.YAEYAMA_SERVICES = (function () {
         (sci && results.find((r) => String(r.name || '').trim().toLowerCase() === sci.toLowerCase())) ||
         results[0];
 
-      // 詳細APIから taxon_photos（厳選された複数写真）を取得
-      let photoList = [];
+      const seen = new Set();
+      const items = [];
+      const tryPushInatPhoto = (photo, authorFallback = '', contextUrl = '') => {
+        if (!photo) return;
+        const lic = classifyAllowedPhotoLicense(photo.license_code || '');
+        if (!lic.allowed) return;
+        const rawUrl = photo.large_url || photo.medium_url || photo.url || '';
+        const imageUrl = upgradeInatPhotoUrl(rawUrl, 'large');
+        const thumbUrl = upgradeInatPhotoUrl(photo.medium_url || rawUrl, 'medium');
+        if (!isValidPhotoUrl(imageUrl) || seen.has(imageUrl)) return;
+        seen.add(imageUrl);
+        const author = cleanPhotoAuthor(photo.attribution || '') || cleanPhotoAuthor(authorFallback);
+        items.push({
+          title: `${taxon.preferred_common_name || taxon.name || q} (${taxon.name || ''})`.replace(/\s*\(\)$/, ''),
+          imageUrl,
+          thumbnailUrl: thumbUrl || imageUrl,
+          contextLink: contextUrl || (taxon.id ? `https://www.inaturalist.org/taxa/${taxon.id}` : 'https://www.inaturalist.org/'),
+          source: 'iNaturalist',
+          licenseType: lic.type,
+          licenseLabel: lic.label,
+          author,
+          attribution: photo.attribution || (author ? `© ${author} (${lic.label})` : lic.label)
+        });
+      };
+
+      // 1. taxon_photos から CC0 / CC BY の写真を抽出
       if (taxon.id) {
         try {
           const detailRes = await fetch(`https://api.inaturalist.org/v1/taxa/${taxon.id}`, {
@@ -1089,96 +1184,130 @@ window.YAEYAMA_SERVICES = (function () {
             if (fullTaxon) {
               taxon = fullTaxon;
               if (Array.isArray(fullTaxon.taxon_photos)) {
-                photoList = fullTaxon.taxon_photos.map((tp) => tp?.photo).filter(Boolean);
+                fullTaxon.taxon_photos.forEach((tp) => {
+                  if (items.length < 8) tryPushInatPhoto(tp?.photo);
+                });
               }
             }
           }
-        } catch {
-          // fallback to default_photo
-        }
+        } catch {}
+      }
+      if (items.length === 0 && taxon.default_photo) {
+        tryPushInatPhoto(taxon.default_photo);
       }
 
-      if (photoList.length === 0 && taxon.default_photo) {
-        photoList = [taxon.default_photo];
+      // 2. CC0 / CC BY の写真が不足する場合は、観察記録APIを photo_license=cc0,cc-by で直接検索
+      if (items.length < 6 && taxon.id) {
+        try {
+          const obsUrl =
+            `https://api.inaturalist.org/v1/observations?taxon_id=${taxon.id}` +
+            `&photo_license=cc0,cc-by&photos=true&quality_grade=research&per_page=12&order_by=votes`;
+          const obsRes = await fetch(obsUrl, { mode: 'cors', credentials: 'omit' });
+          if (obsRes.ok) {
+            const obsData = await obsRes.json();
+            const obsList = Array.isArray(obsData?.results) ? obsData.results : [];
+            for (const obs of obsList) {
+              const userLabel = obs?.user?.name || obs?.user?.login || '';
+              const obsLink = obs?.uri || (obs?.id ? `https://www.inaturalist.org/observations/${obs.id}` : '');
+              for (const ph of obs?.photos || []) {
+                tryPushInatPhoto(ph, userLabel, obsLink);
+                if (items.length >= 8) break;
+              }
+              if (items.length >= 8) break;
+            }
+          }
+        } catch {}
       }
 
-      const seen = new Set();
+      // CC0 を優先しつつ最大 8 件返却
+      items.sort((a, b) => (a.licenseType === 'CC0' ? 0 : 1) - (b.licenseType === 'CC0' ? 0 : 1));
+      return items.slice(0, 8);
+    } catch {
+      return [];
+    }
+  }
+
+  async function fetchWikimediaFilesByNames(fileNames, sourceLabel = 'Wikimedia Commons', fallbackContextMap = new Map()) {
+    const cleanNames = Array.from(
+      new Set(
+        (fileNames || [])
+          .map((n) => String(n || '').trim())
+          .filter(Boolean)
+          .map((n) => (n.startsWith('File:') ? n : `File:${n}`))
+      )
+    ).slice(0, 10);
+    if (cleanNames.length === 0) return [];
+
+    try {
+      const apiUrl =
+        `https://commons.wikimedia.org/w/api.php?action=query&titles=${encodeURIComponent(cleanNames.join('|'))}` +
+        `&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=1000&format=json&origin=*`;
+      const res = await fetch(apiUrl, { mode: 'cors', credentials: 'omit' });
+      if (!res.ok) return [];
+      const data = await res.json();
+      const pages = Object.values(data?.query?.pages || {});
       const items = [];
-      for (const photo of photoList) {
-        const rawUrl = photo.large_url || photo.medium_url || photo.url || '';
-        const imageUrl = upgradeInatPhotoUrl(rawUrl, 'large');
-        const thumbUrl = upgradeInatPhotoUrl(photo.medium_url || rawUrl, 'medium');
+      const seen = new Set();
+      for (const p of pages) {
+        const info = Array.isArray(p?.imageinfo) ? p.imageinfo[0] : null;
+        if (!info) continue;
+        const mime = String(info.mime || '').toLowerCase();
+        if (!mime.startsWith('image/jpeg') && !mime.startsWith('image/png') && !mime.startsWith('image/webp')) continue;
+        if ((info.width || 0) < 280 || (info.height || 0) < 180) continue;
+
+        const lic = classifyAllowedPhotoLicense(
+          info?.extmetadata?.LicenseShortName?.value || info?.extmetadata?.License?.value || '',
+          info?.extmetadata?.LicenseUrl?.value || ''
+        );
+        if (!lic.allowed) continue;
+
+        const imageUrl = info.thumburl || info.url || '';
+        const thumbUrl = info.thumburl || imageUrl;
         if (!isValidPhotoUrl(imageUrl) || seen.has(imageUrl)) continue;
         seen.add(imageUrl);
+
+        const author = cleanPhotoAuthor(
+          info?.extmetadata?.Artist?.value || info?.extmetadata?.Credit?.value || ''
+        );
+        const titleClean = String(p.title || '').replace(/^File:/i, '');
         items.push({
-          title: `${taxon.preferred_common_name || taxon.name || q} (${taxon.name || ''})`.replace(/\s*\(\)$/, ''),
+          title: titleClean,
           imageUrl,
-          thumbnailUrl: thumbUrl || imageUrl,
-          contextLink: taxon.id ? `https://www.inaturalist.org/taxa/${taxon.id}` : 'https://www.inaturalist.org/',
-          source: 'iNaturalist',
-          attribution: photo.attribution || ''
+          thumbnailUrl: thumbUrl,
+          contextLink: fallbackContextMap.get(titleClean) || info.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(p.title || '')}`,
+          source: sourceLabel,
+          licenseType: lic.type,
+          licenseLabel: lic.label,
+          author,
+          attribution: author ? `© ${author} (${lic.label})` : lic.label
         });
-        if (items.length >= 6) break;
       }
+      items.sort((a, b) => (a.licenseType === 'CC0' ? 0 : 1) - (b.licenseType === 'CC0' ? 0 : 1));
       return items;
     } catch {
       return [];
     }
   }
 
-  async function fetchWikipediaSummaryPhoto(langSubdomain, title, sourceLabel) {
+  async function fetchWikipediaPageImageName(langSubdomain, title) {
     const clean = String(title || '').trim();
     if (!clean) return null;
     try {
-      const apiUrl = `https://${langSubdomain}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(clean.replace(/\s+/g, '_'))}`;
+      const apiUrl =
+        `https://${langSubdomain}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(clean)}` +
+        `&redirects=1&prop=pageimages|info&piprop=name&inprop=url&format=json&origin=*`;
       const res = await fetch(apiUrl, { mode: 'cors', credentials: 'omit' });
       if (!res.ok) return null;
       const data = await res.json();
-      const imageUrl = data?.originalimage?.source || data?.thumbnail?.source || '';
-      const thumbUrl = data?.thumbnail?.source || imageUrl;
-      if (!isValidPhotoUrl(imageUrl)) return null;
+      const pages = Object.values(data?.query?.pages || {});
+      const page = pages.find((p) => p && !p.missing && p.pageimage);
+      if (!page || !page.pageimage) return null;
       return {
-        title: data.title || clean,
-        imageUrl,
-        thumbnailUrl: thumbUrl,
-        contextLink: data?.content_urls?.desktop?.page || `https://${langSubdomain}.wikipedia.org/wiki/${encodeURIComponent(clean)}`,
-        source: sourceLabel,
-        attribution: `${sourceLabel} (${data.title || clean})`
+        fileName: page.pageimage,
+        pageUrl: page.fullurl || `https://${langSubdomain}.wikipedia.org/wiki/${encodeURIComponent(page.title || clean)}`
       };
     } catch {
       return null;
-    }
-  }
-
-  async function fetchWikipediaSearchPhotos(langSubdomain, query, sourceLabel) {
-    const clean = String(query || '').trim();
-    if (!clean) return [];
-    try {
-      const apiUrl =
-        `https://${langSubdomain}.wikipedia.org/w/api.php?action=query&generator=search` +
-        `&gsrsearch=${encodeURIComponent(clean)}&gsrlimit=3&prop=pageimages|info` +
-        `&piprop=original|thumbnail&pithumbsize=800&inprop=url&format=json&origin=*`;
-      const res = await fetch(apiUrl, { mode: 'cors', credentials: 'omit' });
-      if (!res.ok) return [];
-      const data = await res.json();
-      const pages = Object.values(data?.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
-      return pages
-        .map((p) => {
-          const imageUrl = p.original?.source || p.thumbnail?.source || '';
-          const thumbUrl = p.thumbnail?.source || imageUrl;
-          if (!isValidPhotoUrl(imageUrl)) return null;
-          return {
-            title: p.title || clean,
-            imageUrl,
-            thumbnailUrl: thumbUrl,
-            contextLink: p.fullurl || '',
-            source: sourceLabel,
-            attribution: `${sourceLabel} (${p.title || clean})`
-          };
-        })
-        .filter(Boolean);
-    } catch {
-      return [];
     }
   }
 
@@ -1187,40 +1316,23 @@ window.YAEYAMA_SERVICES = (function () {
     const jp = String(japaneseName || '').trim();
     if (!sci && !jp) return [];
 
+    // 記事の代表画像ファイル名を取得し、Wikimedia Commons の extmetadata で CC0 / CC BY のみ許可
     const tasks = [];
-    if (sci) tasks.push(fetchWikipediaSummaryPhoto('en', sci, 'Wikipedia (EN)'));
-    if (jp) tasks.push(fetchWikipediaSummaryPhoto('ja', jp, 'Wikipedia (JA)'));
-    if (sci && !jp) tasks.push(fetchWikipediaSummaryPhoto('ja', sci, 'Wikipedia (JA)'));
+    if (sci) tasks.push(fetchWikipediaPageImageName('en', sci));
+    if (jp) tasks.push(fetchWikipediaPageImageName('ja', jp));
+    if (sci && !jp) tasks.push(fetchWikipediaPageImageName('ja', sci));
 
     const settled = await Promise.allSettled(tasks);
-    const items = [];
-    const seen = new Set();
+    const fileNames = [];
+    const ctxMap = new Map();
     settled.forEach((r) => {
-      if (r.status === 'fulfilled' && r.value && !seen.has(r.value.imageUrl)) {
-        seen.add(r.value.imageUrl);
-        items.push(r.value);
+      if (r.status === 'fulfilled' && r.value?.fileName) {
+        fileNames.push(r.value.fileName);
+        ctxMap.set(r.value.fileName.replace(/_/g, ' '), r.value.pageUrl);
       }
     });
-
-    // 要約で取得できなかった場合は検索APIで補完
-    if (items.length === 0) {
-      const fallbackTasks = [];
-      if (sci) fallbackTasks.push(fetchWikipediaSearchPhotos('en', sci, 'Wikipedia (EN)'));
-      if (jp) fallbackTasks.push(fetchWikipediaSearchPhotos('ja', jp, 'Wikipedia (JA)'));
-      const fbSettled = await Promise.allSettled(fallbackTasks);
-      fbSettled.forEach((r) => {
-        if (r.status === 'fulfilled' && Array.isArray(r.value)) {
-          r.value.forEach((it) => {
-            if (!seen.has(it.imageUrl)) {
-              seen.add(it.imageUrl);
-              items.push(it);
-            }
-          });
-        }
-      });
-    }
-
-    return items.slice(0, 4);
+    if (fileNames.length === 0) return [];
+    return fetchWikimediaFilesByNames(fileNames, 'Wikipedia', ctxMap);
   }
 
   async function fetchWikimediaCommonsPhotos(scientificName, fallbackName) {
@@ -1231,7 +1343,7 @@ window.YAEYAMA_SERVICES = (function () {
     try {
       const apiUrl =
         `https://commons.wikimedia.org/w/api.php?action=query&generator=search` +
-        `&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=6` +
+        `&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=20` +
         `&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=1000&format=json&origin=*`;
       const res = await fetch(apiUrl, { mode: 'cors', credentials: 'omit' });
       if (!res.ok) return [];
@@ -1245,23 +1357,34 @@ window.YAEYAMA_SERVICES = (function () {
         const mime = String(info.mime || '').toLowerCase();
         if (!mime.startsWith('image/jpeg') && !mime.startsWith('image/png') && !mime.startsWith('image/webp')) continue;
         if ((info.width || 0) < 320 || (info.height || 0) < 200) continue;
+
+        const lic = classifyAllowedPhotoLicense(
+          info?.extmetadata?.LicenseShortName?.value || info?.extmetadata?.License?.value || '',
+          info?.extmetadata?.LicenseUrl?.value || ''
+        );
+        if (!lic.allowed) continue;
+
         const imageUrl = info.thumburl || info.url || '';
         const thumbUrl = info.thumburl || imageUrl;
         if (!isValidPhotoUrl(imageUrl) || seen.has(imageUrl)) continue;
         seen.add(imageUrl);
-        const rawArtist = String(info?.extmetadata?.Artist?.value || '').replace(/<[^>]+>/g, '').trim();
-        const lic = String(info?.extmetadata?.LicenseShortName?.value || '').trim();
-        const attrParts = [rawArtist ? rawArtist.slice(0, 60) : '', lic].filter(Boolean);
+        const author = cleanPhotoAuthor(
+          info?.extmetadata?.Artist?.value || info?.extmetadata?.Credit?.value || ''
+        );
         items.push({
           title: String(p.title || q).replace(/^File:/i, ''),
           imageUrl,
           thumbnailUrl: thumbUrl,
           contextLink: info.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(p.title || '')}`,
           source: 'Wikimedia Commons',
-          attribution: attrParts.length > 0 ? `Wikimedia Commons (${attrParts.join(' / ')})` : 'Wikimedia Commons'
+          licenseType: lic.type,
+          licenseLabel: lic.label,
+          author,
+          attribution: author ? `© ${author} (${lic.label})` : lic.label
         });
-        if (items.length >= 4) break;
+        if (items.length >= 6) break;
       }
+      items.sort((a, b) => (a.licenseType === 'CC0' ? 0 : 1) - (b.licenseType === 'CC0' ? 0 : 1));
       return items;
     } catch {
       return [];
@@ -1480,12 +1603,18 @@ window.YAEYAMA_SERVICES = (function () {
           ? [taxon.default_photo]
           : [];
       for (const ph of rawPhotos) {
+        const lic = classifyAllowedPhotoLicense(ph.license_code || '');
+        if (!lic.allowed) continue;
         const imageUrl = upgradeInatPhotoUrl(ph.large_url || ph.medium_url || ph.url || '', 'large');
         if (isValidPhotoUrl(imageUrl)) {
+          const author = cleanPhotoAuthor(ph.attribution || '');
           photos.push({
             imageUrl,
             source: 'iNaturalist',
-            attribution: ph.attribution || ''
+            licenseType: lic.type,
+            licenseLabel: lic.label,
+            author,
+            attribution: ph.attribution || (author ? `© ${author} (${lic.label})` : lic.label)
           });
           if (photos.length >= 3) break;
         }
@@ -2602,26 +2731,33 @@ window.YAEYAMA_SERVICES = (function () {
       sourcesUsed.add('Wikipedia');
     }
 
-    // 6. 写真（iNaturalist -> Wikipedia -> Commons -> Google の優先順で未登録時のみ取得・保存）
+    // 6. 写真（CC0 / CC BY のみ：iNaturalist -> Wikipedia -> Commons -> Google の優先順で未登録時のみ取得・保存）
     if (needsPhoto) {
       let bestPhoto =
         (inat?.photos && inat.photos[0]) ||
-        (wiki?.photos && wiki.photos[0]) ||
         (commonsPhotos.length > 0 ? commonsPhotos[0] : null);
+
+      if (!bestPhoto && (sources.inaturalist || sources.wikipedia || sources.commons)) {
+        try {
+          const bio = await searchBioDatabasePhotos({
+            scientificName: sci || patch.scientificName || '',
+            name: jp
+          });
+          if (bio?.items && bio.items.length > 0) {
+            bestPhoto = bio.items[0];
+          }
+        } catch {}
+      }
 
       if (!bestPhoto && sources.google && settings.imageSearchUrl) {
         try {
           const gRes = await searchImages(sci || jp, settings, {
-            scientificName: sci,
+            scientificName: sci || patch.scientificName || '',
             name: jp,
             source: 'google'
           });
           if (gRes?.items && gRes.items.length > 0) {
-            bestPhoto = {
-              imageUrl: gRes.items[0].imageUrl,
-              source: 'Google',
-              attribution: gRes.items[0].title || 'Google Image Search'
-            };
+            bestPhoto = gRes.items[0];
           }
         } catch {}
       }
@@ -2631,11 +2767,7 @@ window.YAEYAMA_SERVICES = (function () {
           const mediaItem = await importImageUrlToMedia(bestPhoto.imageUrl, jp || sci, settings);
           delete mediaItem.uploadWarning;
           mediaItem.isThumbnail = true;
-          if (!mediaItem.caption) {
-            mediaItem.caption = bestPhoto.attribution
-              ? `出典: ${bestPhoto.source} / ${bestPhoto.attribution}`
-              : `出典: ${bestPhoto.source}`;
-          }
+          mediaItem.caption = formatPhotoCreditMemo(bestPhoto);
           patch.media = [
             mediaItem,
             ...(species.media || []).filter(
@@ -2669,7 +2801,7 @@ window.YAEYAMA_SERVICES = (function () {
     if (!bio.items || bio.items.length === 0) {
       return {
         ok: false,
-        message: `iNaturalist / Wikipedia から「${sci || jp}」の写真が見つかりませんでした。`,
+        message: `iNaturalist / Wikipedia / Commons から「${sci || jp}」の CC0 / CC BY 写真が見つかりませんでした。`,
         media: null,
         candidates: []
       };
@@ -2677,11 +2809,7 @@ window.YAEYAMA_SERVICES = (function () {
 
     const best = bio.items[0];
     const media = await importImageUrlToMedia(best.imageUrl, jp || sci, settings);
-    if (!media.caption) {
-      media.caption = best.attribution
-        ? `出典: ${best.source} / ${best.attribution}`
-        : `出典: ${best.source}`;
-    }
+    media.caption = formatPhotoCreditMemo(best);
 
     return {
       ok: true,
@@ -2708,14 +2836,15 @@ window.YAEYAMA_SERVICES = (function () {
     const providersUsed = [];
     const pushUnique = (list) => {
       (list || []).forEach((it) => {
-        if (it && it.imageUrl && !seen.has(it.imageUrl)) {
-          seen.add(it.imageUrl);
-          items.push(it);
-        }
+        if (!it || !it.imageUrl || seen.has(it.imageUrl)) return;
+        // 厳格な CC0 / CC BY チェック（商用OKのみ許可）
+        if (it.licenseType !== 'CC0' && it.licenseType !== 'CC BY') return;
+        seen.add(it.imageUrl);
+        items.push(it);
       });
     };
 
-    // 1. iNaturalist + Wikipedia 公開API（学名・和名から高精度取得）
+    // 1. iNaturalist + Wikipedia + Commons 公開API（CC0 / CC BY のみ抽出）
     if (mode === 'all' || mode === 'biodb') {
       const bio = await searchBioDatabasePhotos({ scientificName: sci, name: jp, query: q });
       if (bio.items.length > 0) {
@@ -2724,24 +2853,43 @@ window.YAEYAMA_SERVICES = (function () {
       }
     }
 
-    // 2. サーバー側 Edge Function (image-search -> Google Custom Search API)
+    // 2. サーバー側 Edge Function (image-search -> Google Custom Search API, CC0 / CC BY のみ許可)
     if ((mode === 'all' || mode === 'google') && settings.imageSearchUrl) {
       try {
         const res = await fetch(settings.imageSearchUrl, {
           method: 'POST',
           headers: buildEdgeHeaders(settings, true),
-          body: JSON.stringify({ query: q || sci || jp })
+          body: JSON.stringify({
+            query: q || sci || jp,
+            license: 'cc0_ccby',
+            rights: 'cc_publicdomain,cc_attribute'
+          })
         });
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.items) && data.items.length > 0) {
-            pushUnique(
-              data.items.map((it) => ({
-                ...it,
-                source: it.source || 'Google'
-              }))
-            );
-            providersUsed.push('Google');
+            const verified = data.items
+              .map((it) => {
+                const lic = classifyAllowedPhotoLicense(
+                  it.licenseLabel || it.licenseType || it.license || it.licenseCode || it.licenseShortName || '',
+                  it.licenseUrl || ''
+                );
+                if (!lic.allowed) return null;
+                const author = cleanPhotoAuthor(it.author || it.attribution || '');
+                return {
+                  ...it,
+                  source: it.source || 'Google',
+                  licenseType: lic.type,
+                  licenseLabel: lic.label,
+                  author,
+                  attribution: it.attribution || (author ? `© ${author} (${lic.label})` : lic.label)
+                };
+              })
+              .filter(Boolean);
+            if (verified.length > 0) {
+              pushUnique(verified);
+              providersUsed.push('Google');
+            }
           }
         }
       } catch {
@@ -2749,38 +2897,17 @@ window.YAEYAMA_SERVICES = (function () {
       }
     }
 
-    // 3. フォールバック: Wikimedia Commons 公開画像検索API（候補が少ない場合のみ補完）
-    if (items.length < 4 && (mode === 'all' || mode === 'google')) {
+    // 3. Google / Commons タブ時または候補が少ない場合: Wikimedia Commons（CC0 / CC BY のみ）
+    if ((mode === 'google' || items.length < 4) && (mode === 'all' || mode === 'google')) {
       try {
-        const apiUrl =
-          `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6` +
-          `&gsrsearch=${encodeURIComponent(sci || q || jp)}&gsrlimit=6&prop=imageinfo&iiprop=url|mime` +
-          `&iiurlwidth=640&format=json&origin=*`;
-        const res = await fetch(apiUrl);
-        if (res.ok) {
-          const data = await res.json();
-          const pages = Object.values(data?.query?.pages || {});
-          const wikiCommons = pages
-            .map((p) => {
-              const info = p.imageinfo?.[0];
-              if (!info || !info.mime?.startsWith('image/') || !isValidPhotoUrl(info.thumburl || info.url)) return null;
-              return {
-                title: String(p.title || '').replace(/^File:/, ''),
-                imageUrl: info.thumburl || info.url,
-                thumbnailUrl: info.thumburl || info.url,
-                contextLink: info.descriptionurl || '',
-                source: 'Wikimedia Commons'
-              };
-            })
-            .filter(Boolean);
-          if (wikiCommons.length > 0) {
-            pushUnique(wikiCommons);
+        const wikiCommons = await fetchWikimediaCommonsPhotos(sci || q, jp || q);
+        if (wikiCommons.length > 0) {
+          pushUnique(wikiCommons);
+          if (!providersUsed.includes('Commons') && !providersUsed.includes('Wikimedia Commons')) {
             providersUsed.push('Wikimedia Commons');
           }
         }
-      } catch {
-        // offline or blocked
-      }
+      } catch {}
     }
 
     return {
@@ -3900,6 +4027,8 @@ window.YAEYAMA_SERVICES = (function () {
     reclassifyMarineSpecies,
     enrichSpeciesFromSources,
     autoFetchSpeciesPhoto,
+    classifyAllowedPhotoLicense,
+    formatPhotoCreditMemo,
     searchImages,
     importImageUrlToMedia,
     testSupabaseConnection,
