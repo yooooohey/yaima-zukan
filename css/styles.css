@@ -3495,6 +3495,56 @@ body:not([data-admin="true"]) .admin-only {
   flex-shrink: 0;
 }
 
+.grid-section-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.grid-section-toggle:hover {
+  background: var(--bg-surface);
+  border-color: var(--accent-marine);
+  color: var(--accent-marine-text);
+}
+
+.grid-section-divider.is-land .grid-section-toggle:hover {
+  border-color: var(--accent-land);
+  color: var(--accent-land-text);
+}
+
+.grid-section-toggle:active {
+  transform: scale(0.94);
+}
+
+.grid-section-chevron {
+  display: block;
+  transition: transform 0.2s ease;
+}
+
+.grid-section-divider.is-collapsed .grid-section-chevron {
+  transform: rotate(-90deg);
+}
+
+.grid-section-divider.is-collapsed .grid-section-line {
+  opacity: 0.45;
+  border-top-style: dashed;
+}
+
+.grid-section-divider.is-collapsed .grid-section-toggle {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
 .chip.is-empty:not(.active):not(.active-land) {
   opacity: 0.58;
 }

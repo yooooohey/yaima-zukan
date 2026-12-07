@@ -84,6 +84,7 @@
       commonCategory: false,
       tag: false
     },
+    collapsedGridSections: new Set(),
     activeSpeciesId: null,
     activeMediaIndex: 0,
     editorMedia: [], // Staging list for multi-photo/video + thumbnail selection in editor
@@ -1439,18 +1440,37 @@
         }
       });
 
+      const sortKeyScope = `${state.filters.kind || 'marine'}::${state.sortBy || 'category'}`;
       grid.innerHTML = sections
         .map((sec) => {
+          const collapseKey = `${sortKeyScope}::${sec.key}`;
+          const isCollapsed = Boolean(sec.label && state.collapsedGridSections.has(collapseKey));
           const dividerHtml = sec.label
-            ? `<div class="grid-section-divider ${sec.isLand ? 'is-land' : ''}" role="separator" aria-label="${escapeHtml(sec.label)}">
+            ? `<div class="grid-section-divider ${sec.isLand ? 'is-land' : ''} ${isCollapsed ? 'is-collapsed' : ''}" role="separator" aria-label="${escapeHtml(sec.label)}">
                 <span class="grid-section-label">${escapeHtml(sec.label)}</span>
                 <span class="grid-section-line" aria-hidden="true"></span>
                 <span class="grid-section-count">${sec.items.length}</span>
+                <button type="button" class="grid-section-toggle" data-section-toggle="${escapeHtml(collapseKey)}" aria-expanded="${!isCollapsed}" aria-label="${escapeHtml(sec.label)}を${isCollapsed ? '展開' : '折りたたむ'}" title="${isCollapsed ? '展開する' : '折りたたむ'}">
+                  <svg class="grid-section-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
               </div>`
             : '';
-          return dividerHtml + sec.items.map(renderCardHtml).join('');
+          return dividerHtml + (isCollapsed ? '' : sec.items.map(renderCardHtml).join(''));
         })
         .join('');
+
+      grid.querySelectorAll('[data-section-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.sectionToggle;
+          if (!key) return;
+          if (state.collapsedGridSections.has(key)) {
+            state.collapsedGridSections.delete(key);
+          } else {
+            state.collapsedGridSections.add(key);
+          }
+          renderSpeciesGrid();
+        });
+      });
     }
 
     grid.querySelectorAll('[data-species-id]').forEach((card) => {
@@ -4677,6 +4697,7 @@
     let updatedCount = 0;
     let skippedCount = 0;
     let processedCount = 0;
+    const processedIds = [];
 
     for (let i = 0; i < targets.length; i++) {
       if (state.bulkEnrich.cancelRequested) {
@@ -4707,6 +4728,7 @@
         appendLog(`⚠️ ${sp.name}: 取得エラー (${err?.message || '通信失敗'})`);
       }
 
+      processedIds.push(sp.id);
       processedCount += 1;
       if (progFill) {
         progFill.style.width = `${Math.round((processedCount / targets.length) * 100)}%`;
@@ -4716,16 +4738,27 @@
       }
     }
 
+    const wasCancelled = state.bulkEnrich.cancelRequested;
+
     if (updatedCount > 0) {
       persistSpecies();
       renderAll();
+    }
+
+    // 完了更新後は選択を解除し、実行ボタンを「選択した種の空欄を一括検索・登録」（無効）に戻す
+    if (!wasCancelled) {
+      state.bulkEnrich.selectedIds.clear();
+    } else {
+      processedIds.forEach((id) => state.bulkEnrich.selectedIds.delete(id));
     }
 
     state.bulkEnrich.running = false;
     state.bulkEnrich.cancelRequested = false;
 
     if (progText) {
-      progText.textContent = `完了: ${updatedCount}種を更新（スキップ/変更なし ${skippedCount}種）`;
+      progText.textContent = wasCancelled
+        ? `中断: ${updatedCount}種を更新（スキップ/変更なし ${skippedCount}種）`
+        : `完了: ${updatedCount}種を更新（スキップ/変更なし ${skippedCount}種）`;
     }
     renderBulkEnrichModal();
     showToast(
