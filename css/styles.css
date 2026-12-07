@@ -4220,3 +4220,210 @@ body:not([data-admin="true"]) .admin-only {
   }
 }
 
+/* ==========================================================================
+   v4.9: List Multi-Select Mode & Bulk Edit Modal (一覧複数選択・分類/タグ一括編集)
+   ========================================================================== */
+#bulk-select-mode-btn.is-active {
+  background: var(--accent-marine);
+  border-color: var(--accent-marine);
+  color: var(--text-inverse);
+}
+
+.bulk-edit-bar {
+  position: sticky;
+  top: 66px;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--accent-marine);
+  background: color-mix(in srgb, var(--bg-surface) 96%, var(--accent-marine-soft));
+  box-shadow: var(--shadow-md);
+}
+
+.bulk-edit-bar-left,
+.bulk-edit-bar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.bulk-edit-selected-count {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--accent-marine-text);
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-marine-soft);
+  white-space: nowrap;
+}
+
+.species-card.is-bulk-selectable {
+  position: relative;
+  user-select: none;
+}
+
+.species-card.is-bulk-selected {
+  border-color: var(--accent-marine);
+  box-shadow: 0 0 0 2.5px var(--accent-marine-soft), var(--shadow-sm);
+}
+
+.card-select-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 4;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  background: rgba(15, 23, 42, 0.45);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 800;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+
+.species-card.is-bulk-selected .card-select-badge {
+  background: var(--accent-marine);
+  border-color: #fff;
+  transform: scale(1.06);
+}
+
+.grid-section-select-btn {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.grid-section-select-btn:hover,
+.grid-section-select-btn.is-all-selected {
+  border-color: var(--accent-marine);
+  background: var(--accent-marine-soft);
+  color: var(--accent-marine-text);
+}
+
+.bulk-edit-panel {
+  max-width: 620px;
+}
+
+.bulk-edit-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.bulk-edit-target-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  font-size: 0.8rem;
+}
+
+.bulk-edit-target-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bulk-edit-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+}
+
+.bulk-edit-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bulk-edit-section-title {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.bulk-edit-class-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-hairline);
+}
+
+.bulk-edit-tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bulk-edit-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.bulk-edit-tag-chip:hover {
+  border-color: var(--accent-marine);
+  color: var(--text-primary);
+}
+
+.bulk-edit-tag-chip.is-add-active {
+  background: var(--accent-marine);
+  border-color: var(--accent-marine);
+  color: var(--text-inverse);
+}
+
+.bulk-edit-tag-chip.is-remove-active {
+  background: var(--accent-coral);
+  border-color: var(--accent-coral);
+  color: #fff;
+  text-decoration: line-through;
+}
+
+

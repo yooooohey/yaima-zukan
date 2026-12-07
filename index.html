@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v4.8 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v4.9 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v4.8</span>
+        <span class="version-badge" data-app-version>v4.9</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v4.8</span>
+              <span class="version-badge" data-app-version>v4.9</span>
               <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -208,12 +208,26 @@
             <button type="button" id="reset-filters-btn" class="reset-filters-btn hidden" data-i18n="reset">リセット</button>
           </div>
           <div class="results-bar-right">
+            <button type="button" id="bulk-select-mode-btn" class="btn btn-sm admin-only" aria-pressed="false" title="一覧から複数選択して分類・タグを一括編集">☑ 複数選択</button>
             <select id="sort-select" class="select sort-select" aria-label="並び替え"></select>
             <div class="grid-zoom-controls" aria-label="一覧表示の列数">
               <button type="button" id="grid-zoom-out-btn" class="grid-zoom-btn" title="列数を減らす" aria-label="列数を減らす">−</button>
               <span id="grid-cols-label" class="grid-cols-label">2列</span>
               <button type="button" id="grid-zoom-in-btn" class="grid-zoom-btn" title="列数を増やす" aria-label="列数を増やす">＋</button>
             </div>
+          </div>
+        </div>
+
+        <!-- Admin Bulk Selection Action Bar -->
+        <div id="bulk-edit-bar" class="bulk-edit-bar hidden" role="region" aria-label="複数選択の一括操作">
+          <div class="bulk-edit-bar-left">
+            <span id="bulk-edit-selected-count" class="bulk-edit-selected-count">0種選択中</span>
+            <button type="button" id="bulk-select-all-visible-btn" class="btn btn-sm">表示中を全選択</button>
+            <button type="button" id="bulk-clear-selection-btn" class="btn btn-sm">選択解除</button>
+          </div>
+          <div class="bulk-edit-bar-right">
+            <button type="button" id="open-bulk-edit-modal-btn" class="btn btn-primary btn-sm" disabled>分類・タグを一括編集</button>
+            <button type="button" id="exit-bulk-select-btn" class="btn btn-sm">終了</button>
           </div>
         </div>
 
@@ -234,7 +248,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v4.8</span>
+        <span class="version-badge" data-app-version>v4.9</span>
         <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -500,25 +514,6 @@
             </label>
           </div>
           <button type="button" id="reset-data-btn" class="btn btn-danger btn-sm">初期データに戻す</button>
-        </div>
-      </section>
-
-      <!-- PWA & Version Info -->
-      <section class="settings-section">
-        <h3 class="settings-heading" data-i18n="pwaHeading">アプリ情報（PWA）</h3>
-        <div class="settings-card" style="gap:8px;font-size:0.82rem;color:var(--text-secondary);">
-          <div style="display:flex;justify-content:space-between;">
-            <span>アプリ名</span><strong style="color:var(--text-primary);" data-i18n="appTitle">八重山生き物図鑑</strong>
-          </div>
-          <div style="display:flex;justify-content:space-between;">
-            <span>現在バージョン</span><strong style="color:var(--text-primary);font-family:var(--font-mono);" data-app-version>v4.8</strong>
-          </div>
-          <div style="font-size:0.75rem;color:var(--text-muted);">
-            アップデートごとに0.1刻み（v0.1 → v0.2 → …）でカウントアップします。
-          </div>
-          <button type="button" id="pwa-force-update-btn" class="btn btn-sm" data-i18n="pwaForceUpdate">最新バージョンを確認・更新</button>
-          <button type="button" id="pwa-install-btn" class="btn btn-primary btn-sm hidden" data-i18n="pwaInstall">ホーム画面に追加（PWAインストール）</button>
-          <div id="pwa-status" style="font-size:0.75rem;color:var(--text-muted);"></div>
         </div>
       </section>
     </div>
@@ -1045,6 +1040,86 @@
           <button type="button" id="cat-thumb-done-btn" class="btn btn-primary btn-sm">閉じる</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Bulk Edit Modal (一覧から複数選択して分類変更・タグ付けを一括編集)
+       ====================================================================== -->
+  <div id="bulk-edit-modal" class="modal-backdrop modal-backdrop-elevated hidden" role="dialog" aria-modal="true" aria-labelledby="bulk-edit-title">
+    <div class="modal-panel bulk-edit-panel">
+      <div class="modal-header">
+        <h2 id="bulk-edit-title" class="modal-title">分類・タグの一括編集</h2>
+        <button type="button" id="close-bulk-edit-btn" class="icon-btn" aria-label="閉じる">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="bulk-edit-form" class="modal-body bulk-edit-body" autocomplete="off">
+        <div id="bulk-edit-target-summary" class="bulk-edit-target-summary"></div>
+
+        <!-- 1. 分類の一括変更 -->
+        <section class="bulk-edit-section">
+          <div class="bulk-edit-section-head">
+            <label class="bulk-enrich-check-pill">
+              <input type="checkbox" id="bulk-edit-apply-class" />
+              <span>分類を変更する</span>
+            </label>
+          </div>
+
+          <div id="bulk-edit-class-fields" class="bulk-edit-class-fields hidden">
+            <div class="form-grid-2">
+              <div class="field-stack">
+                <label class="field-label" for="bulk-edit-major">大分類</label>
+                <select id="bulk-edit-major" class="select">
+                  <option value="marine">水生生物</option>
+                  <option value="昆虫">昆虫</option>
+                  <option value="植物">植物</option>
+                  <option value="動物">動物</option>
+                  <option value="鳥">鳥</option>
+                </select>
+              </div>
+              <div class="field-stack">
+                <label class="field-label" for="bulk-edit-category">中分類</label>
+                <select id="bulk-edit-category" class="select"></select>
+              </div>
+            </div>
+
+            <div class="field-stack" id="bulk-edit-common-wrap">
+              <div class="filter-label-row">
+                <label class="field-label" for="bulk-edit-common-category">小分類（空欄なら変更しない）</label>
+                <label class="bulk-enrich-check-pill" style="padding:2px 8px;font-size:0.74rem;">
+                  <input type="checkbox" id="bulk-edit-clear-common" />
+                  <span>小分類を空欄にする</span>
+                </label>
+              </div>
+              <input type="text" id="bulk-edit-common-category" class="input" placeholder="例: エイ / アジ / タコ / エビ など" autocomplete="off" />
+              <div id="bulk-edit-common-presets" class="common-cat-presets" aria-label="小分類の候補"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. タグの一括追加・削除 -->
+        <section class="bulk-edit-section">
+          <div class="bulk-edit-section-title">タグの一括編集</div>
+
+          <div class="field-stack">
+            <label class="field-label" for="bulk-edit-add-tags">タグを追加（カンマまたはスペース区切り）</label>
+            <input type="text" id="bulk-edit-add-tags" class="input" placeholder="例: 石垣島, サンゴ礁, 絶滅危惧種" autocomplete="off" />
+            <div id="bulk-edit-add-tag-suggestions" class="bulk-edit-tag-chips" aria-label="既存タグ候補"></div>
+          </div>
+
+          <div class="field-stack" id="bulk-edit-remove-tags-wrap">
+            <label class="field-label">選択中の生き物から削除するタグ（タップで選択）</label>
+            <div id="bulk-edit-remove-tag-chips" class="bulk-edit-tag-chips" aria-label="削除するタグの選択"></div>
+          </div>
+        </section>
+
+        <div class="ccm-footer">
+          <button type="button" id="cancel-bulk-edit-btn" class="btn btn-sm">キャンセル</button>
+          <button type="submit" id="apply-bulk-edit-btn" class="btn btn-primary btn-sm">選択した種に一括反映</button>
+        </div>
+      </form>
     </div>
   </div>
 

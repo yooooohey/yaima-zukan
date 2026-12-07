@@ -125,6 +125,11 @@
       running: false,
       cancelRequested: false
     },
+    bulkEdit: {
+      selectMode: false,
+      selectedIds: new Set(),
+      removeTags: new Set()
+    },
     syncStatus: {
       text: 'ローカル保存',
       tone: 'idle',
@@ -498,6 +503,12 @@
     if (guestPanel) guestPanel.classList.toggle('hidden', state.adminMode);
     if (activePanel) activePanel.classList.toggle('hidden', !state.adminMode);
     updateDriveShortcutLinks(state.settings.driveFolderId);
+
+    if (!state.adminMode && state.bulkEdit.selectMode) {
+      state.bulkEdit.selectMode = false;
+      state.bulkEdit.selectedIds.clear();
+      updateBulkEditBar();
+    }
 
     // 詳細モーダルが開いている場合は表示も即時切り替え
     if (state.activeSpeciesId && !document.getElementById('detail-modal')?.classList.contains('hidden')) {
@@ -1679,17 +1690,28 @@
         </div>
       `;
       document.getElementById('empty-reset-btn')?.addEventListener('click', resetFilters);
+      updateBulkEditBar();
       return;
     }
+
+    const bulkSelectActive = Boolean(state.adminMode && state.bulkEdit.selectMode);
 
     const renderCardHtml = (sp) => {
       const thumb = getThumbnailMedia(sp);
       const imgSrc = thumb.type === 'image' ? thumb.src : './assets/icons/icon.svg';
       const localized = getLocalizedName(sp);
       const nameCls = localized.isScientific ? 'card-name is-scientific' : 'card-name';
+      const isSelected = bulkSelectActive && state.bulkEdit.selectedIds.has(sp.id);
+      const selectCls = bulkSelectActive
+        ? `is-bulk-selectable ${isSelected ? 'is-bulk-selected' : ''}`
+        : '';
+      const selectBadge = bulkSelectActive
+        ? `<span class="card-select-badge" aria-hidden="true">${isSelected ? '✓' : ''}</span>`
+        : '';
 
       return `
-        <article class="species-card species-card-minimal" tabindex="0" role="button" data-species-id="${escapeHtml(sp.id)}" aria-label="${escapeHtml(localized.displayName)}">
+        <article class="species-card species-card-minimal ${selectCls}" tabindex="0" role="${bulkSelectActive ? 'checkbox' : 'button'}" ${bulkSelectActive ? `aria-checked="${isSelected}"` : ''} data-species-id="${escapeHtml(sp.id)}" aria-label="${escapeHtml(localized.displayName)}">
+          ${selectBadge}
           <div class="card-media">
             <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(localized.displayName)}" loading="lazy" />
           </div>
@@ -1722,14 +1744,22 @@
 
       const sortKeyScope = `${getSelectedKinds().join(',') || 'all'}::${state.sortBy || 'category'}`;
       grid.innerHTML = sections
-        .map((sec) => {
+        .map((sec, secIdx) => {
           const collapseKey = `${sortKeyScope}::${sec.key}`;
           const isCollapsed = Boolean(sec.label && state.collapsedGridSections.has(collapseKey));
+          const allSecSelected =
+            bulkSelectActive &&
+            sec.items.length > 0 &&
+            sec.items.every((it) => state.bulkEdit.selectedIds.has(it.id));
+          const secSelectBtnHtml = bulkSelectActive
+            ? `<button type="button" class="grid-section-select-btn ${allSecSelected ? 'is-all-selected' : ''}" data-section-select-idx="${secIdx}">${allSecSelected ? '解除' : '全選択'}</button>`
+            : '';
           const dividerHtml = sec.label
             ? `<div class="grid-section-divider ${sec.isLand ? 'is-land' : ''} ${isCollapsed ? 'is-collapsed' : ''}" role="separator" aria-label="${escapeHtml(sec.label)}">
                 <span class="grid-section-label">${escapeHtml(sec.label)}</span>
                 <span class="grid-section-line" aria-hidden="true"></span>
                 <span class="grid-section-count">${sec.items.length}</span>
+                ${secSelectBtnHtml}
                 <button type="button" class="grid-section-toggle" data-section-toggle="${escapeHtml(collapseKey)}" aria-expanded="${!isCollapsed}" aria-label="${escapeHtml(sec.label)}を${isCollapsed ? '展開' : '折りたたむ'}" title="${isCollapsed ? '展開する' : '折りたたむ'}">
                   <svg class="grid-section-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </button>
@@ -1751,21 +1781,51 @@
           renderSpeciesGrid();
         });
       });
+
+      if (bulkSelectActive) {
+        grid.querySelectorAll('[data-section-select-idx]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number.parseInt(btn.dataset.sectionSelectIdx, 10);
+            const sec = Number.isFinite(idx) ? sections[idx] : null;
+            if (!sec) return;
+            const allSelected = sec.items.every((it) => state.bulkEdit.selectedIds.has(it.id));
+            sec.items.forEach((it) => {
+              if (allSelected) state.bulkEdit.selectedIds.delete(it.id);
+              else state.bulkEdit.selectedIds.add(it.id);
+            });
+            renderSpeciesGrid();
+          });
+        });
+      }
     }
 
     grid.querySelectorAll('[data-species-id]').forEach((card) => {
-      const open = () => {
+      const handleCardAction = () => {
         if (Date.now() < state.justPinchedUntil) return;
-        openDetailModal(card.dataset.speciesId);
+        const id = card.dataset.speciesId;
+        if (bulkSelectActive) {
+          const nextSelected = !state.bulkEdit.selectedIds.has(id);
+          if (nextSelected) state.bulkEdit.selectedIds.add(id);
+          else state.bulkEdit.selectedIds.delete(id);
+          card.classList.toggle('is-bulk-selected', nextSelected);
+          card.setAttribute('aria-checked', String(nextSelected));
+          const badge = card.querySelector('.card-select-badge');
+          if (badge) badge.textContent = nextSelected ? '✓' : '';
+          updateBulkEditBar();
+          return;
+        }
+        openDetailModal(id);
       };
-      card.addEventListener('click', open);
+      card.addEventListener('click', handleCardAction);
       card.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          open();
+          handleCardAction();
         }
       });
     });
+
+    updateBulkEditBar();
   }
 
   function renderAll() {
@@ -5687,6 +5747,474 @@
   }
 
   // =========================================================================
+  // List Multi-Select & Bulk Edit Modal (分類変更・タグ付けの一括編集)
+  // =========================================================================
+  function parseBulkEditTags(raw) {
+    const out = [];
+    const seen = new Set();
+    String(raw || '')
+      .split(/[,、\s]+/)
+      .map((s) => s.replace(/^[#＃]+/, '').trim())
+      .filter(Boolean)
+      .forEach((tag) => {
+        if (!seen.has(tag)) {
+          seen.add(tag);
+          out.push(tag);
+        }
+      });
+    return out;
+  }
+
+  function updateBulkEditBar() {
+    const active = Boolean(state.adminMode && state.bulkEdit.selectMode);
+    const validIds = new Set(state.species.map((s) => s.id));
+    for (const id of Array.from(state.bulkEdit.selectedIds)) {
+      if (!validIds.has(id)) state.bulkEdit.selectedIds.delete(id);
+    }
+
+    const count = state.bulkEdit.selectedIds.size;
+    const barEl = document.getElementById('bulk-edit-bar');
+    const modeBtn = document.getElementById('bulk-select-mode-btn');
+    const countEl = document.getElementById('bulk-edit-selected-count');
+    const openBtn = document.getElementById('open-bulk-edit-modal-btn');
+    const clearBtn = document.getElementById('bulk-clear-selection-btn');
+
+    if (barEl) barEl.classList.toggle('hidden', !active);
+    if (modeBtn) {
+      modeBtn.classList.toggle('is-active', active);
+      modeBtn.setAttribute('aria-pressed', String(active));
+      modeBtn.textContent = active ? '☑ 選択中' : '☑ 複数選択';
+    }
+    if (countEl) countEl.textContent = `${count}種選択中`;
+    if (openBtn) {
+      openBtn.disabled = count === 0;
+      openBtn.textContent = count > 0 ? `${count}種の分類・タグを一括編集` : '分類・タグを一括編集';
+    }
+    if (clearBtn) clearBtn.disabled = count === 0;
+  }
+
+  function toggleBulkSelectMode(force) {
+    if (!state.adminMode) {
+      state.bulkEdit.selectMode = false;
+      state.bulkEdit.selectedIds.clear();
+      updateBulkEditBar();
+      return;
+    }
+    const next = typeof force === 'boolean' ? force : !state.bulkEdit.selectMode;
+    state.bulkEdit.selectMode = next;
+    if (!next) {
+      state.bulkEdit.selectedIds.clear();
+    }
+    renderSpeciesGrid();
+  }
+
+  function renderBulkEditCommonPresets() {
+    const majorVal = document.getElementById('bulk-edit-major')?.value || 'marine';
+    const presetsBox = document.getElementById('bulk-edit-common-presets');
+    const inputEl = document.getElementById('bulk-edit-common-category');
+    const clearCheck = document.getElementById('bulk-edit-clear-common');
+    if (!presetsBox || majorVal !== 'marine') return;
+
+    const selectedAquaticCat = document.getElementById('bulk-edit-category')?.value || '';
+    const currentVal = inputEl?.value.trim() || '';
+    const allMarinePresets = TAXONOMY.marineCommonCategories || [];
+    const basePresets = selectedAquaticCat
+      ? allMarinePresets.filter((p) => p.group === selectedAquaticCat)
+      : allMarinePresets;
+
+    const existingCustom = Array.from(
+      new Set(
+        state.species
+          .filter(
+            (s) =>
+              s.realm === 'marine' &&
+              s.commonCategory &&
+              (!selectedAquaticCat || s.category === selectedAquaticCat)
+          )
+          .map((s) => s.commonCategory.trim())
+      )
+    ).filter((v) => !basePresets.some((p) => p.id === v));
+
+    const combined = [
+      ...basePresets,
+      ...existingCustom.map((v) => ({ id: v, label: v, hint: '登録済みの小分類' }))
+    ];
+
+    const isExact = combined.some((p) => p.id === currentVal);
+    let listToShow = combined;
+    if (currentVal && !isExact) {
+      const q = currentVal.toLowerCase();
+      const filtered = combined.filter(
+        (p) =>
+          p.label.toLowerCase().includes(q) ||
+          (p.group || '').toLowerCase().includes(q) ||
+          (p.hint || '').toLowerCase().includes(q)
+      );
+      if (filtered.length > 0) listToShow = filtered;
+    }
+
+    if (listToShow.length === 0) {
+      presetsBox.innerHTML = '';
+      return;
+    }
+
+    presetsBox.innerHTML = listToShow
+      .map((p) => {
+        const isActive = !clearCheck?.checked && currentVal === p.id;
+        return `<button type="button" class="common-cat-preset-btn ${isActive ? 'active' : ''}" data-bulk-common-preset="${escapeHtml(p.id)}" title="${escapeHtml(p.hint || p.group || '')}">${escapeHtml(p.label)}</button>`;
+      })
+      .join('');
+
+    presetsBox.querySelectorAll('[data-bulk-common-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (clearCheck) clearCheck.checked = false;
+        if (inputEl) {
+          inputEl.disabled = false;
+          inputEl.value = btn.dataset.bulkCommonPreset || '';
+        }
+        renderBulkEditCommonPresets();
+      });
+    });
+  }
+
+  function populateBulkEditCategories(majorVal, selectedVal = '') {
+    const isAquatic = majorVal === 'marine';
+    const select = document.getElementById('bulk-edit-category');
+    const commonWrap = document.getElementById('bulk-edit-common-wrap');
+
+    if (commonWrap) commonWrap.classList.toggle('hidden', !isAquatic);
+    if (!select) return;
+
+    if (isAquatic) {
+      const cats = TAXONOMY.marineCategories || [];
+      select.innerHTML = [
+        '<option value="">— 変更しない —</option>',
+        ...cats.map(
+          (c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}（${escapeHtml(c.hint)}）</option>`
+        )
+      ].join('');
+      select.value = selectedVal && cats.some((c) => c.id === selectedVal) ? selectedVal : '';
+    } else {
+      const presets = (TAXONOMY.terrestrialCommonCategories && TAXONOMY.terrestrialCommonCategories[majorVal]) || [];
+      const existingCustom = Array.from(
+        new Set(
+          state.species
+            .filter((s) => s.realm === 'terrestrial' && s.category === majorVal && s.commonCategory)
+            .map((s) => s.commonCategory.trim())
+        )
+      ).filter((v) => !presets.some((p) => p.id === v));
+      const opts = [...presets, ...existingCustom.map((v) => ({ id: v, label: v, hint: '' }))];
+      select.innerHTML = [
+        '<option value="">— 変更しない —</option>',
+        '<option value="__clear__">— 未選択（空欄にする） —</option>',
+        ...opts.map(
+          (c) =>
+            `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}${c.hint ? `（${escapeHtml(c.hint)}）` : ''}</option>`
+        )
+      ].join('');
+      select.value =
+        selectedVal === '__clear__' || opts.some((c) => c.id === selectedVal) ? selectedVal : '';
+    }
+
+    renderBulkEditCommonPresets();
+  }
+
+  function syncBulkEditAddTagChipStates() {
+    const inputEl = document.getElementById('bulk-edit-add-tags');
+    const box = document.getElementById('bulk-edit-add-tag-suggestions');
+    if (!box) return;
+    const currentSet = new Set(parseBulkEditTags(inputEl?.value || ''));
+    box.querySelectorAll('[data-bulk-add-tag]').forEach((btn) => {
+      const active = currentSet.has(btn.dataset.bulkAddTag);
+      btn.classList.toggle('is-add-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  function renderBulkEditTagHelpers(targets) {
+    const addBox = document.getElementById('bulk-edit-add-tag-suggestions');
+    const removeWrap = document.getElementById('bulk-edit-remove-tags-wrap');
+    const removeBox = document.getElementById('bulk-edit-remove-tag-chips');
+
+    if (addBox) {
+      const allTags = getAllTags('all').map(([tag]) => tag);
+      if (allTags.length === 0) {
+        addBox.innerHTML = '';
+      } else {
+        addBox.innerHTML = allTags
+          .map(
+            (tag) =>
+              `<button type="button" class="bulk-edit-tag-chip" data-bulk-add-tag="${escapeHtml(tag)}" aria-pressed="false">+ #${escapeHtml(tag)}</button>`
+          )
+          .join('');
+        addBox.querySelectorAll('[data-bulk-add-tag]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const tag = btn.dataset.bulkAddTag;
+            const inputEl = document.getElementById('bulk-edit-add-tags');
+            if (!inputEl || !tag) return;
+            const current = parseBulkEditTags(inputEl.value);
+            const idx = current.indexOf(tag);
+            if (idx >= 0) current.splice(idx, 1);
+            else current.push(tag);
+            inputEl.value = current.join(', ');
+            syncBulkEditAddTagChipStates();
+          });
+        });
+        syncBulkEditAddTagChipStates();
+      }
+    }
+
+    if (removeWrap && removeBox) {
+      const tagCounts = new Map();
+      targets.forEach((sp) => {
+        (sp.tags || []).forEach((tag) => {
+          const clean = String(tag || '').trim();
+          if (clean) tagCounts.set(clean, (tagCounts.get(clean) || 0) + 1);
+        });
+      });
+      const sorted = Array.from(tagCounts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ja'));
+      removeWrap.classList.toggle('hidden', sorted.length === 0);
+      if (sorted.length === 0) {
+        removeBox.innerHTML = '';
+      } else {
+        removeBox.innerHTML = sorted
+          .map(([tag, cnt]) => {
+            const active = state.bulkEdit.removeTags.has(tag);
+            return `<button type="button" class="bulk-edit-tag-chip ${active ? 'is-remove-active' : ''}" data-bulk-remove-tag="${escapeHtml(tag)}" aria-pressed="${active}">× #${escapeHtml(tag)} (${cnt})</button>`;
+          })
+          .join('');
+        removeBox.querySelectorAll('[data-bulk-remove-tag]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const tag = btn.dataset.bulkRemoveTag;
+            if (!tag) return;
+            if (state.bulkEdit.removeTags.has(tag)) state.bulkEdit.removeTags.delete(tag);
+            else state.bulkEdit.removeTags.add(tag);
+            const active = state.bulkEdit.removeTags.has(tag);
+            btn.classList.toggle('is-remove-active', active);
+            btn.setAttribute('aria-pressed', String(active));
+          });
+        });
+      }
+    }
+  }
+
+  function openBulkEditModal() {
+    if (!state.adminMode) return;
+    const targets = state.species.filter((s) => state.bulkEdit.selectedIds.has(s.id));
+    if (targets.length === 0) {
+      showToast('一括編集する生き物を選択してください');
+      return;
+    }
+
+    const summaryEl = document.getElementById('bulk-edit-target-summary');
+    if (summaryEl) {
+      const preview = targets.slice(0, 8);
+      const rest = targets.length - preview.length;
+      summaryEl.innerHTML =
+        `<span style="font-size:0.8rem;font-weight:700;color:var(--accent);width:100%;">選択中：${targets.length}種</span>` +
+        preview.map((s) => `<span class="bulk-edit-target-pill">${escapeHtml(s.name || s.scientificName || s.id)}</span>`).join('') +
+        (rest > 0 ? `<span class="bulk-edit-target-pill">他 ${rest}種</span>` : '');
+    }
+
+    const applyClassCheck = document.getElementById('bulk-edit-apply-class');
+    const classFields = document.getElementById('bulk-edit-class-fields');
+    if (applyClassCheck) applyClassCheck.checked = false;
+    if (classFields) classFields.classList.add('hidden');
+
+    const firstKind = targets[0].realm === 'marine' ? 'marine' : targets[0].category || '動物';
+    const majorSelect = document.getElementById('bulk-edit-major');
+    if (majorSelect) {
+      majorSelect.value = ['marine', '昆虫', '植物', '動物', '鳥'].includes(firstKind) ? firstKind : 'marine';
+      populateBulkEditCategories(majorSelect.value, '');
+    }
+
+    const commonInput = document.getElementById('bulk-edit-common-category');
+    const clearCommonCheck = document.getElementById('bulk-edit-clear-common');
+    if (clearCommonCheck) clearCommonCheck.checked = false;
+    if (commonInput) {
+      commonInput.value = '';
+      commonInput.disabled = false;
+    }
+
+    const addTagsInput = document.getElementById('bulk-edit-add-tags');
+    if (addTagsInput) addTagsInput.value = '';
+    state.bulkEdit.removeTags.clear();
+    renderBulkEditTagHelpers(targets);
+
+    const submitBtn = document.getElementById('apply-bulk-edit-btn');
+    if (submitBtn) submitBtn.textContent = `選択した ${targets.length} 種に一括反映`;
+
+    document.getElementById('bulk-edit-modal')?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeBulkEditModal() {
+    document.getElementById('bulk-edit-modal')?.classList.add('hidden');
+    const anyOtherOpen =
+      !document.getElementById('detail-modal')?.classList.contains('hidden') ||
+      !document.getElementById('editor-modal')?.classList.contains('hidden') ||
+      !document.getElementById('common-cat-manager-modal')?.classList.contains('hidden') ||
+      !document.getElementById('sheet-import-modal')?.classList.contains('hidden') ||
+      !document.getElementById('bulk-enrich-modal')?.classList.contains('hidden') ||
+      !document.getElementById('cat-thumb-modal')?.classList.contains('hidden') ||
+      document.getElementById('settings-drawer')?.classList.contains('open');
+    if (!anyOtherOpen) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function applyBulkEdit(e) {
+    e.preventDefault();
+    if (!state.adminMode) return;
+    const targets = state.species.filter((s) => state.bulkEdit.selectedIds.has(s.id));
+    if (targets.length === 0) {
+      closeBulkEditModal();
+      return;
+    }
+
+    const applyClass = Boolean(document.getElementById('bulk-edit-apply-class')?.checked);
+    const majorVal = document.getElementById('bulk-edit-major')?.value || 'marine';
+    const subCatVal = document.getElementById('bulk-edit-category')?.value || '';
+    const clearCommon = Boolean(document.getElementById('bulk-edit-clear-common')?.checked);
+    const commonInputVal = (document.getElementById('bulk-edit-common-category')?.value || '').trim();
+    const addTags = parseBulkEditTags(document.getElementById('bulk-edit-add-tags')?.value || '');
+    const removeSet = new Set(state.bulkEdit.removeTags);
+
+    if (!applyClass && addTags.length === 0 && removeSet.size === 0) {
+      showToast('変更する分類またはタグを指定してください');
+      return;
+    }
+
+    const marinePresetGroupById = new Map(
+      (TAXONOMY.marineCommonCategories || []).map((p) => [p.id, p.group])
+    );
+
+    targets.forEach((sp) => {
+      if (applyClass) {
+        if (majorVal === 'marine') {
+          const wasTerrestrial = sp.realm !== 'marine';
+          sp.realm = 'marine';
+          if (subCatVal) {
+            const catChanged = sp.category !== subCatVal;
+            sp.category = subCatVal;
+            if (clearCommon) {
+              sp.commonCategory = '';
+            } else if (commonInputVal) {
+              sp.commonCategory = commonInputVal;
+            } else if (wasTerrestrial) {
+              sp.commonCategory = '';
+            } else if (catChanged && sp.commonCategory) {
+              const presetGrp = marinePresetGroupById.get(sp.commonCategory);
+              if (presetGrp && presetGrp !== subCatVal) {
+                sp.commonCategory = '';
+              }
+            }
+          } else {
+            if (wasTerrestrial) {
+              sp.category = '魚類';
+              sp.commonCategory = '';
+            }
+            if (clearCommon) {
+              sp.commonCategory = '';
+            } else if (commonInputVal) {
+              sp.commonCategory = commonInputVal;
+            }
+          }
+        } else {
+          const prevMajor = sp.realm === 'marine' ? 'marine' : sp.category;
+          const majorChanged = prevMajor !== majorVal;
+          sp.realm = 'terrestrial';
+          sp.category = majorVal;
+          if (subCatVal === '__clear__') {
+            sp.commonCategory = '';
+          } else if (subCatVal) {
+            sp.commonCategory = subCatVal;
+          } else if (majorChanged) {
+            sp.commonCategory = '';
+          }
+        }
+      }
+
+      if (removeSet.size > 0 || addTags.length > 0) {
+        const nextTags = (Array.isArray(sp.tags) ? sp.tags : []).filter((t) => !removeSet.has(t));
+        addTags.forEach((t) => {
+          if (!nextTags.includes(t)) nextTags.push(t);
+        });
+        sp.tags = nextTags;
+      }
+    });
+
+    persistSpecies();
+    closeBulkEditModal();
+    state.bulkEdit.selectedIds.clear();
+    state.bulkEdit.selectMode = false;
+    renderAll();
+
+    const summaryParts = [];
+    if (applyClass) summaryParts.push('分類変更');
+    if (addTags.length > 0) summaryParts.push(`タグ追加+${addTags.length}`);
+    if (removeSet.size > 0) summaryParts.push(`タグ削除-${removeSet.size}`);
+    showToast(`${targets.length}種を一括更新しました（${summaryParts.join('・')}）`);
+  }
+
+  function bindBulkEditEvents() {
+    document.getElementById('bulk-select-mode-btn')?.addEventListener('click', () => {
+      toggleBulkSelectMode();
+    });
+    document.getElementById('exit-bulk-select-btn')?.addEventListener('click', () => {
+      toggleBulkSelectMode(false);
+    });
+    document.getElementById('bulk-select-all-visible-btn')?.addEventListener('click', () => {
+      if (!state.adminMode || !state.bulkEdit.selectMode) return;
+      getFilteredSpecies().forEach((sp) => state.bulkEdit.selectedIds.add(sp.id));
+      renderSpeciesGrid();
+    });
+    document.getElementById('bulk-clear-selection-btn')?.addEventListener('click', () => {
+      state.bulkEdit.selectedIds.clear();
+      renderSpeciesGrid();
+    });
+    document.getElementById('open-bulk-edit-modal-btn')?.addEventListener('click', openBulkEditModal);
+    document.getElementById('close-bulk-edit-btn')?.addEventListener('click', closeBulkEditModal);
+    document.getElementById('cancel-bulk-edit-btn')?.addEventListener('click', closeBulkEditModal);
+
+    const modalEl = document.getElementById('bulk-edit-modal');
+    modalEl?.addEventListener('click', (e) => {
+      if (e.target === modalEl) closeBulkEditModal();
+    });
+
+    document.getElementById('bulk-edit-apply-class')?.addEventListener('change', (e) => {
+      document.getElementById('bulk-edit-class-fields')?.classList.toggle('hidden', !e.target.checked);
+    });
+
+    document.getElementById('bulk-edit-major')?.addEventListener('change', (e) => {
+      populateBulkEditCategories(e.target.value, '');
+    });
+
+    document.getElementById('bulk-edit-category')?.addEventListener('change', () => {
+      renderBulkEditCommonPresets();
+    });
+
+    document.getElementById('bulk-edit-clear-common')?.addEventListener('change', (e) => {
+      const inputEl = document.getElementById('bulk-edit-common-category');
+      if (inputEl) {
+        inputEl.disabled = e.target.checked;
+        if (e.target.checked) inputEl.value = '';
+      }
+      renderBulkEditCommonPresets();
+    });
+
+    document.getElementById('bulk-edit-common-category')?.addEventListener('input', () => {
+      renderBulkEditCommonPresets();
+    });
+
+    document.getElementById('bulk-edit-add-tags')?.addEventListener('input', () => {
+      syncBulkEditAddTagChipStates();
+    });
+
+    document.getElementById('bulk-edit-form')?.addEventListener('submit', applyBulkEdit);
+  }
+
+  // =========================================================================
   // PWA Setup
   // =========================================================================
   function initPWA() {
@@ -5747,7 +6275,7 @@
       state.deferredInstallPrompt.prompt();
       const { outcome } = await state.deferredInstallPrompt.userChoice;
       state.deferredInstallPrompt = null;
-      document.getElementById('pwa-install-btn').classList.add('hidden');
+      document.getElementById('pwa-install-btn')?.classList.add('hidden');
       if (outcome === 'accepted') showToast('ホーム画面に追加されました');
     });
   }
@@ -5971,11 +6499,14 @@
       }
 
       if (e.key !== 'Escape') return;
+      const bulkEditEl = document.getElementById('bulk-edit-modal');
       const catThumbEl = document.getElementById('cat-thumb-modal');
       const bulkEnrichEl = document.getElementById('bulk-enrich-modal');
       const ccmEl = document.getElementById('common-cat-manager-modal');
       const sheetImportEl = document.getElementById('sheet-import-modal');
-      if (catThumbEl && !catThumbEl.classList.contains('hidden')) {
+      if (bulkEditEl && !bulkEditEl.classList.contains('hidden')) {
+        closeBulkEditModal();
+      } else if (catThumbEl && !catThumbEl.classList.contains('hidden')) {
         if (state.catThumbPicker.target) {
           state.catThumbPicker.target = null;
           renderCategoryThumbModal();
@@ -5997,6 +6528,8 @@
         closeSearchDrawer();
       } else if (document.getElementById('settings-drawer').classList.contains('open')) {
         closeDrawer();
+      } else if (state.bulkEdit.selectMode) {
+        toggleBulkSelectMode(false);
       }
     });
   }
@@ -6020,6 +6553,7 @@
     const anyModalOpen =
       !document.getElementById('detail-modal')?.classList.contains('hidden') ||
       !document.getElementById('editor-modal')?.classList.contains('hidden') ||
+      !document.getElementById('bulk-edit-modal')?.classList.contains('hidden') ||
       !document.getElementById('common-cat-manager-modal')?.classList.contains('hidden') ||
       !document.getElementById('sheet-import-modal')?.classList.contains('hidden');
     if (!anyModalOpen) {
@@ -6170,6 +6704,7 @@
     bindCommonCatManagerEvents();
     bindBulkEnrichEvents();
     bindCategoryThumbEvents();
+    bindBulkEditEvents();
     bindImageLightboxEvents();
     bindMainEvents();
     initGridPinchZoom();
