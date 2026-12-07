@@ -133,6 +133,11 @@
       selectedIds: new Set(),
       removeTags: new Set()
     },
+    editorBioState: {
+      candidates: [],
+      selectedSciName: '',
+      bioFilledClassification: false
+    },
     syncStatus: {
       text: 'ローカル保存',
       tone: 'idle',
@@ -2570,24 +2575,45 @@
     return '';
   }
 
-  function openImageSearchPanel(autoRun = true) {
+  async function openImageSearchPanel(autoRun = true) {
     const panel = document.getElementById('image-search-panel');
     const qInput = document.getElementById('image-search-query');
+    const statusEl = document.getElementById('image-search-status');
+    const gridEl = document.getElementById('image-search-grid');
     if (!panel || !qInput) return;
     panel.classList.remove('hidden');
 
-    const suggested = buildDefaultImageSearchQuery();
+    const editSci = document.getElementById('edit-sci-name')?.value.trim() || '';
+    const editName = document.getElementById('edit-name')?.value.trim() || '';
+    let suggested = editSci || editName;
+
+    // 学名が未入力でも名前がある場合は、先に学名を特定して画像検索の初期値にセットする
+    if (!editSci && editName && autoRun && typeof SERVICES.searchScientificNameCandidates === 'function') {
+      if (statusEl) statusEl.textContent = `「${editName}」の学名を確認中...`;
+      try {
+        const cands = await SERVICES.searchScientificNameCandidates(editName);
+        const best = cands.find((c) => c.exactMatch) || (cands.length === 1 ? cands[0] : null);
+        if (best?.scientificName) {
+          suggested = best.scientificName;
+          const sciEl = document.getElementById('edit-sci-name');
+          if (sciEl && !sciEl.value.trim()) {
+            sciEl.value = best.scientificName;
+          }
+        }
+      } catch {}
+    }
+
     if (suggested) {
       qInput.value = suggested;
+    } else {
+      qInput.value = '';
     }
     updateGoogleImagesExternalLink(qInput.value.trim() || suggested);
 
     if (autoRun && qInput.value.trim()) {
       runImageSearch();
     } else if (!qInput.value.trim()) {
-      const statusEl = document.getElementById('image-search-status');
-      const gridEl = document.getElementById('image-search-grid');
-      if (statusEl) statusEl.textContent = '学名または名前を入力して iNaturalist / Wikipedia / Google から写真を検索・保存できます。';
+      if (statusEl) statusEl.textContent = '学名（未確定時は「学名を検索」）を入力して iNaturalist / Wikipedia / Google から写真を検索・保存できます。';
       if (gridEl) gridEl.innerHTML = '';
     }
   }
@@ -2827,6 +2853,17 @@
     aiBanner.classList.add('hidden');
     aiBanner.textContent = '';
 
+    const candBox = document.getElementById('sci-name-candidates');
+    if (candBox) {
+      candBox.classList.add('hidden');
+      candBox.innerHTML = '';
+    }
+    state.editorBioState = {
+      candidates: [],
+      selectedSciName: speciesToEdit?.scientificName || '',
+      bioFilledClassification: Boolean(speciesToEdit)
+    };
+
     const title = document.getElementById('editor-modal-title');
     if (speciesToEdit) {
       title.textContent = `「${speciesToEdit.name}」を編集`;
@@ -2886,10 +2923,10 @@
     editorModalEl?.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
 
-    // 画像がない場合は自動で Google イメージ検索パネルを開く（撮影から自動入力時は除く）
+    // 画像がない場合は自動で画像検索パネルを開く（学名を初期値として使用）
     const searchPanel = document.getElementById('image-search-panel');
     if (!options.skipAutoImageSearch && !hasRealImage(state.editorMedia)) {
-      openImageSearchPanel(Boolean(speciesToEdit && speciesToEdit.name));
+      openImageSearchPanel(Boolean(speciesToEdit && (speciesToEdit.scientificName || speciesToEdit.name)));
     } else {
       searchPanel?.classList.add('hidden');
     }
@@ -2925,58 +2962,512 @@
     }
   }
 
-  function applyAiDataToEditorForm(d, includeName = false) {
-    if (!d) return;
-    if (includeName && d.name) {
-      document.getElementById('edit-name').value = d.name;
-    }
-    // 不明項目は必ず空白に上書き（推測しない）
-    document.getElementById('edit-reading').value = d.reading || '';
-    document.getElementById('edit-local-name').value = d.localName || '';
-    document.getElementById('edit-size').value = d.size || '';
+  function parseEditorForeignNamesTextarea() {
+    const raw = document.getElementById('edit-foreign-names')?.value || '';
+    return raw
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const parts = line.split('|').map((s) => s.trim());
+        const country = parts[0] || '';
+        const language = parts[1] || '外国語';
+        const name = parts[2] || '';
+        return {
+          country,
+          language,
+          langCode: SERVICES.inferLangCode(language, country),
+          name
+        };
+      })
+      .filter((f) => f.name);
+  }
 
-    if (d.realm) {
+  function mergeEditorForeignNames(incomingList, { onlyAddMissing = true } = {}) {
+    const el = document.getElementById('edit-foreign-names');
+    if (!el || !Array.isArray(incomingList) || incomingList.length === 0) return 0;
+    const current = onlyAddMissing ? parseEditorForeignNamesTextarea() : [];
+    const seenLangs = new Set(
+      current.map((f) => String(f.langCode || SERVICES.inferLangCode(f.language, f.country)).split('-')[0].toLowerCase())
+    );
+    let added = 0;
+    incomingList.forEach((f) => {
+      if (!f || !f.name) return;
+      const code = String(f.langCode || SERVICES.inferLangCode(f.language, f.country)).split('-')[0].toLowerCase();
+      if (onlyAddMissing && seenLangs.has(code)) return;
+      seenLangs.add(code);
+      current.push({
+        country: f.country || '',
+        language: f.language || '外国語',
+        langCode: f.langCode || SERVICES.inferLangCode(f.language, f.country),
+        name: f.name
+      });
+      added++;
+    });
+    if (added > 0 || !onlyAddMissing) {
+      el.value = current.map((f) => `${f.country} | ${f.language} | ${f.name}`).join('\n');
+    }
+    return added;
+  }
+
+  function getEditorRemainingBlankLabels() {
+    const checks = [
+      ['edit-reading', '読み仮名'],
+      ['edit-local-name', '方言名・別名'],
+      ['edit-size', 'サイズ'],
+      ['edit-basic-info', '基本情報'],
+      ['edit-etymology', '命名由来'],
+      ['edit-habitat', '生息域'],
+      ['edit-ecology', '生態'],
+      ['edit-tags', 'タグ']
+    ];
+    return checks
+      .filter(([id]) => !String(document.getElementById(id)?.value || '').trim())
+      .map(([, label]) => label);
+  }
+
+  function renderSciNameCandidates(candidates, selectedSci = '') {
+    const box = document.getElementById('sci-name-candidates');
+    if (!box) return;
+    if (!Array.isArray(candidates) || candidates.length === 0) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div class="sci-name-candidates-head">
+        <span>学名候補（${candidates.length}件）— 選択すると iNaturalist / Wikipedia の項目を自動入力します</span>
+        <button type="button" id="close-sci-candidates-btn" class="btn btn-sm" style="padding:2px 7px;font-size:0.7rem;">閉じる</button>
+      </div>
+      <div class="sci-name-cand-list">
+        ${candidates
+          .map((c, idx) => {
+            const isSel = selectedSci && c.scientificName.toLowerCase() === selectedSci.toLowerCase();
+            const thumbHtml = c.thumbnailUrl
+              ? `<img class="sci-name-cand-thumb" src="${escapeHtml(c.thumbnailUrl)}" alt="" loading="lazy" />`
+              : `<span class="sci-name-cand-thumb-placeholder" aria-hidden="true">🧬</span>`;
+            const subNames = [c.japaneseName, c.englishName].filter(Boolean).join(' / ');
+            return `
+              <button type="button" class="sci-name-cand-card ${isSel ? 'is-selected' : ''}" data-sci-cand-idx="${idx}">
+                ${thumbHtml}
+                <span class="sci-name-cand-info">
+                  <span class="sci-name-cand-sci">${escapeHtml(c.scientificName)}</span>
+                  ${subNames ? `<span class="sci-name-cand-sub">${escapeHtml(subNames)}</span>` : ''}
+                  <span class="sci-name-cand-badge">${escapeHtml(c.source)}${isSel ? ' · 選択中' : ''}</span>
+                </span>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+
+    document.getElementById('close-sci-candidates-btn')?.addEventListener('click', () => {
+      box.classList.add('hidden');
+    });
+
+    box.querySelectorAll('[data-sci-cand-idx]').forEach((card) => {
+      card.addEventListener('click', () => {
+        const idx = Number.parseInt(card.dataset.sciCandIdx, 10);
+        const picked = candidates[idx];
+        if (picked) selectScientificNameCandidate(picked);
+      });
+    });
+  }
+
+  function applyBioEnrichPatchToEditorForm(patch) {
+    if (!patch || typeof patch !== 'object') return [];
+    const filled = [];
+    const setIfBlank = (id, val, label) => {
+      const el = document.getElementById(id);
+      if (!el || !val || !String(val).trim()) return;
+      if (!el.value.trim()) {
+        el.value = String(val).trim();
+        if (label) filled.push(label);
+      }
+    };
+
+    if (patch.realm) {
+      const majorVal = patch.realm === 'marine' ? 'marine' : (patch.category || '動物');
+      const realmEl = document.getElementById('edit-realm');
+      if (realmEl) {
+        realmEl.value = majorVal;
+        populateEditorCategories(
+          majorVal,
+          patch.realm === 'marine' ? (patch.category || '') : (patch.commonCategory || '')
+        );
+      }
+      if (patch.realm === 'marine' && patch.commonCategory) {
+        const commonEl = document.getElementById('edit-common-category');
+        if (commonEl) {
+          commonEl.value = patch.commonCategory;
+          renderEditorCommonCategoryPresets();
+        }
+      }
+      state.editorBioState.bioFilledClassification = true;
+      filled.push('大分類・中分類' + (patch.commonCategory ? '・小分類' : ''));
+    } else if (patch.category || patch.commonCategory) {
+      const curMajor = document.getElementById('edit-realm')?.value || 'marine';
+      if (curMajor === 'marine') {
+        if (patch.category) {
+          populateEditorCategories('marine', patch.category);
+          filled.push('中分類');
+        }
+        if (patch.commonCategory) {
+          const commonEl = document.getElementById('edit-common-category');
+          if (commonEl && !commonEl.value.trim()) {
+            commonEl.value = patch.commonCategory;
+            renderEditorCommonCategoryPresets();
+            filled.push('小分類');
+          }
+        }
+      } else if (patch.commonCategory) {
+        populateEditorCategories(curMajor, patch.commonCategory);
+        filled.push('中分類');
+      }
+      state.editorBioState.bioFilledClassification = true;
+    }
+
+    if (patch.scientificName) {
+      const sciEl = document.getElementById('edit-sci-name');
+      if (sciEl && !sciEl.value.trim()) {
+        sciEl.value = patch.scientificName;
+        filled.push('学名');
+      }
+    }
+
+    setIfBlank('edit-reading', patch.reading, '読み仮名');
+    setIfBlank('edit-size', patch.size, 'サイズ');
+
+    if (patch.taxonomy) {
+      let taxAdded = 0;
+      const map = [
+        ['edit-tax-kingdom', 'kingdom'],
+        ['edit-tax-phylum', 'phylum'],
+        ['edit-tax-class', 'class'],
+        ['edit-tax-order', 'order'],
+        ['edit-tax-family', 'family'],
+        ['edit-tax-genus', 'genus']
+      ];
+      map.forEach(([id, key]) => {
+        const el = document.getElementById(id);
+        if (el && !el.value.trim() && patch.taxonomy[key]) {
+          el.value = patch.taxonomy[key];
+          taxAdded++;
+        }
+      });
+      if (taxAdded > 0) filled.push(`生物学的グループ(+${taxAdded})`);
+    }
+
+    if (Array.isArray(patch.foreignNames) && patch.foreignNames.length > 0) {
+      const addedFn = mergeEditorForeignNames(patch.foreignNames, { onlyAddMissing: true });
+      if (addedFn > 0) filled.push(`外国語名(+${addedFn})`);
+    }
+
+    setIfBlank('edit-basic-info', patch.basicInfo, '基本情報');
+    setIfBlank('edit-habitat', patch.habitat, '生息域');
+    setIfBlank('edit-ecology', patch.ecology, '生態');
+    setIfBlank('edit-etymology', patch.etymology, '命名由来');
+
+    return filled;
+  }
+
+  async function selectScientificNameCandidate(cand) {
+    if (!cand || !cand.scientificName) return;
+    const sci = cand.scientificName.trim();
+    const banner = document.getElementById('ai-autofill-status');
+    const searchBtn = document.getElementById('search-sci-name-btn');
+    const aiBtn = document.getElementById('ai-autofill-btn');
+
+    state.editorBioState.selectedSciName = sci;
+    const sciEl = document.getElementById('edit-sci-name');
+    if (sciEl) sciEl.value = sci;
+
+    // 名前欄が空なら候補の和名を入れる
+    const nameEl = document.getElementById('edit-name');
+    if (nameEl && !nameEl.value.trim() && cand.japaneseName) {
+      nameEl.value = cand.japaneseName;
+    }
+
+    // 候補の選択状態を更新
+    renderSciNameCandidates(state.editorBioState.candidates, sci);
+
+    // 画像検索欄の初期値を学名に即座に反映
+    const qInput = document.getElementById('image-search-query');
+    if (qInput) qInput.value = sci;
+    updateGoogleImagesExternalLink(sci);
+
+    if (searchBtn) searchBtn.disabled = true;
+    if (aiBtn) aiBtn.disabled = true;
+    if (banner) {
+      banner.className = 'ai-status-banner';
+      banner.textContent = `学名「${sci}」を確定しました。iNaturalist / Wikipedia から分かる項目を取得中...`;
+      banner.classList.remove('hidden');
+    }
+
+    const isNewRecord = !document.getElementById('edit-id')?.value;
+    const curMajor = document.getElementById('edit-realm')?.value || 'marine';
+    const curSub = document.getElementById('edit-category')?.value || '';
+    const curCommon = document.getElementById('edit-common-category')?.value.trim() || '';
+
+    // 新規登録でまだ自動分類されていない場合は分類も iNaturalist / Wikipedia から判定させる
+    const allowClassInfer = isNewRecord && !state.editorBioState.bioFilledClassification;
+    const snapshot = {
+      name: nameEl?.value.trim() || cand.japaneseName || '',
+      scientificName: sci,
+      realm: allowClassInfer ? '' : (curMajor === 'marine' ? 'marine' : 'terrestrial'),
+      category: allowClassInfer ? '' : (curMajor === 'marine' ? curSub : curMajor),
+      commonCategory: allowClassInfer ? '' : (curMajor === 'marine' ? curCommon : curSub),
+      reading: document.getElementById('edit-reading')?.value.trim() || '',
+      size: document.getElementById('edit-size')?.value.trim() || '',
+      taxonomy: {
+        kingdom: document.getElementById('edit-tax-kingdom')?.value.trim() || '',
+        phylum: document.getElementById('edit-tax-phylum')?.value.trim() || '',
+        class: document.getElementById('edit-tax-class')?.value.trim() || '',
+        order: document.getElementById('edit-tax-order')?.value.trim() || '',
+        family: document.getElementById('edit-tax-family')?.value.trim() || '',
+        genus: document.getElementById('edit-tax-genus')?.value.trim() || ''
+      },
+      foreignNames: parseEditorForeignNamesTextarea(),
+      basicInfo: document.getElementById('edit-basic-info')?.value.trim() || '',
+      habitat: document.getElementById('edit-habitat')?.value.trim() || '',
+      ecology: document.getElementById('edit-ecology')?.value.trim() || '',
+      etymology: document.getElementById('edit-etymology')?.value.trim() || '',
+      media: state.editorMedia
+    };
+
+    try {
+      const res = await SERVICES.enrichSpeciesFromSources(
+        snapshot,
+        {
+          sources: { inaturalist: true, wikipedia: true, commons: false, google: false },
+          fields: {
+            majorKind: true,
+            categoryGroup: true,
+            commonCategory: true,
+            photo: false,
+            scientificName: false,
+            reading: true,
+            taxonomy: true,
+            foreignNames: true,
+            basicInfo: true,
+            size: true,
+            habitat: true,
+            ecology: true,
+            etymology: true
+          },
+          taxonomy: TAXONOMY
+        },
+        state.settings
+      );
+
+      const applied = applyBioEnrichPatchToEditorForm(res.patch);
+      const remaining = getEditorRemainingBlankLabels();
+      const srcText = (res.sourcesUsed || []).length > 0 ? res.sourcesUsed.join(' / ') : 'iNaturalist / Wikipedia';
+
+      if (banner) {
+        banner.className = 'ai-status-banner ok';
+        const filledMsg =
+          applied.length > 0
+            ? `学名「${sci}」で ${srcText} から ${applied.join('・')} を自動入力しました。`
+            : `学名「${sci}」を設定しました（${srcText} に追加できる新規項目はありませんでした）。`;
+        const remainMsg =
+          remaining.length > 0
+            ? `空欄（${remaining.slice(0, 4).join('・')}${remaining.length > 4 ? 'など' : ''}）は「AI自動入力」で補完できます。`
+            : '';
+        banner.textContent = `${filledMsg}${remainMsg}`;
+      }
+    } catch {
+      if (banner) {
+        banner.className = 'ai-status-banner warn';
+        banner.textContent = `学名「${sci}」を設定しました（iNaturalist / Wikipedia の詳細取得に失敗しました）。「AI自動入力」もお試しください。`;
+      }
+    } finally {
+      if (searchBtn) searchBtn.disabled = false;
+      if (aiBtn) aiBtn.disabled = false;
+    }
+
+    // 未登録写真があれば、特定した学名を初期値にして画像検索を実行
+    if (!hasRealImage(state.editorMedia)) {
+      openImageSearchPanel(true);
+    }
+  }
+
+  async function handleSearchScientificName() {
+    const nameInput = document.getElementById('edit-name');
+    const sciInput = document.getElementById('edit-sci-name');
+    const btn = document.getElementById('search-sci-name-btn');
+    const banner = document.getElementById('ai-autofill-status');
+    const query = (nameInput?.value || '').trim() || (sciInput?.value || '').trim();
+
+    if (!query) {
+      if (banner) {
+        banner.className = 'ai-status-banner warn';
+        banner.textContent = '先に「名前（和名）」または「学名」を入力してから「学名を検索」を押してください。';
+        banner.classList.remove('hidden');
+      }
+      nameInput?.focus();
+      return;
+    }
+
+    const origLabel = btn ? btn.textContent : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '検索中...';
+    }
+    if (banner) {
+      banner.className = 'ai-status-banner';
+      banner.textContent = `「${query}」の学名候補を iNaturalist / Wikipedia から検索中...`;
+      banner.classList.remove('hidden');
+    }
+
+    try {
+      const candidates = await SERVICES.searchScientificNameCandidates(query);
+      state.editorBioState.candidates = candidates;
+
+      if (candidates.length === 0) {
+        renderSciNameCandidates([], '');
+        if (banner) {
+          banner.className = 'ai-status-banner warn';
+          banner.textContent = `「${query}」の学名候補が見つかりませんでした。表記を変えるか「AI自動入力」をお試しください。`;
+        }
+        return;
+      }
+
+      const exact = candidates.find((c) => c.exactMatch);
+      renderSciNameCandidates(candidates, exact ? exact.scientificName : '');
+
+      if (candidates.length === 1 || exact) {
+        await selectScientificNameCandidate(exact || candidates[0]);
+      } else if (banner) {
+        banner.className = 'ai-status-banner ok';
+        banner.textContent = `学名候補が ${candidates.length} 件見つかりました。該当する種を選択すると iNaturalist / Wikipedia から分かる項目を自動入力します。`;
+      }
+    } catch {
+      if (banner) {
+        banner.className = 'ai-status-banner warn';
+        banner.textContent = '学名の検索中に通信エラーが発生しました。時間をおいて再度お試しください。';
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origLabel || '🔬 学名を検索';
+      }
+    }
+  }
+
+  function applyAiDataToEditorForm(d, includeName = false, options = {}) {
+    if (!d) return { filledLabels: [] };
+    const onlyBlank = options.onlyBlank !== false;
+    const filledLabels = [];
+
+    const setField = (id, val, label) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const cleanVal = String(val || '').trim();
+      if (onlyBlank) {
+        if (!el.value.trim() && cleanVal) {
+          el.value = cleanVal;
+          if (label) filledLabels.push(label);
+        }
+      } else {
+        el.value = cleanVal;
+        if (cleanVal && label) filledLabels.push(label);
+      }
+    };
+
+    if (includeName && d.name) {
+      setField('edit-name', d.name, '名前');
+    }
+
+    setField('edit-reading', d.reading, '読み仮名');
+    setField('edit-local-name', d.localName, '方言名・別名');
+    setField('edit-size', d.size, 'サイズ');
+
+    const curCommon = document.getElementById('edit-common-category')?.value.trim() || '';
+    const shouldApplyClassification =
+      !onlyBlank ||
+      (!state.editorBioState.bioFilledClassification && !curCommon);
+
+    if (d.realm && shouldApplyClassification) {
       const majorVal = d.realm === 'marine' ? 'marine' : (d.category || '動物');
       document.getElementById('edit-realm').value = majorVal;
       populateEditorCategories(
         majorVal,
         d.realm === 'marine' ? d.category : (d.commonCategory || '')
       );
-    }
-    const commonEl = document.getElementById('edit-common-category');
-    if (commonEl) {
-      commonEl.value = d.realm === 'marine' ? (d.commonCategory || '') : '';
-      renderEditorCommonCategoryPresets();
+      const commonEl = document.getElementById('edit-common-category');
+      if (commonEl) {
+        commonEl.value = d.realm === 'marine' ? (d.commonCategory || '') : '';
+        renderEditorCommonCategoryPresets();
+      }
+      filledLabels.push('分類');
+    } else if (onlyBlank && d.realm === 'marine' && d.commonCategory && !curCommon) {
+      const commonEl = document.getElementById('edit-common-category');
+      if (commonEl && document.getElementById('edit-realm')?.value === 'marine') {
+        commonEl.value = d.commonCategory;
+        renderEditorCommonCategoryPresets();
+        filledLabels.push('小分類');
+      }
     }
 
-    document.getElementById('edit-tax-kingdom').value = d.taxonomy?.kingdom || '';
-    document.getElementById('edit-tax-phylum').value = d.taxonomy?.phylum || '';
-    document.getElementById('edit-tax-class').value = d.taxonomy?.class || '';
-    document.getElementById('edit-tax-order').value = d.taxonomy?.order || '';
-    document.getElementById('edit-tax-family').value = d.taxonomy?.family || '';
-    document.getElementById('edit-tax-genus').value = d.taxonomy?.genus || '';
+    let taxAdded = 0;
+    [
+      ['edit-tax-kingdom', d.taxonomy?.kingdom],
+      ['edit-tax-phylum', d.taxonomy?.phylum],
+      ['edit-tax-class', d.taxonomy?.class],
+      ['edit-tax-order', d.taxonomy?.order],
+      ['edit-tax-family', d.taxonomy?.family],
+      ['edit-tax-genus', d.taxonomy?.genus]
+    ].forEach(([id, val]) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const cleanVal = String(val || '').trim();
+      if (onlyBlank) {
+        if (!el.value.trim() && cleanVal) {
+          el.value = cleanVal;
+          taxAdded++;
+        }
+      } else {
+        el.value = cleanVal;
+        if (cleanVal) taxAdded++;
+      }
+    });
+    if (taxAdded > 0) filledLabels.push('生物学的グループ');
 
-    document.getElementById('edit-sci-name').value = d.scientificName || '';
-    document.getElementById('edit-foreign-names').value = (d.foreignNames || [])
-      .map((f) => `${f.country} | ${f.language} | ${f.name}`)
-      .join('\n');
-    document.getElementById('edit-basic-info').value = d.basicInfo || '';
-    document.getElementById('edit-etymology').value = d.etymology || '';
-    document.getElementById('edit-habitat').value = d.habitat || '';
-    document.getElementById('edit-ecology').value = d.ecology || '';
-    document.getElementById('edit-caution').value = d.caution || '';
-    document.getElementById('edit-tags').value = (d.tags || []).join(', ');
+    setField('edit-sci-name', d.scientificName, '学名');
+
+    if (Array.isArray(d.foreignNames) && d.foreignNames.length > 0) {
+      const addedFn = mergeEditorForeignNames(d.foreignNames, { onlyAddMissing: onlyBlank });
+      if (addedFn > 0) filledLabels.push('外国語名');
+    } else if (!onlyBlank) {
+      const fnEl = document.getElementById('edit-foreign-names');
+      if (fnEl) fnEl.value = '';
+    }
+
+    setField('edit-basic-info', d.basicInfo, '基本情報');
+    setField('edit-etymology', d.etymology, '命名由来');
+    setField('edit-habitat', d.habitat, '生息域');
+    setField('edit-ecology', d.ecology, '生態');
+    setField('edit-caution', d.caution, '保護状況・注意');
+    setField('edit-tags', Array.isArray(d.tags) ? d.tags.join(', ') : '', 'タグ');
+
+    return { filledLabels };
   }
 
   async function handleAiAutofill() {
     const nameInput = document.getElementById('edit-name');
+    const sciInput = document.getElementById('edit-sci-name');
     const btn = document.getElementById('ai-autofill-btn');
     const banner = document.getElementById('ai-autofill-status');
     const name = nameInput.value.trim();
+    const sci = sciInput?.value.trim() || '';
 
-    if (!name) {
+    if (!name && !sci) {
       banner.className = 'ai-status-banner warn';
-      banner.textContent = '先に「名前（和名）」を入力してから AI自動入力 を押してください。';
+      banner.textContent = '先に「名前（和名）」を入力（または「学名を検索」）してから AI自動入力 を押してください。';
       banner.classList.remove('hidden');
       nameInput.focus();
       return;
@@ -2984,18 +3475,36 @@
 
     btn.disabled = true;
     banner.className = 'ai-status-banner';
-    banner.textContent = `「${name}」を信頼できるソースから照会中...`;
+    banner.textContent = `「${name || sci}」${sci && name ? `（${sci}）` : ''}の空欄項目をAIで照会中...`;
     banner.classList.remove('hidden');
 
-    const res = await SERVICES.autofillSpeciesByName(name, state.settings);
+    const res = await SERVICES.autofillSpeciesByName(name, state.settings, { scientificName: sci });
     btn.disabled = false;
 
+    let filledLabels = [];
     if (res.data) {
-      applyAiDataToEditorForm(res.data, false);
+      const applied = applyAiDataToEditorForm(res.data, false, { onlyBlank: true });
+      filledLabels = applied.filledLabels || [];
     }
 
-    banner.className = `ai-status-banner ${res.found ? 'ok' : 'warn'}`;
-    banner.textContent = res.message;
+    if (res.found) {
+      banner.className = 'ai-status-banner ok';
+      banner.textContent =
+        filledLabels.length > 0
+          ? `空欄だった ${filledLabels.length}項目（${filledLabels.join('・')}）をAIで補完しました（入力済み・iNaturalist/Wikipedia項目は保持）。`
+          : '空欄に追加できるAI補完項目はありませんでした（現在の入力内容を保持しています）。';
+    } else {
+      banner.className = 'ai-status-banner warn';
+      banner.textContent = res.message;
+    }
+
+    // 学名が新たに埋まった場合は画像検索の初期値も学名に同期
+    const latestSci = document.getElementById('edit-sci-name')?.value.trim() || '';
+    const qInput = document.getElementById('image-search-query');
+    if (latestSci && qInput) {
+      qInput.value = latestSci;
+      updateGoogleImagesExternalLink(latestSci);
+    }
 
     if (!hasRealImage(state.editorMedia)) {
       openImageSearchPanel(true);
@@ -6449,6 +6958,7 @@
     document.getElementById('edit-common-category')?.addEventListener('input', () => {
       renderEditorCommonCategoryPresets();
     });
+    document.getElementById('search-sci-name-btn')?.addEventListener('click', handleSearchScientificName);
     document.getElementById('ai-autofill-btn').addEventListener('click', handleAiAutofill);
 
     // Bio DB (iNaturalist / Wikipedia) & Google Image Search panel controls inside editor
@@ -6488,16 +6998,25 @@
         runImageSearch();
       }
     });
-    const syncEditorImageQuery = () => {
+    const syncEditorImageQueryFromName = () => {
       const qInput = document.getElementById('image-search-query');
-      if (qInput && !document.getElementById('image-search-panel').classList.contains('hidden')) {
+      const sci = document.getElementById('edit-sci-name')?.value.trim() || '';
+      if (qInput && !sci && !document.getElementById('image-search-panel').classList.contains('hidden')) {
         const q = buildDefaultImageSearchQuery();
         qInput.value = q;
         updateGoogleImagesExternalLink(q);
       }
     };
-    document.getElementById('edit-name').addEventListener('input', syncEditorImageQuery);
-    document.getElementById('edit-sci-name')?.addEventListener('input', syncEditorImageQuery);
+    const syncEditorImageQueryFromSci = () => {
+      const qInput = document.getElementById('image-search-query');
+      const q = buildDefaultImageSearchQuery();
+      if (qInput) {
+        qInput.value = q;
+      }
+      updateGoogleImagesExternalLink(q);
+    };
+    document.getElementById('edit-name').addEventListener('input', syncEditorImageQueryFromName);
+    document.getElementById('edit-sci-name')?.addEventListener('input', syncEditorImageQueryFromSci);
 
     // Multi-file upload inside editor (Google Drive Edge Function -> fallback local)
     document.getElementById('edit-media-files').addEventListener('change', async (e) => {

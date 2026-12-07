@@ -819,19 +819,25 @@ window.YAEYAMA_SERVICES = (function () {
     };
   }
 
-  function lookupVerifiedLocal(name) {
-    const norm = name.trim().replace(/\s+/g, '');
+  function lookupVerifiedLocal(name, scientificName = '') {
+    const norm = String(name || '').trim().replace(/\s+/g, '');
+    const normSci = String(scientificName || '').trim().toLowerCase();
     const db = window.YAEYAMA_AI_VERIFIED_DB || {};
-    if (db[norm]) return normalizeAiResult(db[norm]);
+    if (norm && db[norm]) return normalizeAiResult(db[norm]);
 
     for (const [k, entry] of Object.entries(db)) {
-      if (k.includes(norm) || norm.includes(k) || entry.reading === norm) {
+      if (
+        (normSci && String(entry.scientificName || '').trim().toLowerCase() === normSci) ||
+        (norm && (k.includes(norm) || norm.includes(k) || entry.reading === norm))
+      ) {
         return normalizeAiResult(entry);
       }
     }
 
     const existing = (window.YAEYAMA_INITIAL_SPECIES || []).find(
-      (s) => s.name === norm || s.name.includes(norm) || s.reading === norm
+      (s) =>
+        (normSci && String(s.scientificName || '').trim().toLowerCase() === normSci) ||
+        (norm && (s.name === norm || s.name.includes(norm) || s.reading === norm))
     );
     if (existing) {
       return normalizeAiResult({
@@ -843,27 +849,29 @@ window.YAEYAMA_SERVICES = (function () {
     return null;
   }
 
-  async function autofillSpeciesByName(name, settings) {
+  async function autofillSpeciesByName(name, settings, options = {}) {
     const query = (name || '').trim();
-    if (!query) {
-      return { found: false, message: 'まず生き物の名前を入力してください。', data: null };
+    const sci = String(options?.scientificName || '').trim();
+    if (!query && !sci) {
+      return { found: false, message: 'まず生き物の名前または学名を入力してください。', data: null };
     }
 
     // 1. サーバー側 Edge Function (ai-autofill -> Gemini)
     if (settings.aiEndpointUrl) {
       try {
+        const payload = sci ? { name: query || sci, scientificName: sci } : { name: query };
         const res = await fetch(settings.aiEndpointUrl, {
           method: 'POST',
           headers: buildEdgeHeaders(settings, true),
-          body: JSON.stringify({ name: query })
+          body: JSON.stringify(payload)
         });
         if (res.ok) {
           const data = normalizeAiResult(await res.json());
           return {
             found: data.verified,
             message: data.verified
-              ? `AI（Gemini Edge Function）から確認済み項目のみ自動入力しました。不明な項目は空白のままにしています。${data.sourceNote ? `（${data.sourceNote}）` : ''}`
-              : '信頼できるソースで該当する生物を特定できなかったため、全項目を空白のままにしました。',
+              ? `AI（Gemini Edge Function）から確認済み項目のみ取得しました。${data.sourceNote ? `（${data.sourceNote}）` : ''}`
+              : '信頼できるソースで該当する生物を特定できなかったため、空欄のままにしました。',
             data
           };
         }
@@ -873,11 +881,11 @@ window.YAEYAMA_SERVICES = (function () {
     }
 
     // 2. Edge Function 未接続時: 内蔵の検証済み八重山リファレンスを参照
-    const localHit = lookupVerifiedLocal(query);
+    const localHit = lookupVerifiedLocal(query, sci);
     if (localHit) {
       return {
         found: true,
-        message: `検証済み図鑑ソースから自動入力しました（${localHit.sourceNote}）。未確認の項目は空白のままです。`,
+        message: `検証済み図鑑ソースから補完しました（${localHit.sourceNote}）。未確認の項目は空白のままです。`,
         data: localHit
       };
     }
@@ -885,9 +893,145 @@ window.YAEYAMA_SERVICES = (function () {
     // 3. 信頼できるソースがない場合は絶対に推測せず全項目空白
     return {
       found: false,
-      message: `「${query}」の信頼できるソースが見つかりませんでした（不明な項目は推測せず空白のままにしています）。Supabase Edge Function (ai-autofill) をデプロイすると、さらに幅広い生物をAI検索できます。`,
+      message: `「${query || sci}」のAI補完ソースが見つかりませんでした（不明な項目は推測せず空白のままにしています）。Supabase Edge Function (ai-autofill) をデプロイすると、さらに幅広い生物をAI補完できます。`,
       data: normalizeAiResult({ verified: false })
     };
+  }
+
+  function extractBinomialFromText(text) {
+    const raw = String(text || '');
+    if (!raw) return '';
+    // 「学名：Amphiprion ocellaris」「学名: Mobula alfredi」形式を最優先
+    const explicit = raw.match(/学名[：:\s]*([A-Z][a-z]+(?:\s+[a-z-]+){1,2})/);
+    if (explicit && explicit[1]) return explicit[1].trim();
+    // 括弧内の二名法（例: (Amphiprion ocellaris) / （Mobula alfredi））
+    const paren = raw.match(/[（(]\s*(?:学名[：:\s]*)?([A-Z][a-z]+\s+[a-z-]+(?:\s+[a-z-]+)?)\s*(?:[、,）)]|\d{4})/);
+    if (paren && paren[1]) return paren[1].trim();
+    return '';
+  }
+
+  async function searchScientificNameCandidates(query) {
+    const q = String(query || '').trim();
+    if (!q) return [];
+
+    const qLower = q.toLowerCase();
+    const qCompact = q.replace(/\s+/g, '');
+    const candidates = [];
+    const seenSci = new Set();
+
+    const pushCandidate = (cand) => {
+      const sci = String(cand?.scientificName || '').trim();
+      if (!sci) return;
+      const key = sci.toLowerCase();
+      if (seenSci.has(key)) return;
+      seenSci.add(key);
+      const jp = String(cand.japaneseName || '').trim();
+      const exactMatch =
+        key === qLower ||
+        (jp && (jp === q || jp.replace(/\s+/g, '') === qCompact));
+      candidates.push({
+        scientificName: sci,
+        japaneseName: jp,
+        englishName: String(cand.englishName || '').trim(),
+        rank: String(cand.rank || 'species'),
+        iconicTaxonName: String(cand.iconicTaxonName || ''),
+        thumbnailUrl: isValidPhotoUrl(cand.thumbnailUrl) ? cand.thumbnailUrl : '',
+        source: cand.source || 'iNaturalist',
+        exactMatch
+      });
+    };
+
+    const fetchInatCandidates = async () => {
+      try {
+        const url =
+          `https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(q)}` +
+          `&rank=species,subspecies,variety,genus&per_page=8&locale=ja`;
+        const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
+        if (!res.ok) return [];
+        const data = await res.json();
+        return (Array.isArray(data?.results) ? data.results : []).map((t) => ({
+          scientificName: String(t.name || '').trim(),
+          japaneseName: String(t.preferred_common_name || '').trim(),
+          englishName: String(t.english_common_name || '').trim(),
+          rank: String(t.rank || ''),
+          iconicTaxonName: String(t.iconic_taxon_name || ''),
+          thumbnailUrl: t.default_photo?.square_url || t.default_photo?.medium_url || '',
+          source: 'iNaturalist'
+        }));
+      } catch {
+        return [];
+      }
+    };
+
+    const fetchWikiCandidates = async () => {
+      try {
+        const searchUrl =
+          `https://ja.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}` +
+          `&srlimit=4&format=json&origin=*`;
+        const sRes = await fetch(searchUrl, { mode: 'cors', credentials: 'omit' });
+        if (!sRes.ok) return [];
+        const sData = await sRes.json();
+        const hits = Array.isArray(sData?.query?.search) ? sData.query.search : [];
+        const titles = hits.map((h) => h.title).filter(Boolean).slice(0, 3);
+        if (titles.length === 0) return [];
+
+        const detailUrl =
+          `https://ja.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(titles.join('|'))}` +
+          `&redirects=1&prop=extracts|pageimages|langlinks&exintro=1&explaintext=1&lllang=en&piprop=thumbnail&pithumbsize=180&format=json&origin=*`;
+        const dRes = await fetch(detailUrl, { mode: 'cors', credentials: 'omit' });
+        if (!dRes.ok) return [];
+        const dData = await dRes.json();
+        const pages = Object.values(dData?.query?.pages || {}).filter((p) => p && !p.missing && p.pageid);
+
+        const out = [];
+        for (const p of pages) {
+          let sci = extractBinomialFromText(p.extract || '');
+          const enTitle = p.langlinks?.[0]?.['*'] || '';
+          if (!sci && /^[A-Z][a-z]+(?:\s+[a-z-]+){1,2}$/.test(enTitle)) {
+            sci = enTitle;
+          }
+          if (sci) {
+            out.push({
+              scientificName: sci,
+              japaneseName: String(p.title || '').trim(),
+              englishName: enTitle && enTitle !== sci ? enTitle : '',
+              rank: 'species',
+              iconicTaxonName: '',
+              thumbnailUrl: p.thumbnail?.source || '',
+              source: 'Wikipedia'
+            });
+          }
+        }
+        return out;
+      } catch {
+        return [];
+      }
+    };
+
+    const [inatRes, wikiRes] = await Promise.allSettled([fetchInatCandidates(), fetchWikiCandidates()]);
+    const inatList = inatRes.status === 'fulfilled' ? inatRes.value : [];
+    const wikiList = wikiRes.status === 'fulfilled' ? wikiRes.value : [];
+
+    // 1. iNaturalist の結果を優先登録
+    inatList.forEach(pushCandidate);
+    // 2. Wikipedia 抽出候補を追加
+    wikiList.forEach(pushCandidate);
+    // 3. ローカル検証済みDB（オフライン・フォールバック）
+    const localHit = lookupVerifiedLocal(q);
+    if (localHit?.scientificName) {
+      pushCandidate({
+        scientificName: localHit.scientificName,
+        japaneseName: q,
+        englishName: (localHit.foreignNames || []).find((f) => String(f.langCode || '').startsWith('en'))?.name || '',
+        rank: 'species',
+        thumbnailUrl: '',
+        source: 'ローカル図鑑'
+      });
+    }
+
+    // 完全一致を先頭に並べる
+    candidates.sort((a, b) => Number(b.exactMatch) - Number(a.exactMatch));
+    return candidates.slice(0, 6);
   }
 
   // =========================================================================
@@ -3764,6 +3908,7 @@ window.YAEYAMA_SERVICES = (function () {
     syncPushToSupabase,
     pullAllFromSupabase,
     autofillSpeciesByName,
+    searchScientificNameCandidates,
     identifySpeciesFromImage,
     parseDelimitedText,
     decodeSpreadsheetFile,
