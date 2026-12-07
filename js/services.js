@@ -3188,9 +3188,21 @@ window.YAEYAMA_SERVICES = (function () {
       );
       const media = parseMediaCell(rec.imageUrl, `${now}-${r}`);
 
+      const hasExplicitRealm = Boolean(rawRealm || rawCat || rawCommon);
+      const hasExplicitCategory = Boolean(
+        rawCat ||
+          (rawRealm &&
+            (terrestrialCategories.includes(CATEGORY_ALIASES[rawRealm] || rawRealm) ||
+              marineCategories.includes(CATEGORY_ALIASES[rawRealm] || rawRealm))) ||
+          matchedPreset ||
+          matchedTerrestrialCat
+      );
+
       parsedItems.push({
         _rowNumber: r + 1,
         _hasExplicitId: Boolean(rec.id),
+        _hasExplicitRealm: hasExplicitRealm,
+        _hasExplicitCategory: hasExplicitCategory,
         item: {
           id: idBase,
           name: rec.name,

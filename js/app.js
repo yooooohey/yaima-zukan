@@ -3548,17 +3548,30 @@
       document.body.style.overflow = '';
     }
 
+    function normalizeSciNameKey(sci) {
+      return String(sci || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    }
+
     function findExistingSpeciesMatch(entry, list) {
       const incoming = entry.item;
       if (entry._hasExplicitId && incoming.id) {
         const byId = list.find((s) => s.id === incoming.id);
-        if (byId) return byId;
+        if (byId) return { species: byId, matchBy: 'id' };
       }
-      const normName = incoming.name.trim().toLowerCase();
-      return list.find((s) => (s.name || '').trim().toLowerCase() === normName) || null;
+      const normSci = normalizeSciNameKey(incoming.scientificName);
+      if (normSci) {
+        const bySci = list.find((s) => normalizeSciNameKey(s.scientificName) === normSci);
+        if (bySci) return { species: bySci, matchBy: 'scientificName' };
+      }
+      const normName = String(incoming.name || '').trim().toLowerCase();
+      if (normName) {
+        const byName = list.find((s) => (s.name || '').trim().toLowerCase() === normName);
+        if (byName) return { species: byName, matchBy: 'name' };
+      }
+      return null;
     }
 
-    function mergeSpeciesRecord(existing, incoming) {
+    function mergeSpeciesRecord(existing, incoming, entry = null) {
       const pick = (nextVal, prevVal) => (nextVal && String(nextVal).trim() !== '' ? nextVal : prevVal || '');
       const mergedTags =
         incoming.tags && incoming.tags.length > 0
@@ -3575,7 +3588,10 @@
               ...incoming.media.filter((m) => !(existing.media || []).some((e) => e.src === m.src))
             ]
           : existing.media || [];
-      const mergedRealm = incoming.realm || existing.realm || 'marine';
+      const useIncomingRealm = !entry || entry._hasExplicitRealm !== false;
+      const useIncomingCategory = !entry || entry._hasExplicitCategory !== false;
+      const mergedRealm = useIncomingRealm ? incoming.realm || existing.realm || 'marine' : existing.realm || incoming.realm || 'marine';
+      const mergedCategory = useIncomingCategory ? pick(incoming.category, existing.category) : existing.category || incoming.category || '';
       const mergedCommon = pick(incoming.commonCategory, existing.commonCategory);
 
       return normalizeSpeciesItem({
@@ -3584,7 +3600,7 @@
         reading: pick(incoming.reading, existing.reading),
         localName: pick(incoming.localName, existing.localName),
         realm: mergedRealm,
-        category: pick(incoming.category, existing.category),
+        category: mergedCategory,
         commonCategory: mergedCommon,
         size: pick(incoming.size, existing.size),
         scientificName: pick(incoming.scientificName, existing.scientificName),
@@ -3613,21 +3629,35 @@
       if (!parsed) return null;
       const mode = state.sheetImport.mode || 'merge';
       const existingList = mode === 'replace' ? [] : state.species;
+      const seenIds = new Set();
+      const seenSciNames = new Set();
       const seenNames = new Set();
       let newCount = 0;
       let updateCount = 0;
       let skipCount = 0;
 
       const plannedRows = parsed.items.map((entry) => {
-        const match = mode === 'replace' ? null : findExistingSpeciesMatch(entry, existingList);
-        const dupInFile = seenNames.has(entry.item.name.trim().toLowerCase());
-        seenNames.add(entry.item.name.trim().toLowerCase());
+        const matched = mode === 'replace' ? null : findExistingSpeciesMatch(entry, existingList);
+        const normId = entry._hasExplicitId && entry.item.id ? entry.item.id : '';
+        const normSci = normalizeSciNameKey(entry.item.scientificName);
+        const normName = String(entry.item.name || '').trim().toLowerCase();
+
+        const dupById = Boolean(normId && seenIds.has(normId));
+        const dupBySci = Boolean(normSci && seenSciNames.has(normSci));
+        const dupByName = Boolean(normName && seenNames.has(normName));
+        const dupInFile = dupById || dupBySci || dupByName;
+
+        if (normId) seenIds.add(normId);
+        if (normSci) seenSciNames.add(normSci);
+        if (normName) seenNames.add(normName);
+
+        const matchBy = matched ? matched.matchBy : dupById ? 'id' : dupBySci ? 'scientificName' : dupByName ? 'name' : '';
 
         let action = 'new';
-        if (mode === 'add' && (match || dupInFile)) {
+        if (mode === 'add' && (matched || dupInFile)) {
           action = 'skip';
           skipCount++;
-        } else if (match) {
+        } else if (matched) {
           action = 'update';
           updateCount++;
         } else if (dupInFile && mode === 'merge') {
@@ -3637,7 +3667,7 @@
           action = 'new';
           newCount++;
         }
-        return { entry, action, match };
+        return { entry, action, match: matched ? matched.species : null, matchBy };
       });
 
       return { mode, newCount, updateCount, skipCount, plannedRows };
@@ -3695,13 +3725,18 @@
         const maxRows = 30;
         const rowsHtml = plan.plannedRows
           .slice(0, maxRows)
-          .map(({ entry, action }) => {
+          .map(({ entry, action, match, matchBy }) => {
             const sp = entry.item;
             const statusLabel = action === 'new' ? '新規' : action === 'update' ? '更新' : 'スキップ';
             const statusClass = action === 'new' ? 'is-new' : action === 'update' ? 'is-update' : 'is-skip';
+            const matchReasonMap = { scientificName: '学名一致', id: 'ID一致', name: '名前一致' };
+            const matchTitle =
+              action !== 'new' && matchBy
+                ? `${matchReasonMap[matchBy] || '一致'}${match?.name ? `: ${match.name}` : ''}`
+                : '';
             return `
               <tr>
-                <td><span class="sheet-status-pill ${statusClass}">${statusLabel}</span></td>
+                <td><span class="sheet-status-pill ${statusClass}"${matchTitle ? ` title="${escapeHtml(matchTitle)}"` : ''}>${statusLabel}</span></td>
                 <td><strong>${escapeHtml(sp.name)}</strong></td>
                 <td>${sp.realm === 'marine' ? '海' : '陸'}</td>
                 <td>${escapeHtml(sp.category || '')}</td>
@@ -3831,7 +3866,8 @@
       let skipped = 0;
 
       parsed.items.forEach((entry) => {
-        const existing = plan.mode === 'replace' ? null : findExistingSpeciesMatch(entry, nextList);
+        const matched = plan.mode === 'replace' ? null : findExistingSpeciesMatch(entry, nextList);
+        const existing = matched ? matched.species : null;
         if (existing) {
           if (plan.mode === 'add') {
             skipped++;
@@ -3839,7 +3875,7 @@
           }
           const idx = nextList.findIndex((s) => s.id === existing.id);
           if (idx >= 0) {
-            nextList[idx] = mergeSpeciesRecord(existing, entry.item);
+            nextList[idx] = mergeSpeciesRecord(existing, entry.item, entry);
             updated++;
           }
         } else {
