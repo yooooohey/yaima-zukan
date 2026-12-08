@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v5.11 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v5.12 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v5.11</span>
+        <span class="version-badge" data-app-version>v5.12</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v5.11</span>
+              <span class="version-badge" data-app-version>v5.12</span>
               <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -126,11 +126,14 @@
             </div>
           </form>
 
-          <!-- 1. 種類 (旧: 大分類 / 水生生物・昆虫・植物・動物・鳥) -->
+          <!-- 1. 種類 (水生生物・昆虫・植物・動物・鳥など) -->
           <div class="filter-group" id="search-kind-group">
             <div class="filter-label-row">
               <span class="filter-label" data-i18n="majorKindHeading">種類</span>
-              <button type="button" id="open-kind-thumb-picker-btn" class="inline-manage-btn admin-only" title="種類のサムネイル画像を一覧から選択">🖼 サムネイル</button>
+              <div class="filter-label-actions">
+                <button type="button" id="open-kind-thumb-picker-btn" class="inline-manage-btn admin-only" title="種類のサムネイル画像を一覧から選択">🖼 サムネイル</button>
+                <button type="button" id="open-kind-manager-from-search-btn" class="inline-manage-btn admin-only" title="種類の追加・変更・並べ替え">✎ 編集</button>
+              </div>
             </div>
             <div id="search-kind-chips" class="chip-strip"></div>
             <button type="button" id="expand-kind-chips-btn" class="chip-expand-btn hidden" data-chip-expand="kind" aria-expanded="false" aria-label="種類をすべて表示">
@@ -254,7 +257,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v5.11</span>
+        <span class="version-badge" data-app-version>v5.12</span>
         <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -496,7 +499,7 @@
         <div class="settings-card">
           <div id="data-summary" style="font-size:0.84rem;color:var(--text-secondary);"></div>
           <button type="button" id="open-common-cat-manager-btn" class="btn btn-sm">
-            🏷️ 生息場所・形の管理（追加・変更・並べ替え）
+            🏷️ 種類・生息場所・形の管理（追加・変更・並べ替え）
           </button>
           <button type="button" id="open-sheet-import-btn" class="btn btn-primary btn-sm">
             CSV / Googleスプレッドシートから取込
@@ -872,7 +875,7 @@
   <div id="common-cat-manager-modal" class="modal-backdrop modal-backdrop-elevated hidden" role="dialog" aria-modal="true" aria-labelledby="common-cat-manager-title">
     <div class="modal-panel ccm-modal-panel">
       <div class="modal-header">
-        <h2 id="common-cat-manager-title" class="modal-title modal-title-truncate">生息場所・形の管理</h2>
+        <h2 id="common-cat-manager-title" class="modal-title modal-title-truncate">種類・生息場所・形の管理</h2>
         <button type="button" id="close-common-cat-manager-btn" class="icon-btn" aria-label="閉じる">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
@@ -1160,6 +1163,57 @@
           <button type="submit" id="apply-bulk-edit-btn" class="btn btn-primary btn-sm">選択した種に一括反映</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Candidate Species Assignment Modal (種類・生息場所・形の追加/編集後に候補生物を選択して変更)
+       ====================================================================== -->
+  <div id="assign-species-modal" class="modal-backdrop modal-backdrop-top hidden" role="dialog" aria-modal="true" aria-labelledby="assign-species-title">
+    <div class="modal-panel bulk-enrich-panel assign-species-panel">
+      <div class="modal-header">
+        <h2 id="assign-species-title" class="modal-title modal-title-truncate">候補の生き物を選択して変更</h2>
+        <button type="button" id="close-assign-species-btn" class="icon-btn" aria-label="閉じる">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-body bulk-enrich-body">
+        <div id="assign-species-banner" class="assign-species-banner"></div>
+
+        <!-- Tabs: おすすめ候補 / すべて表示 -->
+        <div id="assign-species-tabs" class="ccm-kind-tabs" role="tablist" aria-label="表示切替">
+          <button type="button" id="assign-tab-candidates" class="ccm-kind-tab active" data-as-tab="candidates" role="tab" aria-selected="true">おすすめ候補</button>
+          <button type="button" id="assign-tab-all" class="ccm-kind-tab" data-as-tab="all" role="tab" aria-selected="false">すべての生き物</button>
+        </div>
+
+        <!-- Search & Habitat Mode -->
+        <div class="bulk-enrich-controls">
+          <input type="search" id="assign-species-search" class="input" placeholder="名前・学名・現在の分類で絞り込み..." autocomplete="off" style="flex:1;min-width:160px;font-size:0.82rem;" />
+          <label id="assign-species-habitat-mode-wrap" class="bulk-enrich-check-pill hidden" title="チェックすると既存の生息場所を置き換えます（未チェック時は追加）">
+            <input type="checkbox" id="assign-species-replace-habitat" />
+            <span>既存を置換</span>
+          </label>
+        </div>
+
+        <!-- Selection Toolbar -->
+        <div class="bulk-enrich-sel-bar">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button type="button" id="assign-select-candidates-btn" class="btn btn-sm">候補を全選択</button>
+            <button type="button" id="assign-select-visible-btn" class="btn btn-sm">表示中を全選択</button>
+            <button type="button" id="assign-clear-sel-btn" class="btn btn-sm">選択解除</button>
+          </div>
+          <span id="assign-species-sel-count" class="bulk-enrich-sel-count">0種選択中</span>
+        </div>
+
+        <!-- Candidate Species Checklist -->
+        <div id="assign-species-list" class="bulk-enrich-list" aria-label="変更対象の生き物を選択"></div>
+
+        <div class="ccm-footer">
+          <button type="button" id="assign-species-cancel-btn" class="btn btn-sm">変更せず閉じる</button>
+          <button type="button" id="assign-species-apply-btn" class="btn btn-primary btn-sm" disabled>選択した種を変更</button>
+        </div>
+      </div>
     </div>
   </div>
 

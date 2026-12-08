@@ -5508,3 +5508,74 @@ body {
   font-weight: 700;
   padding-inline: 8px;
 }
+
+/* ==========================================================================
+   v5.12 Candidate Species Assignment Modal
+   ========================================================================== */
+.modal-backdrop-top {
+  z-index: 490;
+}
+
+.assign-species-banner {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-marine-soft);
+  border: 1px solid rgba(14, 124, 123, 0.22);
+  color: var(--accent-marine-text);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.assign-species-row-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.assign-species-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+  align-items: center;
+}
+
+.assign-species-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.4;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.assign-species-badge.is-match {
+  background: rgba(14, 124, 123, 0.14);
+  color: var(--accent-marine-text);
+}
+
+.assign-species-badge.is-prev {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+.assign-species-badge.is-current {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+
+.ccm-mini-btn.is-assign {
+  color: var(--accent-marine-text);
+  border-color: rgba(14, 124, 123, 0.35);
+}
+
+.ccm-mini-btn.is-assign:hover {
+  background: var(--accent-marine-soft);
+}
