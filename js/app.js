@@ -409,10 +409,11 @@
 
   function reclassifyMarineSpeciesList(list, { forceAll = false } = {}) {
     if (!Array.isArray(list) || typeof SERVICES.reclassifyMarineSpecies !== 'function') {
-      return { changedCount: 0, totalMarine: 0 };
+      return { changedCount: 0, totalMarine: 0, changedSpecies: [] };
     }
     let changedCount = 0;
     let totalMarine = 0;
+    const changedSpecies = [];
     list.forEach((sp) => {
       if (!sp || sp.realm !== 'marine') return;
       totalMarine++;
@@ -422,9 +423,10 @@
         sp.category = res.category;
         sp.commonCategory = res.commonCategory;
         changedCount++;
+        changedSpecies.push(sp);
       }
     });
-    return { changedCount, totalMarine };
+    return { changedCount, totalMarine, changedSpecies };
   }
 
   function saveCategoryThumbnails() {
@@ -720,23 +722,39 @@
     };
   }
 
+  let syncRequestSeq = 0;
   async function autoSyncSupabase(syncOp) {
     if (!state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
       setSyncStatus('ローカル保存', 'idle');
       return;
     }
+    const reqId = ++syncRequestSeq;
     setSyncStatus('DB同期中...', 'busy');
     try {
       if (syncOp && syncOp.type === 'upsert' && syncOp.species) {
-        await SERVICES.syncSingleSpeciesToSupabase(syncOp.species, state.settings);
+        await SERVICES.syncSingleSpeciesToSupabase(syncOp.species, state.settings, {
+          includeRelations: syncOp.includeRelations !== false
+        });
       } else if (syncOp && syncOp.type === 'delete' && syncOp.slug) {
         await SERVICES.deleteSpeciesFromSupabase(syncOp.slug, state.settings);
+      } else if (syncOp && syncOp.type === 'batch' && Array.isArray(syncOp.speciesList)) {
+        if (syncOp.speciesList.length > 0) {
+          await SERVICES.syncPushToSupabase(syncOp.speciesList, state.settings, {
+            includeRelations: syncOp.includeRelations !== false
+          });
+        }
       } else {
-        await SERVICES.syncPushToSupabase(state.species, state.settings);
+        await SERVICES.syncPushToSupabase(state.species, state.settings, {
+          includeRelations: syncOp?.includeRelations !== false
+        });
       }
-      setSyncStatus('DB自動同期済', 'ok');
+      if (reqId === syncRequestSeq) {
+        setSyncStatus('DB自動同期済', 'ok');
+      }
     } catch {
-      setSyncStatus('DB未同期（端末保存済）', 'warn');
+      if (reqId === syncRequestSeq) {
+        setSyncStatus('DB未同期（端末保存済）', 'warn');
+      }
     }
   }
 
@@ -4264,6 +4282,7 @@
 
       let fetched = 0;
       let failed = 0;
+      const fetchedSpecies = [];
       for (let i = 0; i < targets.length; i++) {
         const sp = targets[i];
         const label = sp.scientificName || sp.name;
@@ -4284,6 +4303,7 @@
               )
             ];
             fetched++;
+            fetchedSpecies.push(sp);
           } else {
             failed++;
           }
@@ -4297,7 +4317,7 @@
       }
 
       if (fetched > 0) {
-        persistSpecies();
+        persistSpecies({ type: 'batch', speciesList: fetchedSpecies, includeRelations: true });
         renderAll();
       }
 
@@ -4971,6 +4991,7 @@
       let added = 0;
       let updated = 0;
       let skipped = 0;
+      const touchedSpecies = [];
 
       parsed.items.forEach((entry) => {
         const matched = plan.mode === 'replace' ? null : findExistingSpeciesMatch(entry, nextList);
@@ -4982,17 +5003,25 @@
           }
           const idx = nextList.findIndex((s) => s.id === existing.id);
           if (idx >= 0) {
-            nextList[idx] = mergeSpeciesRecord(existing, entry.item, entry);
+            const merged = mergeSpeciesRecord(existing, entry.item, entry);
+            nextList[idx] = merged;
+            touchedSpecies.push(merged);
             updated++;
           }
         } else {
-          nextList.push(normalizeSpeciesItem(entry.item));
+          const norm = normalizeSpeciesItem(entry.item);
+          nextList.push(norm);
+          touchedSpecies.push(norm);
           added++;
         }
       });
 
       state.species = nextList;
-      persistSpecies();
+      persistSpecies(
+        plan.mode === 'replace'
+          ? { type: 'all', includeRelations: true }
+          : { type: 'batch', speciesList: touchedSpecies, includeRelations: true }
+      );
       renderAll();
       closeSheetImportModal();
 
@@ -5283,15 +5312,19 @@
 
     // 名前変更時：登録済みの生き物の生息場所または形も自動一括更新
     let updatedSpeciesCount = 0;
+    const updatedSpecies = [];
     if (newName !== oldId) {
       if (kind === 'habitat') {
         state.species.forEach((sp) => {
           if (Array.isArray(sp.habitatPlaces) && sp.habitatPlaces.includes(oldId)) {
             sp.habitatPlaces = Array.from(new Set(sp.habitatPlaces.map((h) => (h === oldId ? newName : h))));
             updatedSpeciesCount += 1;
+            updatedSpecies.push(sp);
           }
         });
-        if (updatedSpeciesCount > 0) persistSpecies();
+        if (updatedSpeciesCount > 0) {
+          persistSpecies({ type: 'batch', speciesList: updatedSpecies, includeRelations: false });
+        }
         if (state.filters.habitatPlaces.includes(oldId)) {
           state.filters.habitatPlaces = Array.from(
             new Set(state.filters.habitatPlaces.map((h) => (h === oldId ? newName : h)))
@@ -5316,10 +5349,11 @@
           if (matchesKindGroup && sp.commonCategory === oldId) {
             sp.commonCategory = newName;
             updatedSpeciesCount += 1;
+            updatedSpecies.push(sp);
           }
         });
         if (updatedSpeciesCount > 0) {
-          persistSpecies();
+          persistSpecies({ type: 'batch', speciesList: updatedSpecies, includeRelations: false });
         }
         if (state.filters.commonCategories.includes(oldId)) {
           state.filters.commonCategories = Array.from(
@@ -6060,6 +6094,8 @@
     let skippedCount = 0;
     let processedCount = 0;
     const processedIds = [];
+    const updatedSpecies = [];
+    let hasMediaUpdate = false;
 
     for (let i = 0; i < targets.length; i++) {
       if (state.bulkEnrich.cancelRequested) {
@@ -6078,6 +6114,10 @@
         if (res.ok && !res.skipped && res.filledFields.length > 0) {
           Object.assign(sp, res.patch);
           updatedCount += 1;
+          updatedSpecies.push(sp);
+          if (res.patch && Array.isArray(res.patch.media)) {
+            hasMediaUpdate = true;
+          }
           appendLog(
             `✅ ${sp.name}: ${res.filledFields.join('・')} を補完 [${res.sourcesUsed.join(', ')}]`
           );
@@ -6103,7 +6143,7 @@
     const wasCancelled = state.bulkEnrich.cancelRequested;
 
     if (updatedCount > 0) {
-      persistSpecies();
+      persistSpecies({ type: 'batch', speciesList: updatedSpecies, includeRelations: hasMediaUpdate });
       renderAll();
     }
 
@@ -7110,7 +7150,7 @@
       }
     });
 
-    persistSpecies();
+    persistSpecies({ type: 'batch', speciesList: targets, includeRelations: false });
     closeBulkEditModal();
     state.bulkEdit.selectedIds.clear();
     state.bulkEdit.selectMode = false;
@@ -7674,13 +7714,15 @@
         );
         const dbMigratedKey = `${KEYS.marineTaxonomyMigrated}_db`;
         const dbAlreadyMigrated = safeStorageGet(dbMigratedKey, '') === MARINE_TAXONOMY_VERSION;
-        const { changedCount } = reclassifyMarineSpeciesList(state.species, { forceAll: !dbAlreadyMigrated });
+        const { changedCount, changedSpecies } = reclassifyMarineSpeciesList(state.species, {
+          forceAll: !dbAlreadyMigrated
+        });
         safeStorageSet(KEYS.species, JSON.stringify(state.species));
         if (!dbAlreadyMigrated) {
           safeStorageSet(dbMigratedKey, MARINE_TAXONOMY_VERSION);
         }
         if (changedCount > 0) {
-          await SERVICES.syncPushToSupabase(state.species, state.settings);
+          await SERVICES.syncPushToSupabase(changedSpecies, state.settings, { includeRelations: false });
           showToast(`水生生物 ${changedCount}種を新しい分類へ再分類しDB同期しました`);
         }
         renderAll();

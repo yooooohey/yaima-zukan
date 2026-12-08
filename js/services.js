@@ -560,15 +560,37 @@ window.YAEYAMA_SERVICES = (function () {
     return row;
   }
 
-  async function upsertSpeciesRows(base, headers, speciesList) {
-    let includeCommonCategory = true;
-    let includeHabitatPlaces = true;
+  // Cache per-Supabase-base column capabilities to avoid repeated HTTP 400 retries
+  const supabaseColumnSupport = new Map();
+
+  function getSupabaseColFlags(base) {
+    if (!supabaseColumnSupport.has(base)) {
+      supabaseColumnSupport.set(base, { commonCategory: true, habitatPlaces: true });
+    }
+    return supabaseColumnSupport.get(base);
+  }
+
+  function chunkArray(arr, size) {
+    const out = [];
+    for (let i = 0; i < arr.length; i += size) {
+      out.push(arr.slice(i, i + size));
+    }
+    return out;
+  }
+
+  async function upsertSpeciesRowsChunk(base, headers, chunk) {
+    const flags = getSupabaseColFlags(base);
     const postRows = () =>
       fetch(`${base}/rest/v1/species?on_conflict=slug`, {
         method: 'POST',
         headers,
         body: JSON.stringify(
-          speciesList.map((sp) => speciesToRow(sp, { includeCommonCategory, includeHabitatPlaces }))
+          chunk.map((sp) =>
+            speciesToRow(sp, {
+              includeCommonCategory: flags.commonCategory,
+              includeHabitatPlaces: flags.habitatPlaces
+            })
+          )
         )
       });
 
@@ -576,12 +598,12 @@ window.YAEYAMA_SERVICES = (function () {
     for (let attempt = 0; attempt < 2 && !res.ok && res.status === 400; attempt++) {
       const errText = await res.clone().text().catch(() => '');
       let changed = false;
-      if (includeHabitatPlaces && errText.includes('habitat_places')) {
-        includeHabitatPlaces = false;
+      if (flags.habitatPlaces && errText.includes('habitat_places')) {
+        flags.habitatPlaces = false;
         changed = true;
       }
-      if (includeCommonCategory && errText.includes('common_category')) {
-        includeCommonCategory = false;
+      if (flags.commonCategory && errText.includes('common_category')) {
+        flags.commonCategory = false;
         changed = true;
       }
       if (!changed) break;
@@ -590,56 +612,168 @@ window.YAEYAMA_SERVICES = (function () {
     return res;
   }
 
-  async function syncRelationsForSpecies(base, headers, speciesUuid, sp) {
-    // 1. Sync species_media (skip ephemeral blob: URLs)
-    const validMedia = (sp.media || []).filter((m) => m && m.src && !String(m.src).startsWith('blob:'));
-    await fetch(`${base}/rest/v1/species_media?species_id=eq.${encodeURIComponent(speciesUuid)}`, {
-      method: 'DELETE',
-      headers
-    });
-    if (validMedia.length > 0) {
-      let hasThumb = false;
-      const mediaRows = validMedia.map((m, idx) => {
-        const isThumb = m.type === 'image' && Boolean(m.isThumbnail) && !hasThumb;
-        if (isThumb) hasThumb = true;
-        return {
-          species_id: speciesUuid,
-          media_type: m.type === 'video' ? 'video' : 'image',
-          storage_provider: ['google_drive', 'supabase', 'url', 'local'].includes(m.storageProvider)
-            ? m.storageProvider
-            : 'google_drive',
-          provider_file_id: m.providerFileId || null,
-          url: m.src,
-          caption: m.caption || '',
-          is_thumbnail: isThumb,
-          sort_order: idx
-        };
-      });
-      await fetch(`${base}/rest/v1/species_media`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(mediaRows)
-      });
+  async function upsertSpeciesRows(base, headers, speciesList) {
+    if (!Array.isArray(speciesList) || speciesList.length === 0) {
+      return { ok: true, status: 200, rows: [] };
     }
+    const chunks = chunkArray(speciesList, 100);
+    const allSaved = [];
+    // Run first chunk first so column-capability cache warms up before any parallel chunks
+    const firstRes = await upsertSpeciesRowsChunk(base, headers, chunks[0]);
+    if (!firstRes.ok) {
+      return { ok: false, status: firstRes.status, rows: [] };
+    }
+    const firstRows = await firstRes.json().catch(() => []);
+    if (Array.isArray(firstRows)) allSaved.push(...firstRows);
 
-    // 2. Sync species_comments
-    await fetch(`${base}/rest/v1/species_comments?species_id=eq.${encodeURIComponent(speciesUuid)}`, {
-      method: 'DELETE',
-      headers
-    });
-    const comments = sp.comments || [];
-    if (comments.length > 0) {
-      const commentRows = comments.map((c) => ({
+    if (chunks.length > 1) {
+      const restResults = await Promise.all(
+        chunks.slice(1).map(async (chunk) => {
+          const res = await upsertSpeciesRowsChunk(base, headers, chunk);
+          if (!res.ok) throw new Error(`Supabase同期エラー (HTTP ${res.status})`);
+          const rows = await res.json().catch(() => []);
+          return Array.isArray(rows) ? rows : [];
+        })
+      );
+      restResults.forEach((rows) => allSaved.push(...rows));
+    }
+    return { ok: true, status: 200, rows: allSaved };
+  }
+
+  function buildMediaRowsForSpecies(speciesUuid, sp) {
+    const validMedia = (sp.media || []).filter((m) => m && m.src && !String(m.src).startsWith('blob:'));
+    let hasThumb = false;
+    return validMedia.map((m, idx) => {
+      const isThumb = m.type === 'image' && Boolean(m.isThumbnail) && !hasThumb;
+      if (isThumb) hasThumb = true;
+      return {
         species_id: speciesUuid,
-        author: c.author || '観察者',
-        spot: c.spot || '',
-        body: c.text || ''
-      }));
-      await fetch(`${base}/rest/v1/species_comments`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(commentRows)
+        media_type: m.type === 'video' ? 'video' : 'image',
+        storage_provider: ['google_drive', 'supabase', 'url', 'local'].includes(m.storageProvider)
+          ? m.storageProvider
+          : 'google_drive',
+        provider_file_id: m.providerFileId || null,
+        url: m.src,
+        caption: m.caption || '',
+        is_thumbnail: isThumb,
+        sort_order: idx
+      };
+    });
+  }
+
+  function buildCommentRowsForSpecies(speciesUuid, sp) {
+    return (sp.comments || []).map((c) => ({
+      species_id: speciesUuid,
+      author: c.author || '観察者',
+      spot: c.spot || '',
+      body: c.text || ''
+    }));
+  }
+
+  async function syncRelationsForSpecies(base, headers, speciesUuid, sp) {
+    const encodedUuid = encodeURIComponent(speciesUuid);
+    const mediaRows = buildMediaRowsForSpecies(speciesUuid, sp);
+    const commentRows = buildCommentRowsForSpecies(speciesUuid, sp);
+
+    const syncMedia = async () => {
+      const delRes = await fetch(`${base}/rest/v1/species_media?species_id=eq.${encodedUuid}`, {
+        method: 'DELETE',
+        headers
       });
+      if (!delRes.ok) throw new Error(`メディア削除同期エラー (HTTP ${delRes.status})`);
+      if (mediaRows.length > 0) {
+        const postRes = await fetch(`${base}/rest/v1/species_media`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(mediaRows)
+        });
+        if (!postRes.ok) throw new Error(`メディア保存同期エラー (HTTP ${postRes.status})`);
+      }
+    };
+
+    const syncComments = async () => {
+      const delRes = await fetch(`${base}/rest/v1/species_comments?species_id=eq.${encodedUuid}`, {
+        method: 'DELETE',
+        headers
+      });
+      if (!delRes.ok) throw new Error(`コメント削除同期エラー (HTTP ${delRes.status})`);
+      if (commentRows.length > 0) {
+        const postRes = await fetch(`${base}/rest/v1/species_comments`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(commentRows)
+        });
+        if (!postRes.ok) throw new Error(`コメント保存同期エラー (HTTP ${postRes.status})`);
+      }
+    };
+
+    // Run media and comments sync concurrently
+    await Promise.all([syncMedia(), syncComments()]);
+  }
+
+  async function syncRelationsBatch(base, headers, speciesList, uuidBySlug) {
+    const targetUuids = [];
+    const allMediaRows = [];
+    const allCommentRows = [];
+
+    speciesList.forEach((sp) => {
+      const uuid = uuidBySlug.get(sp.id);
+      if (!uuid) return;
+      targetUuids.push(uuid);
+      allMediaRows.push(...buildMediaRowsForSpecies(uuid, sp));
+      allCommentRows.push(...buildCommentRowsForSpecies(uuid, sp));
+    });
+
+    if (targetUuids.length === 0) return;
+
+    // 1. Batch DELETE media & comments in parallel (80 UUIDs per chunk to stay well under URL length limits)
+    const uuidChunks = chunkArray(targetUuids, 80);
+    await Promise.all(
+      uuidChunks.flatMap((chunk) => {
+        const inList = chunk.map((u) => encodeURIComponent(u)).join(',');
+        return [
+          fetch(`${base}/rest/v1/species_media?species_id=in.(${inList})`, {
+            method: 'DELETE',
+            headers
+          }).then((r) => {
+            if (!r.ok) throw new Error(`メディア一括削除エラー (HTTP ${r.status})`);
+          }),
+          fetch(`${base}/rest/v1/species_comments?species_id=in.(${inList})`, {
+            method: 'DELETE',
+            headers
+          }).then((r) => {
+            if (!r.ok) throw new Error(`コメント一括削除エラー (HTTP ${r.status})`);
+          })
+        ];
+      })
+    );
+
+    // 2. Batch INSERT media & comments in parallel (200 rows per chunk)
+    const insertTasks = [];
+    chunkArray(allMediaRows, 200).forEach((chunk) => {
+      insertTasks.push(
+        fetch(`${base}/rest/v1/species_media`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(chunk)
+        }).then((r) => {
+          if (!r.ok) throw new Error(`メディア一括登録エラー (HTTP ${r.status})`);
+        })
+      );
+    });
+    chunkArray(allCommentRows, 200).forEach((chunk) => {
+      insertTasks.push(
+        fetch(`${base}/rest/v1/species_comments`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(chunk)
+        }).then((r) => {
+          if (!r.ok) throw new Error(`コメント一括登録エラー (HTTP ${r.status})`);
+        })
+      );
+    });
+    if (insertTasks.length > 0) {
+      await Promise.all(insertTasks);
     }
   }
 
@@ -675,15 +809,14 @@ window.YAEYAMA_SERVICES = (function () {
     }
   }
 
-  async function syncSingleSpeciesToSupabase(sp, settings) {
+  async function syncSingleSpeciesToSupabase(sp, settings, options = {}) {
     if (!isSupabaseReady(settings) || !sp) return false;
     const base = settings.supabaseUrl.replace(/\/+$/, '');
     const headers = getSupabaseHeaders(settings);
-    const res = await upsertSpeciesRows(base, headers, [sp]);
-    if (!res.ok) throw new Error(`Supabase自動同期エラー (HTTP ${res.status})`);
-    const saved = await res.json();
-    if (Array.isArray(saved) && saved[0]?.id) {
-      await syncRelationsForSpecies(base, headers, saved[0].id, sp);
+    const result = await upsertSpeciesRows(base, headers, [sp]);
+    if (!result.ok) throw new Error(`Supabase自動同期エラー (HTTP ${result.status})`);
+    if (options.includeRelations !== false && Array.isArray(result.rows) && result.rows[0]?.id) {
+      await syncRelationsForSpecies(base, headers, result.rows[0].id, sp);
     }
     return true;
   }
@@ -700,24 +833,23 @@ window.YAEYAMA_SERVICES = (function () {
     return true;
   }
 
-  async function syncPushToSupabase(speciesList, settings) {
+  async function syncPushToSupabase(speciesList, settings, options = {}) {
     if (!isSupabaseReady(settings)) {
       throw new Error('Supabase の接続情報が未設定です');
+    }
+    if (!Array.isArray(speciesList) || speciesList.length === 0) {
+      return 0;
     }
     const base = settings.supabaseUrl.replace(/\/+$/, '');
     const headers = getSupabaseHeaders(settings);
 
-    const res = await upsertSpeciesRows(base, headers, speciesList);
-    if (!res.ok) {
-      throw new Error(`Supabase同期エラー (HTTP ${res.status})`);
+    const result = await upsertSpeciesRows(base, headers, speciesList);
+    if (!result.ok) {
+      throw new Error(`Supabase同期エラー (HTTP ${result.status})`);
     }
-    const savedRows = await res.json();
-    const uuidBySlug = new Map((savedRows || []).map((r) => [r.slug, r.id]));
-    for (const sp of speciesList) {
-      const uuid = uuidBySlug.get(sp.id);
-      if (uuid) {
-        await syncRelationsForSpecies(base, headers, uuid, sp);
-      }
+    if (options.includeRelations !== false) {
+      const uuidBySlug = new Map((result.rows || []).map((r) => [r.slug, r.id]));
+      await syncRelationsBatch(base, headers, speciesList, uuidBySlug);
     }
     return speciesList.length;
   }
