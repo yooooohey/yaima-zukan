@@ -5500,3 +5500,11 @@ body {
     grid-column: 1 / -1;
   }
 }
+
+.ccm-mini-btn.is-danger.is-armed {
+  background: var(--danger, #c53030);
+  border-color: var(--danger, #c53030);
+  color: #ffffff;
+  font-weight: 700;
+  padding-inline: 8px;
+}

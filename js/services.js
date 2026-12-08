@@ -570,6 +570,17 @@ window.YAEYAMA_SERVICES = (function () {
     return supabaseColumnSupport.get(base);
   }
 
+  function getSupabaseMissingColumns(settings) {
+    if (!settings?.supabaseUrl) return [];
+    const base = settings.supabaseUrl.replace(/\/+$/, '');
+    const flags = supabaseColumnSupport.get(base);
+    if (!flags) return [];
+    const missing = [];
+    if (!flags.habitatPlaces) missing.push('habitat_places');
+    if (!flags.commonCategory) missing.push('common_category');
+    return missing;
+  }
+
   function chunkArray(arr, size) {
     const out = [];
     for (let i = 0; i < arr.length; i += size) {
@@ -2568,9 +2579,15 @@ window.YAEYAMA_SERVICES = (function () {
   function isLegacyMarineSpecies(sp, taxonomy = window.YAEYAMA_TAXONOMY) {
     if (!sp || sp.realm !== 'marine') return false;
     const validCats = new Set((taxonomy?.marineCategories || []).map((c) => c.id));
+    const validPresets = new Set((taxonomy?.marineCommonCategories || []).map((p) => p.id));
     if (sp.category === '甲殻類' || (sp.category && !validCats.has(sp.category))) return true;
     const cc = String(sp.commonCategory || '').trim();
-    if (cc && Object.prototype.hasOwnProperty.call(LEGACY_MARINE_COMMON_MAP, cc)) return true;
+    if (!cc) return false;
+    // 旧「～の仲間」表記のみ移行対象にする
+    if (/の仲間(?=$|（)/.test(cc)) return true;
+    // すでに現在の有効な「形」プリセットに一致していれば旧分類ではない（手動編集を保護）
+    if (validPresets.has(cc)) return false;
+    if (Object.prototype.hasOwnProperty.call(LEGACY_MARINE_COMMON_MAP, cc)) return true;
     return false;
   }
 
@@ -2586,6 +2603,15 @@ window.YAEYAMA_SERVICES = (function () {
     const origCat = String(sp.category || '').trim();
     const origCommon = String(sp.commonCategory || '').trim();
     const normalizedOrigCommon = origCommon.replace(/の仲間(?=$|（)/g, '');
+
+    // 0. すでに現行の有効な「分類」と「形」が設定されている場合はユーザーの手動編集を保護する
+    if (validCats.has(origCat) && normalizedOrigCommon && presetGroupById.has(normalizedOrigCommon)) {
+      const grp = presetGroupById.get(normalizedOrigCommon);
+      if (!grp || grp === origCat) {
+        const changed = normalizedOrigCommon !== origCommon;
+        return { category: origCat, commonCategory: normalizedOrigCommon, changed };
+      }
+    }
 
     // 1. まず学名・生物学的分類・和名・基本情報から詳細ルールで判定（ブダイ／モンガラ／アイゴ／ウミトサカ／ヤギ等の細分化を優先）
     const inferred = inferClassificationsFromSources(
@@ -4243,6 +4269,7 @@ window.YAEYAMA_SERVICES = (function () {
     deleteSpeciesFromSupabase,
     syncPushToSupabase,
     pullAllFromSupabase,
+    getSupabaseMissingColumns,
     autofillSpeciesByName,
     searchScientificNameCandidates,
     identifySpeciesFromImage,

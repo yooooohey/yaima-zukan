@@ -123,6 +123,7 @@
       activeMarineGroup: '魚類',
       search: '',
       editingId: null,
+      armedDeleteId: null,
       dragFromIdx: null
     },
     lightbox: {
@@ -394,10 +395,12 @@
     try {
       const parsed = JSON.parse(raw);
       if (parsed && parsed.marineTaxonomyVersion !== MARINE_TAXONOMY_VERSION) {
-        // 旧バージョンの水生生物小分類プリセットを最新のv5体系へ移行（陸生カスタム分類・生息場所は維持）
+        const isV5Series = String(parsed.marineTaxonomyVersion || '').startsWith('2026-12-v5');
         applyCustomCommonCategories({
           habitatPlaces: parsed.habitatPlaces,
-          marine: structuredClone(DEFAULT_COMMON_CATEGORIES.marine),
+          marine: isV5Series && Array.isArray(parsed.marine) && parsed.marine.length > 0
+            ? parsed.marine
+            : structuredClone(DEFAULT_COMMON_CATEGORIES.marine),
           terrestrial: parsed.terrestrial
         });
         saveCommonCategoryPresets();
@@ -723,6 +726,7 @@
   }
 
   let syncRequestSeq = 0;
+  let warnedMissingHabitatCol = false;
   async function autoSyncSupabase(syncOp) {
     if (!state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
       setSyncStatus('ローカル保存', 'idle');
@@ -749,7 +753,19 @@
         });
       }
       if (reqId === syncRequestSeq) {
-        setSyncStatus('DB自動同期済', 'ok');
+        const missingCols =
+          typeof SERVICES.getSupabaseMissingColumns === 'function'
+            ? SERVICES.getSupabaseMissingColumns(state.settings)
+            : [];
+        if (missingCols.includes('habitat_places')) {
+          setSyncStatus('DB同期済（生息場所列未作成）', 'warn');
+          if (!warnedMissingHabitatCol) {
+            warnedMissingHabitatCol = true;
+            showToast('生息場所をDB同期するには Supabase で schema.sql の habitat_places 列を追加してください（端末には保存済）');
+          }
+        } else {
+          setSyncStatus('DB自動同期済', 'ok');
+        }
       }
     } catch {
       if (reqId === syncRequestSeq) {
@@ -1714,11 +1730,13 @@
       });
 
       const basePresets = [];
-      if (hasMarine && selectedKinds.includes('marine')) {
+      const activeTerrKindsForPresets =
+        selectedKinds.length === 0 ? ['動物', '昆虫', '植物', '鳥'] : selectedTerrKinds;
+      if (selectedKinds.length === 0 || (hasMarine && selectedKinds.includes('marine'))) {
         (TAXONOMY.marineCommonCategories || []).forEach((p) => basePresets.push(p));
       }
-      if (selectedTerrKinds.length > 0 && (isTerrOnly || selectedKinds.length > 0)) {
-        selectedTerrKinds.forEach((kId) => {
+      if (activeTerrKindsForPresets.length > 0) {
+        activeTerrKindsForPresets.forEach((kId) => {
           ((TAXONOMY.terrestrialCommonCategories && TAXONOMY.terrestrialCommonCategories[kId]) || []).forEach((p) =>
             basePresets.push(p)
           );
@@ -1730,7 +1748,7 @@
 
       const presetOrder = [
         ...(TAXONOMY.marineCommonCategories || []).map((p) => p.id),
-        ...selectedTerrKinds.flatMap((kId) =>
+        ...activeTerrKindsForPresets.flatMap((kId) =>
           ((TAXONOMY.terrestrialCommonCategories && TAXONOMY.terrestrialCommonCategories[kId]) || []).map((p) => p.id)
         )
       ];
@@ -5184,12 +5202,18 @@
   }
 
   function syncAfterCommonCategoryChange() {
+    state.commonCatManager.armedDeleteId = null;
     saveCommonCategoryPresets();
     renderAll();
     const editorModal = document.getElementById('editor-modal');
     if (editorModal && !editorModal.classList.contains('hidden')) {
       renderEditorHabitatPlaces();
       renderEditorCommonCategoryPresets();
+    }
+    const detailModal = document.getElementById('detail-modal');
+    if (detailModal && !detailModal.classList.contains('hidden') && state.activeSpeciesId) {
+      const activeSp = state.species.find((s) => s.id === state.activeSpeciesId);
+      if (activeSp) renderDetailModal(activeSp);
     }
     renderCommonCatManager();
   }
@@ -5392,16 +5416,33 @@
     }
   }
 
+  let ccmDeleteArmTimer = null;
   function deleteCommonCategoryItem(targetId) {
     const kind = state.commonCatManager.activeKind;
     const marineGroup = state.commonCatManager.activeMarineGroup;
     const usedCount = countSpeciesUsingCommonCategory(kind, targetId);
     const kindWord = kind === 'habitat' ? '生息場所' : '形';
-    const msg =
-      usedCount > 0
-        ? `${kindWord}「${targetId}」を候補リストから削除しますか？\n（すでにこの${kindWord}が設定されている生き物 ${usedCount}件のデータ自体はそのまま残ります）`
-        : `${kindWord}「${targetId}」を削除しますか？`;
-    if (!window.confirm(msg)) return;
+
+    if (state.commonCatManager.armedDeleteId !== targetId) {
+      state.commonCatManager.armedDeleteId = targetId;
+      clearTimeout(ccmDeleteArmTimer);
+      ccmDeleteArmTimer = setTimeout(() => {
+        if (state.commonCatManager.armedDeleteId === targetId) {
+          state.commonCatManager.armedDeleteId = null;
+          renderCommonCatManager();
+        }
+      }, 3500);
+      renderCommonCatManager();
+      showToast(
+        usedCount > 0
+          ? `もう一度「削除?」を押すと「${targetId}」を候補から削除します（設定済みの ${usedCount}種は維持）`
+          : `もう一度「削除?」を押すと「${targetId}」を削除します`
+      );
+      return;
+    }
+
+    clearTimeout(ccmDeleteArmTimer);
+    state.commonCatManager.armedDeleteId = null;
 
     const list = getCommonCatTargetList(kind, marineGroup).filter((item) => item.id !== targetId);
     setCommonCatTargetList(list, kind, marineGroup);
@@ -5630,6 +5671,7 @@
         }
 
         const canReorder = !isFiltering;
+        const isDeleteArmed = state.commonCatManager.armedDeleteId === item.id;
         return `
           <div class="ccm-item" draggable="${canReorder ? 'true' : 'false'}" data-ccm-index="${index}" data-ccm-id="${escapeHtml(item.id)}">
             <span class="ccm-drag-handle ${canReorder ? '' : 'is-disabled'}" title="ドラッグして並べ替え" aria-hidden="true">⋮⋮</span>
@@ -5645,7 +5687,7 @@
               <button type="button" class="ccm-mini-btn" data-ccm-move-up="${index}" title="1つ上へ" aria-label="1つ上へ" ${!canReorder || index === 0 ? 'disabled' : ''}>↑</button>
               <button type="button" class="ccm-mini-btn" data-ccm-move-down="${index}" title="1つ下へ" aria-label="1つ下へ" ${!canReorder || index === fullList.length - 1 ? 'disabled' : ''}>↓</button>
               <button type="button" class="ccm-mini-btn" data-ccm-start-edit="${escapeHtml(item.id)}" title="名前・順番を変更">編集</button>
-              <button type="button" class="ccm-mini-btn is-danger" data-ccm-delete="${escapeHtml(item.id)}" title="削除" aria-label="削除">✕</button>
+              <button type="button" class="ccm-mini-btn is-danger ${isDeleteArmed ? 'is-armed' : ''}" data-ccm-delete="${escapeHtml(item.id)}" title="${isDeleteArmed ? 'もう一度押すと削除します' : '削除'}" aria-label="削除">${isDeleteArmed ? '削除?' : '✕'}</button>
             </div>
           </div>
         `;
@@ -7697,19 +7739,25 @@
       }
       if (remote.length > 0) {
         const localCommonBySlug = new Map(
-          state.species.filter((s) => s.commonCategory).map((s) => [s.id, s.commonCategory])
+          state.species.map((s) => [s.id, typeof s.commonCategory === 'string' ? s.commonCategory : ''])
         );
         const localHabitatsBySlug = new Map(
           state.species
-            .filter((s) => Array.isArray(s.habitatPlaces) && s.habitatPlaces.length > 0)
+            .filter((s) => Array.isArray(s.habitatPlaces))
             .map((s) => [s.id, s.habitatPlaces])
         );
         state.species = remote.map((r) =>
           normalizeSpeciesItem({
             ...r,
-            commonCategory: r.commonCategory || localCommonBySlug.get(r.id) || getDefaultCommonCategory(r),
+            commonCategory:
+              r.commonCategory ||
+              (localCommonBySlug.has(r.id) ? localCommonBySlug.get(r.id) : getDefaultCommonCategory(r)),
             habitatPlaces:
-              r.habitatPlaces !== undefined ? r.habitatPlaces : localHabitatsBySlug.get(r.id)
+              r.habitatPlaces !== undefined
+                ? r.habitatPlaces
+                : localHabitatsBySlug.has(r.id)
+                ? localHabitatsBySlug.get(r.id)
+                : undefined
           })
         );
         const dbMigratedKey = `${KEYS.marineTaxonomyMigrated}_db`;
