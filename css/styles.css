@@ -4434,6 +4434,23 @@ body:not([data-admin="true"]) .admin-only {
   text-decoration: line-through;
 }
 
+.bulk-edit-inline-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bulk-edit-inline-add .input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.84rem;
+}
+
+.bulk-edit-inline-add .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 /* ==========================================================================
    v5.3: Scientific Name Search Candidate Picker (学名検索候補リスト)
    ========================================================================== */

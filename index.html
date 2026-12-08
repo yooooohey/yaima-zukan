@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v5.12 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v5.13 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v5.12</span>
+        <span class="version-badge" data-app-version>v5.13</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v5.12</span>
+              <span class="version-badge" data-app-version>v5.13</span>
               <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -257,7 +257,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v5.12</span>
+        <span class="version-badge" data-app-version>v5.13</span>
         <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -1106,6 +1106,10 @@
                   <option value="動物">動物</option>
                   <option value="鳥">鳥</option>
                 </select>
+                <div class="bulk-edit-inline-add">
+                  <input type="text" id="bulk-edit-new-kind" class="input" placeholder="新しい種類を追加（例: 両生類）" autocomplete="off" />
+                  <button type="button" id="bulk-edit-add-kind-btn" class="btn btn-sm">+ 追加</button>
+                </div>
               </div>
               <div class="field-stack" id="bulk-edit-category-wrap">
                 <label class="field-label" for="bulk-edit-category">分類（水生生物）</label>
@@ -1115,13 +1119,16 @@
 
             <div class="field-stack" id="bulk-edit-common-wrap">
               <div class="filter-label-row">
-                <label class="field-label" for="bulk-edit-common-category">形（空欄なら変更しない）</label>
+                <label class="field-label" for="bulk-edit-common-category">形（空欄なら変更しない・新規入力可）</label>
                 <label class="bulk-enrich-check-pill" style="padding:2px 8px;font-size:0.74rem;">
                   <input type="checkbox" id="bulk-edit-clear-common" />
                   <span>形を空欄にする</span>
                 </label>
               </div>
-              <input type="text" id="bulk-edit-common-category" class="input" placeholder="例: スズメダイ / チョウ / ネコ・ケモノ など" autocomplete="off" />
+              <div class="bulk-edit-inline-add">
+                <input type="text" id="bulk-edit-common-category" class="input" placeholder="例: スズメダイ / チョウ / 新しい形を入力" autocomplete="off" />
+                <button type="button" id="bulk-edit-add-common-btn" class="btn btn-sm">+ 新規追加</button>
+              </div>
               <div id="bulk-edit-common-presets" class="common-cat-presets" aria-label="形の候補"></div>
             </div>
           </div>
@@ -1132,7 +1139,11 @@
           <div class="bulk-edit-section-title">生息場所の一括編集（複数選択可）</div>
 
           <div class="field-stack">
-            <label class="field-label">追加する生息場所（タップで複数選択）</label>
+            <label class="field-label" for="bulk-edit-new-habitat">追加する生息場所（新規追加・またはタップで複数選択）</label>
+            <div class="bulk-edit-inline-add">
+              <input type="text" id="bulk-edit-new-habitat" class="input" placeholder="新しい生息場所を追加（例: 潮だまり・カンマ区切り可）" autocomplete="off" />
+              <button type="button" id="bulk-edit-add-habitat-btn" class="btn btn-sm">+ 追加</button>
+            </div>
             <div id="bulk-edit-add-habitat-chips" class="bulk-edit-tag-chips" aria-label="追加する生息場所の選択"></div>
           </div>
 
@@ -1147,9 +1158,12 @@
           <div class="bulk-edit-section-title">タグの一括編集</div>
 
           <div class="field-stack">
-            <label class="field-label" for="bulk-edit-add-tags">タグを追加（カンマまたはスペース区切り）</label>
-            <input type="text" id="bulk-edit-add-tags" class="input" placeholder="例: 石垣島, サンゴ礁, 絶滅危惧種" autocomplete="off" />
-            <div id="bulk-edit-add-tag-suggestions" class="bulk-edit-tag-chips" aria-label="既存タグ候補"></div>
+            <label class="field-label" for="bulk-edit-add-tags">タグを追加（新規入力OK・カンマまたはスペース区切り）</label>
+            <div class="bulk-edit-inline-add">
+              <input type="text" id="bulk-edit-add-tags" class="input" placeholder="例: 石垣島, サンゴ礁, 絶滅危惧種" autocomplete="off" />
+              <button type="button" id="bulk-edit-add-tag-btn" class="btn btn-sm">+ 追加</button>
+            </div>
+            <div id="bulk-edit-add-tag-suggestions" class="bulk-edit-tag-chips" aria-label="追加するタグの選択"></div>
           </div>
 
           <div class="field-stack" id="bulk-edit-remove-tags-wrap">
