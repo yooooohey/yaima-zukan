@@ -2252,8 +2252,10 @@ window.YAEYAMA_SERVICES = (function () {
         // 原索動物
         { cat: '原索動物', re: /\b(Tunicata|Urochordata|Ascidiacea|Thaliacea|Cephalochordata)\b|尾索動物|原索動物|ホヤ綱|ホヤ|サルパ/i, pick: () => 'ホヤ' },
 
-        // 魚類（29小分類 — 特異的な科・種を先に判定）
-        { cat: '魚類', re: /\b(Chondrichthyes|Elasmobranchii|Selachimorpha|Batoidea|Myliobatiformes|Carcharhiniformes|Orectolobiformes|Lamniformes|Squaliformes|Rajiformes|Torpediniformes|Mobulidae|Dasyatidae|Sphyrnidae|Muraenidae|Synodontidae|Ophichthidae|Congridae|Anguillidae|Muraenesocidae)\b|軟骨魚綱|サメ|ザメ|フカ|エイ|マンタ|カスベ|ウツボ|エソ|アナゴ|チンアナゴ|ウナギ|ハモ/i, pick: () => 'サメ・エイ・ウツボ・エソ' },
+        // 魚類（31分類 — 特異的な科・種を先に判定）
+        { cat: '魚類', re: /\b(Chondrichthyes|Elasmobranchii|Selachimorpha|Batoidea|Myliobatiformes|Carcharhiniformes|Carcharhinidae|Orectolobiformes|Lamniformes|Squaliformes|Rajiformes|Rhinopristiformes|Torpediniformes|Mobulidae|Dasyatidae|Sphyrnidae|Stegostomatidae|Rhincodontidae|Triaenodon|Galeocerdo|Stegostoma|Rhincodon|Taeniura|Himantura|Aetobatus|Mobula)\b|軟骨魚綱|サメ|ザメ|フカ|ブカ|エイ|マンタ|カスベ/i, pick: () => 'サメ・エイ' },
+        { cat: '魚類', re: /\b(Anguilliformes|Muraenidae|Ophichthidae|Congridae|Anguillidae|Muraenesocidae|Gymnothorax|Echidna|Rhinomuraena|Heteroconger|Gorgasia)\b|ウナギ目|ウツボ科|ウツボ|アナゴ|チンアナゴ|ニシキアナゴ|ウナギ|ハモ/i, pick: () => 'ウツボ' },
+        { cat: '魚類', re: /\b(Aulopiformes|Synodontidae|Synodus|Saurida|Trachinocephalus)\b|ヒメ目|エソ科|エソ/i, pick: () => 'エソ' },
         { cat: '魚類', re: /\b(Antennariidae|Lophiiformes|Lophiidae|Gobiesocidae)\b|アンコウ目|カエルアンコウ科|カエルアンコウ|イザリウオ|ウバウオ|アンコウ/i, pick: () => 'イザリウオ・ウバウオ' },
         { cat: '魚類', re: /\b(Holocentridae|Zeidae|Zeiformes)\b|イットウダイ科|マトウダイ科|イットウダイ|アカマツカサ|マツカサ|エビスダイ|マトウダイ/i, pick: () => 'イットウダイ・アカマツカサ・マトウダイ' },
         { cat: '魚類', re: /\b(Syngnathiformes|Syngnathidae|Pegasidae|Solenostomidae|Fistulariidae|Aulostomidae|Centriscidae)\b|ヨウジウオ科|ウミテング科|カミソリウオ科|ヤガラ科|ヘコアユ科|ウミテング|ヨウジウオ|タツノオトシゴ|シーホース|カミソリウオ|ニシキフウライウオ|ヤガラ|ヘコアユ/i, pick: () => 'ウミテング・ヨウジウオ' },
@@ -2460,15 +2462,15 @@ window.YAEYAMA_SERVICES = (function () {
   // 旧水生生物小分類（v4.x以前）→ 新中分類・新小分類の直接対応マップ
   const LEGACY_MARINE_COMMON_MAP = {
     // 魚類
-    サメ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
-    エイ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
-    カスベ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
-    エソ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
-    ウナギ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
-    アナゴ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
-    ハモ: { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
-    'サメ・エイ': { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
-    'ウツボ・アナゴ・ウナギ': { category: '魚類', commonCategory: 'サメ・エイ・ウツボ・エソ' },
+    サメ: { category: '魚類', commonCategory: 'サメ・エイ' },
+    エイ: { category: '魚類', commonCategory: 'サメ・エイ' },
+    カスベ: { category: '魚類', commonCategory: 'サメ・エイ' },
+    エソ: { category: '魚類', commonCategory: 'エソ' },
+    ウナギ: { category: '魚類', commonCategory: 'ウツボ' },
+    アナゴ: { category: '魚類', commonCategory: 'ウツボ' },
+    ハモ: { category: '魚類', commonCategory: 'ウツボ' },
+    'サメ・エイ': { category: '魚類', commonCategory: 'サメ・エイ' },
+    'ウツボ・アナゴ・ウナギ': { category: '魚類', commonCategory: 'ウツボ' },
     アンコウ: { category: '魚類', commonCategory: 'イザリウオ・ウバウオ' },
     カサゴ: { category: '魚類', commonCategory: 'カサゴ' },
     オコゼ: { category: '魚類', commonCategory: 'カサゴ' },
@@ -2579,15 +2581,13 @@ window.YAEYAMA_SERVICES = (function () {
   function isLegacyMarineSpecies(sp, taxonomy = window.YAEYAMA_TAXONOMY) {
     if (!sp || sp.realm !== 'marine') return false;
     const validCats = new Set((taxonomy?.marineCategories || []).map((c) => c.id));
-    const validPresets = new Set((taxonomy?.marineCommonCategories || []).map((p) => p.id));
     if (sp.category === '甲殻類' || (sp.category && !validCats.has(sp.category))) return true;
     const cc = String(sp.commonCategory || '').trim();
     if (!cc) return false;
-    // 旧「～の仲間」表記のみ移行対象にする
+    // 旧「～の仲間」表記や、分割対象の「サメ・エイ・ウツボ・エソ」のみ自動移行対象とする
+    // それ以外の手動設定・カスタム「形」は決して上書きしない
     if (/の仲間(?=$|（)/.test(cc)) return true;
-    // すでに現在の有効な「形」プリセットに一致していれば旧分類ではない（手動編集を保護）
-    if (validPresets.has(cc)) return false;
-    if (Object.prototype.hasOwnProperty.call(LEGACY_MARINE_COMMON_MAP, cc)) return true;
+    if (cc === 'サメ・エイ・ウツボ・エソ') return true;
     return false;
   }
 
@@ -2604,13 +2604,11 @@ window.YAEYAMA_SERVICES = (function () {
     const origCommon = String(sp.commonCategory || '').trim();
     const normalizedOrigCommon = origCommon.replace(/の仲間(?=$|（)/g, '');
 
-    // 0. すでに現行の有効な「分類」と「形」が設定されている場合はユーザーの手動編集を保護する
-    if (validCats.has(origCat) && normalizedOrigCommon && presetGroupById.has(normalizedOrigCommon)) {
-      const grp = presetGroupById.get(normalizedOrigCommon);
-      if (!grp || grp === origCat) {
-        const changed = normalizedOrigCommon !== origCommon;
-        return { category: origCat, commonCategory: normalizedOrigCommon, changed };
-      }
+    // 0. すでに現行の有効な「分類」と任意の「形」が設定されている場合はユーザーの手動編集を常に保護する
+    // （分割対象の「サメ・エイ・ウツボ・エソ」だけは自動分割へ通す）
+    if (validCats.has(origCat) && normalizedOrigCommon && normalizedOrigCommon !== 'サメ・エイ・ウツボ・エソ') {
+      const changed = normalizedOrigCommon !== origCommon;
+      return { category: origCat, commonCategory: normalizedOrigCommon, changed };
     }
 
     // 1. まず学名・生物学的分類・和名・基本情報から詳細ルールで判定（ブダイ／モンガラ／アイゴ／ウミトサカ／ヤギ等の細分化を優先）

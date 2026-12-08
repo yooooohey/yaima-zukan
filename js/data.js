@@ -5,7 +5,7 @@
 
 window.YAEYAMA_CONFIG = {
   appName: '八重山生き物図鑑',
-  version: '5.10',
+  version: '5.11',
   fixedPassword: '8800', // 変更不可・端末の初回起動時のみ要求
   defaultTheme: 'light',
   defaultFontSize: 'medium',
@@ -111,7 +111,9 @@ window.YAEYAMA_TAXONOMY = {
     ].map((name) => ({ id: name, label: name, group: '原索動物', parentCategory: '原索動物', hint: '原索動物' })),
     // 魚類
     ...[
-      'サメ・エイ・ウツボ・エソ',
+      'サメ・エイ',
+      'ウツボ',
+      'エソ',
       'イザリウオ・ウバウオ',
       'イットウダイ・アカマツカサ・マトウダイ',
       'ウミテング・ヨウジウオ',
@@ -237,7 +239,7 @@ window.YAEYAMA_INITIAL_SPECIES = [
     localName: 'カマンタ（沖縄方言）',
     realm: 'marine',
     category: '魚類',
-    commonCategory: 'サメ・エイ・ウツボ・エソ',
+    commonCategory: 'サメ・エイ',
     marineZone: 'ネクトン',
     size: '体盤幅 3.0〜4.5m（最大約5.5m）、体重 1〜1.5トン',
     taxonomy: {

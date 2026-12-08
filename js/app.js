@@ -336,8 +336,38 @@
     } catch {}
   }
 
+  function ensureCommonCategoryPresetExists(realm, category, commonCategory) {
+    const clean = String(commonCategory || '').trim();
+    if (!clean) return false;
+    if (realm === 'marine') {
+      if (!Array.isArray(TAXONOMY.marineCommonCategories)) TAXONOMY.marineCommonCategories = [];
+      if (TAXONOMY.marineCommonCategories.some((p) => p.id === clean)) return false;
+      const validGroups = (TAXONOMY.marineCategories || []).map((c) => c.id);
+      const grp = validGroups.includes(category) ? category : '魚類';
+      TAXONOMY.marineCommonCategories.push({
+        id: clean,
+        label: clean,
+        group: grp,
+        parentCategory: grp,
+        hint: grp
+      });
+      saveCommonCategoryPresets();
+      return true;
+    }
+    const kindKey = category || '動物';
+    if (!TAXONOMY.terrestrialCommonCategories) TAXONOMY.terrestrialCommonCategories = {};
+    if (!Array.isArray(TAXONOMY.terrestrialCommonCategories[kindKey])) {
+      TAXONOMY.terrestrialCommonCategories[kindKey] = [];
+    }
+    if (TAXONOMY.terrestrialCommonCategories[kindKey].some((p) => p.id === clean)) return false;
+    TAXONOMY.terrestrialCommonCategories[kindKey].push({ id: clean, label: clean, hint: '' });
+    saveCommonCategoryPresets();
+    return true;
+  }
+
   function applyCustomCommonCategories(data) {
-    if (!data || typeof data !== 'object') return;
+    if (!data || typeof data !== 'object') return false;
+    let migrated = false;
     if (Array.isArray(data.habitatPlaces)) {
       applyCustomHabitatPlaces(data.habitatPlaces);
     }
@@ -346,7 +376,18 @@
       const cleaned = [];
       data.marine.forEach((item) => {
         const norm = sanitizeCommonCategoryItem(item, true);
-        if (norm && !seen.has(norm.id)) {
+        if (!norm) return;
+        if (norm.id === 'サメ・エイ・ウツボ・エソ') {
+          migrated = true;
+          ['サメ・エイ', 'ウツボ', 'エソ'].forEach((splitName) => {
+            if (!seen.has(splitName)) {
+              seen.add(splitName);
+              cleaned.push({ id: splitName, label: splitName, group: '魚類', parentCategory: '魚類', hint: '魚類' });
+            }
+          });
+          return;
+        }
+        if (!seen.has(norm.id)) {
           seen.add(norm.id);
           cleaned.push(norm);
         }
@@ -372,6 +413,7 @@
         }
       });
     }
+    return migrated;
   }
 
   function exportCommonCategoriesSnapshot() {
@@ -406,7 +448,9 @@
         saveCommonCategoryPresets();
         return;
       }
-      applyCustomCommonCategories(parsed);
+      if (applyCustomCommonCategories(parsed)) {
+        saveCommonCategoryPresets();
+      }
     } catch {}
   }
 
@@ -3932,6 +3976,10 @@
       comments: existing ? existing.comments || [] : []
     });
 
+    if (payload.commonCategory) {
+      ensureCommonCategoryPresetExists(payload.realm, payload.category, payload.commonCategory);
+    }
+
     if (existing) {
       const idx = state.species.findIndex((s) => s.id === existing.id);
       state.species[idx] = payload;
@@ -7191,6 +7239,14 @@
         sp.tags = nextTags;
       }
     });
+
+    if (applyClass && !clearCommon && commonInputVal) {
+      ensureCommonCategoryPresetExists(
+        majorVal === 'marine' ? 'marine' : 'terrestrial',
+        majorVal === 'marine' ? (subCatVal || '魚類') : majorVal,
+        commonInputVal
+      );
+    }
 
     persistSpecies({ type: 'batch', speciesList: targets, includeRelations: false });
     closeBulkEditModal();
