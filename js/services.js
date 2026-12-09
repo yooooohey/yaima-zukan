@@ -1603,20 +1603,169 @@ window.YAEYAMA_SERVICES = (function () {
   // =========================================================================
   // 5b. 学名から空欄項目を一括補完（iNaturalist / Wikipedia / Commons / Google）
   // =========================================================================
-  const WIKI_FOREIGN_LANGS = [
-    { wiki: 'en', country: 'アメリカ・イギリス', language: '英語', langCode: 'en-US' },
-    { wiki: 'fr', country: 'フランス', language: 'フランス語', langCode: 'fr-FR' },
-    { wiki: 'es', country: 'スペイン', language: 'スペイン語', langCode: 'es-ES' },
-    { wiki: 'de', country: 'ドイツ', language: 'ドイツ語', langCode: 'de-DE' },
-    { wiki: 'it', country: 'イタリア', language: 'イタリア語', langCode: 'it-IT' },
-    { wiki: 'ru', country: 'ロシア', language: 'ロシア語', langCode: 'ru-RU' },
-    { wiki: 'pt', country: 'ポルトガル・ブラジル', language: 'ポルトガル語', langCode: 'pt-PT' },
-    { wiki: 'tr', country: 'トルコ', language: 'トルコ語', langCode: 'tr-TR' },
-    { wiki: 'ar', country: 'アラブ諸国', language: 'アラビア語', langCode: 'ar-SA' },
-    { wiki: 'hi', country: 'インド', language: 'ヒンディー語', langCode: 'hi-IN' },
-    { wiki: 'zh', country: '中国・台湾', language: '中国語', langCode: 'zh-CN' },
-    { wiki: 'ko', country: '韓国', language: '韓国語', langCode: 'ko-KR' }
+  const TARGET_FOREIGN_LANGS = [
+    {
+      code: 'en',
+      wiki: 'en',
+      country: 'アメリカ・イギリス',
+      language: '英語',
+      langCode: 'en-US',
+      inatLocales: ['en', 'en-us', 'en-gb', 'en-au', 'en-ca'],
+      lexicons: ['english']
+    },
+    {
+      code: 'fr',
+      wiki: 'fr',
+      country: 'フランス',
+      language: 'フランス語',
+      langCode: 'fr-FR',
+      inatLocales: ['fr', 'fr-fr', 'fr-ca'],
+      lexicons: ['french', 'français']
+    },
+    {
+      code: 'it',
+      wiki: 'it',
+      country: 'イタリア',
+      language: 'イタリア語',
+      langCode: 'it-IT',
+      inatLocales: ['it', 'it-it'],
+      lexicons: ['italian', 'italiano']
+    },
+    {
+      code: 'de',
+      wiki: 'de',
+      country: 'ドイツ',
+      language: 'ドイツ語',
+      langCode: 'de-DE',
+      inatLocales: ['de', 'de-de', 'de-at', 'de-ch'],
+      lexicons: ['german', 'deutsch']
+    },
+    {
+      code: 'ru',
+      wiki: 'ru',
+      country: 'ロシア',
+      language: 'ロシア語',
+      langCode: 'ru-RU',
+      inatLocales: ['ru', 'ru-ru'],
+      lexicons: ['russian', 'русский']
+    },
+    {
+      code: 'zh',
+      wiki: 'zh',
+      country: '中国・台湾',
+      language: '中国語',
+      langCode: 'zh-CN',
+      inatLocales: ['zh-cn', 'zh', 'zh-hans', 'zh-tw', 'zh-hant', 'zh-hk'],
+      lexicons: ['chinese (simplified)', 'chinese', 'chinese (traditional)', 'mandarin', '中文']
+    },
+    {
+      code: 'ko',
+      wiki: 'ko',
+      country: '韓国',
+      language: '韓国語',
+      langCode: 'ko-KR',
+      inatLocales: ['ko', 'ko-kr'],
+      lexicons: ['korean', '한국어']
+    },
+    {
+      code: 'pt',
+      wiki: 'pt',
+      country: 'ポルトガル・ブラジル',
+      language: 'ポルトガル語',
+      langCode: 'pt-PT',
+      inatLocales: ['pt', 'pt-pt', 'pt-br'],
+      lexicons: ['portuguese', 'portuguese (brazil)', 'português']
+    }
   ];
+  const WIKI_FOREIGN_LANGS = TARGET_FOREIGN_LANGS;
+
+  function extractINaturalistForeignNames(taxon, scientificName = '') {
+    if (!taxon || typeof taxon !== 'object') return [];
+    const sci = String(scientificName || taxon.name || '').trim();
+    const rawNames = Array.isArray(taxon.names) ? taxon.names : [];
+    const results = [];
+
+    TARGET_FOREIGN_LANGS.forEach((meta) => {
+      // 1. 英語は iNaturalist が算出した english_common_name を最優先（なければ names 配列から抽出）
+      if (meta.code === 'en' && taxon.english_common_name) {
+        const cleanEn = cleanWikiForeignTitle(taxon.english_common_name, sci);
+        if (cleanEn) {
+          results.push({
+            country: meta.country,
+            language: meta.language,
+            langCode: meta.langCode,
+            name: cleanEn
+          });
+          return;
+        }
+      }
+
+      const candidates = [];
+      rawNames.forEach((entry) => {
+        if (!entry || typeof entry !== 'object') return;
+        const lexicon = String(entry.lexicon || '').trim().toLowerCase();
+        if (lexicon === 'scientific names') return;
+
+        const locale = String(entry.locale || '').trim().toLowerCase().replace(/_/g, '-');
+        const localeMatches =
+          locale &&
+          (meta.inatLocales.includes(locale) || locale === meta.code || locale.startsWith(`${meta.code}-`));
+        const lexiconMatches = lexicon && meta.lexicons.includes(lexicon);
+        if (!localeMatches && !lexiconMatches) return;
+
+        const cleanedName = cleanWikiForeignTitle(entry.name, sci);
+        if (!cleanedName) return;
+
+        let score = 0;
+        if (entry.is_valid !== false) score += 1000;
+        if (locale && meta.inatLocales.includes(locale)) {
+          score += 300 - meta.inatLocales.indexOf(locale) * 15;
+        } else if (localeMatches) {
+          score += 200;
+        }
+        if (lexiconMatches) {
+          score += 120 - meta.lexicons.indexOf(lexicon) * 10;
+        }
+        const hasPlaceOverride = Array.isArray(entry.place_taxon_names) && entry.place_taxon_names.length > 0;
+        if (!hasPlaceOverride) score += 40;
+        const pos = Number.isFinite(Number(entry.position)) ? Number(entry.position) : 9999;
+        score -= Math.min(pos, 9999) * 0.01;
+
+        let resolvedLangCode = meta.langCode;
+        if (meta.code === 'zh') {
+          if (locale === 'zh-tw' || locale === 'zh-hant' || locale === 'zh-hk' || lexicon.includes('traditional')) {
+            resolvedLangCode = 'zh-TW';
+          } else {
+            resolvedLangCode = 'zh-CN';
+          }
+        } else if (meta.code === 'pt') {
+          if (locale === 'pt-br' || lexicon.includes('brazil')) {
+            resolvedLangCode = 'pt-BR';
+          } else {
+            resolvedLangCode = 'pt-PT';
+          }
+        }
+
+        candidates.push({
+          score,
+          pos,
+          item: {
+            country: meta.country,
+            language: meta.language,
+            langCode: resolvedLangCode,
+            name: cleanedName
+          }
+        });
+      });
+
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => b.score - a.score || a.pos - b.pos);
+        results.push(candidates[0].item);
+      }
+    });
+
+    return results;
+  }
 
   function cleanWikiForeignTitle(rawTitle, scientificName) {
     const cleaned = String(rawTitle || '')
@@ -1724,7 +1873,7 @@ window.YAEYAMA_SERVICES = (function () {
 
       if (taxon.id) {
         try {
-          const detailRes = await fetch(`https://api.inaturalist.org/v1/taxa/${taxon.id}?locale=ja`, {
+          const detailRes = await fetch(`https://api.inaturalist.org/v1/taxa/${taxon.id}?locale=ja&all_names=true`, {
             mode: 'cors',
             credentials: 'omit'
           });
@@ -1782,12 +1931,15 @@ window.YAEYAMA_SERVICES = (function () {
       }
 
       const rawSummary = String(taxon.wikipedia_summary || '').replace(/<[^>]+>/g, '').trim();
+      const resolvedSci = String(taxon.name || '').trim();
+      const foreignNames = extractINaturalistForeignNames(taxon, resolvedSci || sci);
 
       return {
         source: 'iNaturalist',
-        scientificName: String(taxon.name || '').trim(),
+        scientificName: resolvedSci,
         englishName: String(taxon.english_common_name || '').trim(),
         japaneseName: String(taxon.preferred_common_name || '').trim(),
+        foreignNames,
         iconicTaxonName: String(taxon.iconic_taxon_name || '').trim(),
         taxonomy,
         latinTaxonomy,
@@ -2526,7 +2678,7 @@ window.YAEYAMA_SERVICES = (function () {
     const existingLangCodes = new Set(
       (species.foreignNames || []).map((f) => String(f.langCode || inferLangCode(f.language, f.country)).split('-')[0].toLowerCase())
     );
-    const needsForeign = fields.foreignNames && existingLangCodes.size < WIKI_FOREIGN_LANGS.length;
+    const needsForeign = fields.foreignNames && TARGET_FOREIGN_LANGS.some((meta) => !existingLangCodes.has(meta.code));
     const needsBasic = fields.basicInfo && !String(species.basicInfo || '').trim();
     const needsSize = fields.size && !String(species.size || '').trim();
     const needsHabitat = fields.habitat && !String(species.habitat || '').trim();
@@ -2640,22 +2792,24 @@ window.YAEYAMA_SERVICES = (function () {
       }
     }
 
-    // 4. 外国語名（未登録言語のみ追加）
+    // 4. 外国語名（英語・フランス語・イタリア語・ドイツ語・ロシア語・中国語・韓国語・ポルトガル語をiNaturalist優先で取得し、未取得分のみWikipediaで補完）
     if (needsForeign) {
       const mergedForeign = Array.isArray(species.foreignNames) ? structuredClone(species.foreignNames) : [];
+      const targetCodeSet = new Set(TARGET_FOREIGN_LANGS.map((m) => m.code));
       let addedForeign = 0;
       const tryAddForeign = (entry, srcName) => {
         if (!entry || !entry.name) return;
         const shortCode = String(entry.langCode || inferLangCode(entry.language, entry.country)).split('-')[0].toLowerCase();
-        if (existingLangCodes.has(shortCode)) return;
+        if (!targetCodeSet.has(shortCode) || existingLangCodes.has(shortCode)) return;
         existingLangCodes.add(shortCode);
         mergedForeign.push(entry);
         addedForeign += 1;
         sourcesUsed.add(srcName);
       };
 
-      if (wiki?.foreignNames) {
-        wiki.foreignNames.forEach((f) => tryAddForeign(f, 'Wikipedia'));
+      // ① iNaturalist を最優先で取り込む（all_names=true から8言語を抽出）
+      if (Array.isArray(inat?.foreignNames)) {
+        inat.foreignNames.forEach((f) => tryAddForeign(f, 'iNaturalist'));
       }
       if (inat?.englishName) {
         const cleanEn = cleanWikiForeignTitle(inat.englishName, sci || patch.scientificName);
@@ -2665,6 +2819,10 @@ window.YAEYAMA_SERVICES = (function () {
             'iNaturalist'
           );
         }
+      }
+      // ② iNaturalist に未登録だった言語のみ Wikipedia から補完
+      if (Array.isArray(wiki?.foreignNames)) {
+        wiki.foreignNames.forEach((f) => tryAddForeign(f, 'Wikipedia'));
       }
       if (addedForeign > 0) {
         patch.foreignNames = mergedForeign;
@@ -4033,6 +4191,8 @@ window.YAEYAMA_SERVICES = (function () {
   }
 
   return {
+    TARGET_FOREIGN_LANGS,
+    extractINaturalistForeignNames,
     inferLangCode,
     speak,
     stopTts,

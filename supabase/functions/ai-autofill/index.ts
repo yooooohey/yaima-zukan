@@ -41,7 +41,7 @@ const SCHEMA_INSTRUCTION = `【厳格なルール】
   },
   "scientificName": "学名（ラテン語二名法）",
   "foreignNames": [
-    { "country": "国名", "language": "言語名", "langCode": "BCP-47言語コード(例: en-US, zh-TW, ko-KR)", "name": "外国語名" }
+    { "country": "国名", "language": "言語名（英語・フランス語・イタリア語・ドイツ語・ロシア語・中国語・韓国語・ポルトガル語）", "langCode": "BCP-47言語コード(en-US, fr-FR, it-IT, de-DE, ru-RU, zh-CN, ko-KR, pt-PT)", "name": "外国語名" }
   ],
   "basicInfo": "基本情報",
   "etymology": "命名由来",

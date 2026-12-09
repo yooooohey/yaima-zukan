@@ -5432,12 +5432,22 @@ body {
 /* --- 4. Desktop / PC Layout (>= 1024px) --- */
 @media (min-width: 1024px) {
   #search-drawer {
-    max-height: calc(100vh - 96px);
-    max-height: calc(100dvh - 96px);
+    top: calc(var(--app-header-height, 63px) + 16px);
+    max-height: calc(100vh - var(--app-header-height, 63px) - 32px);
+    max-height: calc(100dvh - var(--app-header-height, 63px) - 32px);
   }
 
   .kind-tabs-wrap {
-    margin-bottom: 14px;
+    position: sticky;
+    top: var(--app-header-height, 63px);
+    z-index: 30;
+    padding: 10px 0 10px;
+    margin-top: -10px;
+    margin-bottom: 12px;
+    background: color-mix(in srgb, var(--bg-page) 94%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid color-mix(in srgb, var(--border-hairline) 75%, transparent);
   }
 
   .modal-backdrop {

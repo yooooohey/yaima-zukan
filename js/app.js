@@ -4140,6 +4140,13 @@
   }
 
   function syncSearchSidebarLayout() {
+    const headerEl = document.querySelector('.app-header');
+    if (headerEl) {
+      const h = Math.round(headerEl.getBoundingClientRect().height || headerEl.offsetHeight || 63);
+      if (h > 0) {
+        document.documentElement.style.setProperty('--app-header-height', `${h}px`);
+      }
+    }
     const drawer = document.getElementById('search-drawer');
     const backdrop = document.getElementById('search-drawer-backdrop');
     if (!drawer) return;
@@ -6657,8 +6664,15 @@
     if (!String(sp.reading || '').trim()) missing.push('読み仮名');
     const missingTax = TAXONOMY.bioRanks.filter((r) => !String(sp.taxonomy?.[r.key] || '').trim());
     if (missingTax.length > 0) missing.push(`生物学的グループ(${missingTax.length}空)`);
-    if (!Array.isArray(sp.foreignNames) || sp.foreignNames.length < 4) {
-      missing.push(sp.foreignNames && sp.foreignNames.length > 0 ? `外国語名(${sp.foreignNames.length}言語)` : '外国語名');
+    const targetLangCodes = (SERVICES.TARGET_FOREIGN_LANGS || []).map((m) => m.code);
+    const existingLangCodes = new Set(
+      (Array.isArray(sp.foreignNames) ? sp.foreignNames : []).map((f) =>
+        String(f.langCode || SERVICES.inferLangCode(f.language, f.country)).split('-')[0].toLowerCase()
+      )
+    );
+    const matchedTargetCount = targetLangCodes.filter((c) => existingLangCodes.has(c)).length;
+    if (targetLangCodes.length > 0 && matchedTargetCount < targetLangCodes.length) {
+      missing.push(matchedTargetCount > 0 ? `外国語名(${matchedTargetCount}/${targetLangCodes.length}言語)` : '外国語名');
     }
     if (!String(sp.basicInfo || '').trim()) missing.push('基本情報');
     if (!String(sp.size || '').trim()) missing.push('サイズ');
