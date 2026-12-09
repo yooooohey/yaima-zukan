@@ -496,9 +496,48 @@
     };
   }
 
-  function saveCommonCategoryPresets() {
+  let appSettingsPushTimer = null;
+  let appSettingsPendingFlags = { categories: false, thumbnails: false };
+  let appSettingsMissingWarned = false;
+
+  async function pushAppSettingsToCloudNow({ categories = true, thumbnails = true, silent = false } = {}) {
+    if (!state.adminMode || !state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
+      return { ok: false, skipped: true };
+    }
+    if (typeof SERVICES.pushAppSettingsToSupabase !== 'function') {
+      return { ok: false, skipped: true };
+    }
+    const entries = {};
+    if (categories) entries.common_categories = exportCommonCategoriesSnapshot();
+    if (thumbnails) entries.category_thumbnails = state.categoryThumbnails || {};
+    const res = await SERVICES.pushAppSettingsToSupabase(entries, state.settings);
+    if (res?.missingTable && !appSettingsMissingWarned && !silent) {
+      appSettingsMissingWarned = true;
+      showToast('Supabaseに app_settings テーブルが未作成です（schema.sql を実行すると種類・形・サムネイルも同期されます）');
+    }
+    return res;
+  }
+
+  function schedulePushAppSettingsToCloud({ categories = false, thumbnails = false } = {}) {
+    if (!state.adminMode || !state.settings.supabaseUrl || !state.settings.supabaseAnonKey) return;
+    if (categories) appSettingsPendingFlags.categories = true;
+    if (thumbnails) appSettingsPendingFlags.thumbnails = true;
+    if (appSettingsPushTimer) clearTimeout(appSettingsPushTimer);
+    appSettingsPushTimer = setTimeout(async () => {
+      appSettingsPushTimer = null;
+      const flags = { ...appSettingsPendingFlags };
+      appSettingsPendingFlags = { categories: false, thumbnails: false };
+      if (!flags.categories && !flags.thumbnails) return;
+      await pushAppSettingsToCloudNow(flags);
+    }, 350);
+  }
+
+  function saveCommonCategoryPresets(options = {}) {
     safeStorageSet(KEYS.commonCategories, JSON.stringify(exportCommonCategoriesSnapshot()));
     saveHabitatPlacePresets();
+    if (!options.skipCloud) {
+      schedulePushAppSettingsToCloud({ categories: true });
+    }
   }
 
   function loadCommonCategoryPresets() {
@@ -515,8 +554,11 @@
     syncKindSelectOptions();
   }
 
-  function saveCategoryThumbnails() {
+  function saveCategoryThumbnails(options = {}) {
     safeStorageSet(KEYS.categoryThumbnails, JSON.stringify(state.categoryThumbnails || {}));
+    if (!options.skipCloud) {
+      schedulePushAppSettingsToCloud({ thumbnails: true });
+    }
   }
 
   function loadCategoryThumbnails() {
@@ -547,7 +589,7 @@
           }
         });
         state.categoryThumbnails = cleaned;
-        if (migrated) saveCategoryThumbnails();
+        if (migrated) saveCategoryThumbnails({ skipCloud: true });
       }
     } catch {
       state.categoryThumbnails = {};
@@ -4400,9 +4442,12 @@
         }
         setSyncStatus('DB同期中...', 'busy');
         try {
-          const count = await SERVICES.syncPushToSupabase(state.species, state.settings);
+          const [count] = await Promise.all([
+            SERVICES.syncPushToSupabase(state.species, state.settings),
+            pushAppSettingsToCloudNow({ categories: true, thumbnails: true })
+          ]);
           setSyncStatus('DB自動同期済', 'ok');
-          showToast(`Supabase DB へ ${count} 種を同期保存しました`);
+          showToast(`Supabase DB へ ${count} 種と分類・サムネイル設定を同期保存しました`);
         } catch (err) {
           setSyncStatus('DB未同期（端末保存済）', 'warn');
           showToast(`同期失敗: ${err?.message || '接続エラー'}`);
@@ -4572,9 +4617,12 @@
       }
       setSyncStatus('DB同期中...', 'busy');
       try {
-        const count = await SERVICES.syncPushToSupabase(state.species, state.settings);
+        const [count] = await Promise.all([
+          SERVICES.syncPushToSupabase(state.species, state.settings),
+          pushAppSettingsToCloudNow({ categories: true, thumbnails: true })
+        ]);
         setSyncStatus('DB自動同期済', 'ok');
-        showToast(`Supabase DB へ ${count} 種を同期しました`);
+        showToast(`Supabase DB へ ${count} 種と分類・サムネイル設定を同期しました`);
       } catch (err) {
         setSyncStatus('DB未同期', 'warn');
         showToast(`同期失敗: ${err?.message || '接続エラー'}`);
@@ -4741,10 +4789,13 @@
       fb.textContent = 'Supabase DBへ同期中...';
       fb.className = 'form-feedback';
       try {
-        const count = await SERVICES.syncPushToSupabase(state.species, state.settings);
-        fb.textContent = `${count}種のデータをSupabaseへ同期しました。`;
+        const [count] = await Promise.all([
+          SERVICES.syncPushToSupabase(state.species, state.settings),
+          pushAppSettingsToCloudNow({ categories: true, thumbnails: true })
+        ]);
+        fb.textContent = `${count}種のデータと分類・サムネイル設定をSupabaseへ同期しました。`;
         fb.className = 'form-feedback ok';
-        showToast(`Supabaseへ${count}種を同期しました`);
+        showToast(`Supabaseへ${count}種と分類・サムネイル設定を同期しました`);
       } catch (err) {
         fb.textContent = err.message;
         fb.className = 'form-feedback err';
@@ -8939,9 +8990,11 @@
       if (meta.commonCategories && typeof meta.commonCategories === 'object') {
         applyCustomCommonCategories(meta.commonCategories);
         syncKindSelectOptions();
+        saveCommonCategoryPresets({ skipCloud: true });
       }
       if (meta.categoryThumbnails && typeof meta.categoryThumbnails === 'object') {
-        state.categoryThumbnails = { ...state.categoryThumbnails, ...meta.categoryThumbnails };
+        state.categoryThumbnails = { ...meta.categoryThumbnails };
+        saveCategoryThumbnails({ skipCloud: true });
       }
       state.species = list.map(normalizeSpeciesItem);
       safeStorageSet(KEYS.species, JSON.stringify(state.species));
@@ -8965,11 +9018,17 @@
     const envCfg = window.YAEYAMA_ENV_CONFIG || {};
     if (envCfg.supabaseUrl && envCfg.supabaseAnonKey) {
       try {
-        const remote = await SERVICES.pullAllFromSupabase({
+        const directSettings = {
           supabaseUrl: envCfg.supabaseUrl,
           supabaseAnonKey: envCfg.supabaseAnonKey
-        });
-        if (Array.isArray(remote) && applyCatalogPayload(remote, {}, '公開図鑑（最新DB同期済）', 'ok')) {
+        };
+        const [remote, remoteMeta] = await Promise.all([
+          SERVICES.pullAllFromSupabase(directSettings),
+          typeof SERVICES.pullAppSettingsFromSupabase === 'function'
+            ? SERVICES.pullAppSettingsFromSupabase(directSettings)
+            : Promise.resolve(null)
+        ]);
+        if (Array.isArray(remote) && applyCatalogPayload(remote, remoteMeta || {}, '公開図鑑（最新DB同期済）', 'ok')) {
           return;
         }
       } catch {
@@ -9002,11 +9061,45 @@
     }
     setSyncStatus('DB確認中...', 'busy');
     try {
-      const remote = await SERVICES.pullAllFromSupabase(state.settings);
+      const [remote, remoteSettings] = await Promise.all([
+        SERVICES.pullAllFromSupabase(state.settings),
+        typeof SERVICES.pullAppSettingsFromSupabase === 'function'
+          ? SERVICES.pullAppSettingsFromSupabase(state.settings)
+          : Promise.resolve(null)
+      ]);
       if (remote === null) {
         setSyncStatus('DB未接続（端末保存）', 'warn');
         return;
       }
+
+      // 種類・生息場所・形プリセット & カテゴリサムネイルの同期
+      let settingsApplied = false;
+      if (remoteSettings && !remoteSettings.missingTable) {
+        const seedNeeded = { categories: false, thumbnails: false };
+        if (remoteSettings.commonCategories) {
+          applyCustomCommonCategories(remoteSettings.commonCategories);
+          syncKindSelectOptions();
+          saveCommonCategoryPresets({ skipCloud: true });
+          settingsApplied = true;
+        } else {
+          seedNeeded.categories = true;
+        }
+        if (remoteSettings.categoryThumbnails) {
+          state.categoryThumbnails = { ...remoteSettings.categoryThumbnails };
+          saveCategoryThumbnails({ skipCloud: true });
+          settingsApplied = true;
+        } else if (Object.keys(state.categoryThumbnails || {}).length > 0) {
+          seedNeeded.thumbnails = true;
+        }
+        if (seedNeeded.categories || seedNeeded.thumbnails) {
+          pushAppSettingsToCloudNow({
+            categories: seedNeeded.categories,
+            thumbnails: seedNeeded.thumbnails,
+            silent: true
+          }).catch(() => {});
+        }
+      }
+
       if (remote.length > 0) {
         const localCommonBySlug = new Map(
           state.species.map((s) => [s.id, typeof s.commonCategory === 'string' ? s.commonCategory : ''])
@@ -9037,6 +9130,8 @@
       } else {
         // DBが空の場合は初期データを自動同期
         await SERVICES.syncPushToSupabase(state.species, state.settings);
+        await pushAppSettingsToCloudNow({ categories: true, thumbnails: true, silent: true });
+        if (settingsApplied) renderAll();
         setSyncStatus('DB自動同期済', 'ok');
       }
     } catch {

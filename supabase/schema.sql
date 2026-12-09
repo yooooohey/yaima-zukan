@@ -106,23 +106,38 @@ create trigger trg_species_updated_at
   before update on public.species
   for each row execute function public.set_updated_at();
 
+-- 4. 図鑑アプリ共通設定テーブル（種類・生息場所・形プリセット & カテゴリサムネイルのクラウド同期）
+create table if not exists public.app_settings (
+  key text primary key,
+  value jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_app_settings_updated_at on public.app_settings;
+create trigger trg_app_settings_updated_at
+  before update on public.app_settings
+  for each row execute function public.set_updated_at();
+
 -- Row Level Security（必要に応じて認証ルールを調整してください）
 alter table public.species enable row level security;
 alter table public.species_media enable row level security;
 alter table public.species_comments enable row level security;
+alter table public.app_settings enable row level security;
 
 -- 初期運用用ポリシー（再実行してもエラーにならないよう既存ポリシーを削除してから作成）
 drop policy if exists "species_public_all" on public.species;
 drop policy if exists "species_media_public_all" on public.species_media;
 drop policy if exists "species_comments_public_all" on public.species_comments;
+drop policy if exists "app_settings_public_all" on public.app_settings;
 
 create policy "species_public_all" on public.species for all using (true) with check (true);
 create policy "species_media_public_all" on public.species_media for all using (true) with check (true);
 create policy "species_comments_public_all" on public.species_comments for all using (true) with check (true);
+create policy "app_settings_public_all" on public.app_settings for all using (true) with check (true);
 
 -- PostgREST (anon / authenticated) へのテーブル権限付与とスキーマキャッシュ即時リロード
 grant usage on schema public to anon, authenticated;
-grant all on table public.species, public.species_media, public.species_comments to anon, authenticated;
+grant all on table public.species, public.species_media, public.species_comments, public.app_settings to anon, authenticated;
 notify pgrst, 'reload schema';
 
 -- 将来の Supabase Storage 移行用バケット定義（必要に応じて有効化）

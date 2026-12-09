@@ -983,6 +983,83 @@ window.YAEYAMA_SERVICES = (function () {
     }
   }
 
+  let supabaseAppSettingsTableMissing = false;
+
+  function isSupabaseAppSettingsTableMissing() {
+    return supabaseAppSettingsTableMissing;
+  }
+
+  async function pullAppSettingsFromSupabase(settings) {
+    if (!isSupabaseReady(settings)) return null;
+    const base = settings.supabaseUrl.replace(/\/+$/, '');
+    const headers = getSupabaseHeaders(settings);
+    try {
+      const res = await fetch(`${base}/rest/v1/app_settings?select=key,value`, { headers });
+      if (res.status === 404) {
+        supabaseAppSettingsTableMissing = true;
+        return { missingTable: true, commonCategories: null, categoryThumbnails: null };
+      }
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        if (/PGRST205|42P01|app_settings/i.test(text)) {
+          supabaseAppSettingsTableMissing = true;
+          return { missingTable: true, commonCategories: null, categoryThumbnails: null };
+        }
+        return null;
+      }
+      supabaseAppSettingsTableMissing = false;
+      const rows = await res.json();
+      const map = {};
+      if (Array.isArray(rows)) {
+        rows.forEach((row) => {
+          if (row?.key && row.value !== undefined) map[row.key] = row.value;
+        });
+      }
+      return {
+        missingTable: false,
+        commonCategories: map.common_categories && typeof map.common_categories === 'object' ? map.common_categories : null,
+        categoryThumbnails:
+          map.category_thumbnails && typeof map.category_thumbnails === 'object' ? map.category_thumbnails : null
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async function pushAppSettingsToSupabase(entries, settings) {
+    if (!isSupabaseReady(settings)) return { ok: false, skipped: true };
+    if (!entries || typeof entries !== 'object') return { ok: true, count: 0 };
+    const rows = Object.entries(entries)
+      .filter(([k, v]) => k && v !== undefined && v !== null)
+      .map(([key, value]) => ({ key, value }));
+    if (rows.length === 0) return { ok: true, count: 0 };
+
+    const base = settings.supabaseUrl.replace(/\/+$/, '');
+    const headers = {
+      ...getSupabaseHeaders(settings),
+      Prefer: 'resolution=merge-duplicates,return=minimal'
+    };
+    try {
+      const res = await fetch(`${base}/rest/v1/app_settings?on_conflict=key`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(rows)
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        if (res.status === 404 || /PGRST205|42P01|app_settings/i.test(text)) {
+          supabaseAppSettingsTableMissing = true;
+          return { ok: false, missingTable: true };
+        }
+        throw new Error(`設定同期エラー (${res.status}): ${text.slice(0, 140)}`);
+      }
+      supabaseAppSettingsTableMissing = false;
+      return { ok: true, count: rows.length };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  }
+
   // =========================================================================
   // 4. AI自動入力サービス（Supabase Edge Function -> Gemini / 不明項目は必ず空白）
   // =========================================================================
@@ -4270,6 +4347,9 @@ window.YAEYAMA_SERVICES = (function () {
     syncPushToSupabase,
     pullAllFromSupabase,
     fetchPublicCatalogFromEndpoint,
+    pullAppSettingsFromSupabase,
+    pushAppSettingsToSupabase,
+    isSupabaseAppSettingsTableMissing,
     getSupabaseMissingColumns,
     autofillSpeciesByName,
     searchScientificNameCandidates,

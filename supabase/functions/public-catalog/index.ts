@@ -143,6 +143,27 @@ serve(async (req) => {
       });
     }
 
+    // app_settings（種類・生息場所・形・サムネイル設定）も並列取得（未作成でもエラーにしない）
+    const settingsPromise = fetch(`${supabaseUrl}/rest/v1/app_settings?select=key,value`, {
+      headers: {
+        apikey: apiKey,
+        Authorization: `Bearer ${apiKey}`
+      }
+    })
+      .then(async (res) => {
+        if (!res.ok) return {};
+        const rows = (await res.json()) as Array<{ key?: string; value?: unknown }>;
+        if (!Array.isArray(rows)) return {};
+        const map: Record<string, unknown> = {};
+        rows.forEach((row) => {
+          if (row?.key && row.value !== undefined) {
+            map[row.key] = row.value;
+          }
+        });
+        return map;
+      })
+      .catch(() => ({} as Record<string, unknown>));
+
     const allRows: RawSpeciesRow[] = [];
     for (let page = 0; page < MAX_PAGES; page++) {
       const from = page * PAGE_SIZE;
@@ -174,6 +195,7 @@ serve(async (req) => {
       if (chunk.length < PAGE_SIZE) break;
     }
 
+    const settingsMap = await settingsPromise;
     const species = allRows.map(mapSpeciesRow);
 
     return new Response(
@@ -182,6 +204,8 @@ serve(async (req) => {
         source: 'supabase-edge-readonly',
         fetchedAt: new Date().toISOString(),
         count: species.length,
+        commonCategories: settingsMap.common_categories || null,
+        categoryThumbnails: settingsMap.category_thumbnails || null,
         species
       }),
       {
