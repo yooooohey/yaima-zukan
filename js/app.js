@@ -152,6 +152,7 @@
     bulkEdit: {
       selectMode: false,
       selectedIds: new Set(),
+      contextMajor: 'marine',
       addHabitats: new Set(),
       removeHabitats: new Set(),
       addTags: new Set(),
@@ -396,11 +397,15 @@
     const bulkMajorSel = document.getElementById('bulk-edit-major');
     if (bulkMajorSel) {
       const prev = bulkMajorSel.value;
-      bulkMajorSel.innerHTML = kinds
-        .map((k) => `<option value="${escapeHtml(k.id)}">${escapeHtml(k.label)}</option>`)
-        .join('');
-      if (prev && kinds.some((k) => k.id === prev)) {
+      const keepLabel = bulkMajorSel.dataset.keepLabel || '— 変更しない —';
+      bulkMajorSel.innerHTML = [
+        `<option value="">${escapeHtml(keepLabel)}</option>`,
+        ...kinds.map((k) => `<option value="${escapeHtml(k.id)}">${escapeHtml(k.label)}</option>`)
+      ].join('');
+      if (prev === '' || kinds.some((k) => k.id === prev)) {
         bulkMajorSel.value = prev;
+      } else {
+        bulkMajorSel.value = '';
       }
     }
   }
@@ -7501,8 +7506,14 @@
     renderSpeciesGrid();
   }
 
+  function getBulkEditEffectiveMajor() {
+    const selected = document.getElementById('bulk-edit-major')?.value || '';
+    if (selected) return selected;
+    return state.bulkEdit.contextMajor || 'marine';
+  }
+
   function renderBulkEditCommonPresets() {
-    const majorVal = document.getElementById('bulk-edit-major')?.value || 'marine';
+    const majorVal = getBulkEditEffectiveMajor();
     const presetsBox = document.getElementById('bulk-edit-common-presets');
     const inputEl = document.getElementById('bulk-edit-common-category');
     const clearCheck = document.getElementById('bulk-edit-clear-common');
@@ -7585,15 +7596,18 @@
   }
 
   function populateBulkEditCategories(majorVal, selectedVal = '') {
-    const isAquatic = majorVal === 'marine';
+    const effectiveMajor = majorVal || state.bulkEdit.contextMajor || 'marine';
+    const targets = getSelectedBulkEditTargets();
+    const hasMarineTarget = targets.some((s) => s.realm === 'marine');
+    const showAquaticCat = majorVal ? majorVal === 'marine' : effectiveMajor === 'marine' || hasMarineTarget;
     const catWrap = document.getElementById('bulk-edit-category-wrap');
     const select = document.getElementById('bulk-edit-category');
     const commonWrap = document.getElementById('bulk-edit-common-wrap');
 
-    if (catWrap) catWrap.classList.toggle('hidden', !isAquatic);
+    if (catWrap) catWrap.classList.toggle('hidden', !showAquaticCat);
     if (commonWrap) commonWrap.classList.remove('hidden');
 
-    if (select && isAquatic) {
+    if (select && showAquaticCat) {
       const cats = TAXONOMY.marineCategories || [];
       select.innerHTML = [
         '<option value="">— 変更しない —</option>',
@@ -7729,11 +7743,6 @@
       renderFilterChips();
     }
 
-    const applyCheck = document.getElementById('bulk-edit-apply-class');
-    if (applyCheck && !applyCheck.checked) {
-      applyCheck.checked = true;
-      document.getElementById('bulk-edit-class-fields')?.classList.remove('hidden');
-    }
     if (majorSelect) {
       majorSelect.value = targetId;
       populateBulkEditCategories(targetId, '');
@@ -7748,7 +7757,7 @@
   function addCommonCategoryFromBulkEdit(options = {}) {
     const inputEl = document.getElementById('bulk-edit-common-category');
     const clearCheck = document.getElementById('bulk-edit-clear-common');
-    const majorVal = document.getElementById('bulk-edit-major')?.value || 'marine';
+    const majorVal = getBulkEditEffectiveMajor();
     const clean = (inputEl?.value || '').trim();
     if (!clean) {
       if (!options.silent) inputEl?.focus();
@@ -7930,20 +7939,29 @@
         (rest > 0 ? `<span class="bulk-edit-target-pill">他 ${rest}種</span>` : '');
     }
 
-    const applyClassCheck = document.getElementById('bulk-edit-apply-class');
-    const classFields = document.getElementById('bulk-edit-class-fields');
-    if (applyClassCheck) applyClassCheck.checked = false;
-    if (classFields) classFields.classList.add('hidden');
-
     const newKindInput = document.getElementById('bulk-edit-new-kind');
     if (newKindInput) newKindInput.value = '';
 
-    const firstKind = targets[0].realm === 'marine' ? 'marine' : targets[0].category || '動物';
+    const uniqueKinds = Array.from(
+      new Set(targets.map((s) => (s.realm === 'marine' ? 'marine' : s.category || '動物')))
+    );
+    const validKindIds = (TAXONOMY.kinds || []).map((k) => k.id);
+    const firstKind = uniqueKinds[0] && validKindIds.includes(uniqueKinds[0]) ? uniqueKinds[0] : 'marine';
+    state.bulkEdit.contextMajor = firstKind;
+
     const majorSelect = document.getElementById('bulk-edit-major');
     if (majorSelect) {
-      const validKindIds = (TAXONOMY.kinds || []).map((k) => k.id);
-      majorSelect.value = validKindIds.includes(firstKind) ? firstKind : 'marine';
-      populateBulkEditCategories(majorSelect.value, '');
+      const kindLabel =
+        uniqueKinds.length === 1
+          ? (TAXONOMY.kinds || []).find((k) => k.id === uniqueKinds[0])?.label || uniqueKinds[0]
+          : '';
+      majorSelect.dataset.keepLabel =
+        uniqueKinds.length === 1
+          ? `— 変更しない（現在: ${kindLabel}）—`
+          : '— 変更しない（現在の種類を維持）—';
+      syncKindSelectOptions();
+      majorSelect.value = '';
+      populateBulkEditCategories('', '');
     }
 
     const commonInput = document.getElementById('bulk-edit-common-category');
@@ -7968,9 +7986,12 @@
     renderBulkEditTagHelpers(targets);
 
     const submitBtn = document.getElementById('apply-bulk-edit-btn');
-    if (submitBtn) submitBtn.textContent = `選択した ${targets.length} 種に一括反映`;
+    if (submitBtn) submitBtn.textContent = `${targets.length}種に一括反映`;
 
-    document.getElementById('bulk-edit-modal')?.classList.remove('hidden');
+    const modalEl = document.getElementById('bulk-edit-modal');
+    const formEl = document.getElementById('bulk-edit-form');
+    modalEl?.classList.remove('hidden');
+    if (formEl) formEl.scrollTop = 0;
     document.body.style.overflow = 'hidden';
   }
 
@@ -7999,18 +8020,18 @@
     }
 
     // 入力欄に未確定の新規項目が残っていれば自動登録・反映に含める
-    const applyClass = Boolean(document.getElementById('bulk-edit-apply-class')?.checked);
-    if (applyClass && (document.getElementById('bulk-edit-new-kind')?.value || '').trim()) {
+    if ((document.getElementById('bulk-edit-new-kind')?.value || '').trim()) {
       addKindFromBulkEdit({ silent: true });
     }
     if ((document.getElementById('bulk-edit-new-habitat')?.value || '').trim()) {
       addHabitatFromBulkEdit({ silent: true });
     }
 
-    const majorVal = document.getElementById('bulk-edit-major')?.value || 'marine';
+    const majorVal = document.getElementById('bulk-edit-major')?.value || '';
     const subCatVal = document.getElementById('bulk-edit-category')?.value || '';
     const clearCommon = Boolean(document.getElementById('bulk-edit-clear-common')?.checked);
     const commonInputVal = (document.getElementById('bulk-edit-common-category')?.value || '').trim();
+    const hasClassChange = Boolean(majorVal || subCatVal || clearCommon || commonInputVal);
     const addHabitats = Array.from(state.bulkEdit.addHabitats);
     const removeHabSet = new Set(state.bulkEdit.removeHabitats);
     const addTags = Array.from(
@@ -8022,7 +8043,7 @@
     const removeSet = new Set(state.bulkEdit.removeTags);
 
     if (
-      !applyClass &&
+      !hasClassChange &&
       addHabitats.length === 0 &&
       removeHabSet.size === 0 &&
       addTags.length === 0 &&
@@ -8037,7 +8058,7 @@
     );
 
     targets.forEach((sp) => {
-      if (applyClass) {
+      if (hasClassChange) {
         if (majorVal === 'marine') {
           const wasTerrestrial = sp.realm !== 'marine';
           sp.realm = 'marine';
@@ -8067,7 +8088,7 @@
               sp.commonCategory = commonInputVal;
             }
           }
-        } else {
+        } else if (majorVal) {
           const prevMajor = sp.realm === 'marine' ? 'marine' : sp.category;
           const majorChanged = prevMajor !== majorVal;
           sp.realm = 'terrestrial';
@@ -8078,6 +8099,23 @@
             sp.commonCategory = commonInputVal;
           } else if (majorChanged) {
             sp.commonCategory = '';
+          }
+        } else {
+          // 種類は変更せず、分類または形のみ変更
+          let catChanged = false;
+          if (subCatVal && sp.realm === 'marine') {
+            catChanged = sp.category !== subCatVal;
+            sp.category = subCatVal;
+          }
+          if (clearCommon) {
+            sp.commonCategory = '';
+          } else if (commonInputVal) {
+            sp.commonCategory = commonInputVal;
+          } else if (catChanged && sp.commonCategory) {
+            const presetGrp = marinePresetGroupById.get(sp.commonCategory);
+            if (presetGrp && presetGrp !== subCatVal) {
+              sp.commonCategory = '';
+            }
           }
         }
       }
@@ -8099,12 +8137,26 @@
       }
     });
 
-    if (applyClass && !clearCommon && commonInputVal) {
-      ensureCommonCategoryPresetExists(
-        majorVal === 'marine' ? 'marine' : 'terrestrial',
-        majorVal === 'marine' ? resolveBulkEditMarineGroup(targets) : majorVal,
-        commonInputVal
-      );
+    if (!clearCommon && commonInputVal) {
+      if (majorVal) {
+        ensureCommonCategoryPresetExists(
+          majorVal === 'marine' ? 'marine' : 'terrestrial',
+          majorVal === 'marine' ? resolveBulkEditMarineGroup(targets) : majorVal,
+          commonInputVal
+        );
+      } else {
+        const seenKinds = new Set();
+        targets.forEach((sp) => {
+          const key = sp.realm === 'marine' ? `marine::${sp.category || '魚類'}` : `terrestrial::${sp.category || '動物'}`;
+          if (seenKinds.has(key)) return;
+          seenKinds.add(key);
+          ensureCommonCategoryPresetExists(
+            sp.realm === 'marine' ? 'marine' : 'terrestrial',
+            sp.realm === 'marine' ? (sp.category || '魚類') : (sp.category || '動物'),
+            commonInputVal
+          );
+        });
+      }
     }
 
     persistSpecies({ type: 'batch', speciesList: targets, includeRelations: false });
@@ -8114,7 +8166,9 @@
     renderAll();
 
     const summaryParts = [];
-    if (applyClass) summaryParts.push('種類・形変更');
+    if (majorVal) summaryParts.push('種類変更');
+    if (subCatVal) summaryParts.push('分類変更');
+    if (clearCommon || commonInputVal) summaryParts.push('形変更');
     if (addHabitats.length > 0) summaryParts.push(`生息場所+${addHabitats.length}`);
     if (removeHabSet.size > 0) summaryParts.push(`生息場所-${removeHabSet.size}`);
     if (addTags.length > 0) summaryParts.push(`タグ+${addTags.length}`);
@@ -8145,10 +8199,6 @@
     const modalEl = document.getElementById('bulk-edit-modal');
     modalEl?.addEventListener('click', (e) => {
       if (e.target === modalEl) closeBulkEditModal();
-    });
-
-    document.getElementById('bulk-edit-apply-class')?.addEventListener('change', (e) => {
-      document.getElementById('bulk-edit-class-fields')?.classList.toggle('hidden', !e.target.checked);
     });
 
     document.getElementById('bulk-edit-major')?.addEventListener('change', (e) => {

@@ -4471,8 +4471,6 @@ body:not([data-admin="true"]) .admin-only {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--border-hairline);
 }
 
 .bulk-edit-tag-chips {
@@ -5156,13 +5154,14 @@ body {
     max-width: 41%;
   }
 
-  /* Editor modal: 2-row sticky header on mobile so title is never cut to 4 chars */
+  /* Editor & Bulk Edit modals: 2-row sticky header on mobile so title is never cut to 4 chars */
   .editor-modal-header {
     flex-wrap: wrap;
     row-gap: 8px;
   }
 
-  .editor-modal-header #editor-modal-title {
+  .editor-modal-header #editor-modal-title,
+  .editor-modal-header #bulk-edit-title {
     flex: 1 1 calc(100% - 46px);
     order: 1;
     font-size: 0.94rem;
@@ -5172,12 +5171,15 @@ body {
     display: contents;
   }
 
-  .editor-modal-header #close-editor-btn {
+  .editor-modal-header #close-editor-btn,
+  .editor-modal-header #close-bulk-edit-btn {
     order: 2;
   }
 
   .editor-modal-header #cancel-editor-btn,
-  .editor-modal-header #save-editor-btn {
+  .editor-modal-header #save-editor-btn,
+  .editor-modal-header #cancel-bulk-edit-btn,
+  .editor-modal-header #apply-bulk-edit-btn {
     order: 3;
     flex: 1 1 calc(50% - 4px);
     padding: 7px 10px;
