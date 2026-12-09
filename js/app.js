@@ -2026,6 +2026,94 @@
     }
   }
 
+  function renderActiveFilterChips() {
+    const box = document.getElementById('active-filter-chips');
+    if (!box) return;
+
+    const chips = [];
+    const selectedKinds = getSelectedKinds();
+    const kindList = Array.isArray(TAXONOMY.kinds) && TAXONOMY.kinds.length > 0 ? TAXONOMY.kinds : DEFAULT_KINDS;
+    const getKindLabel = (id) => {
+      const found = kindList.find((k) => k.id === id);
+      return found ? found.label : id;
+    };
+
+    if (selectedKinds.length === 0) {
+      chips.push({ label: 'すべて', removable: false });
+    } else if (selectedKinds.length === 1) {
+      chips.push({ label: getKindLabel(selectedKinds[0]), removable: false });
+    } else {
+      selectedKinds.forEach((k) => {
+        chips.push({ label: getKindLabel(k), removable: true, type: 'kind', value: k });
+      });
+    }
+
+    const q = (state.filters.search || '').trim();
+    if (q) {
+      chips.push({ label: `🔍 ${q}`, removable: true, type: 'search', value: q });
+    }
+
+    (state.filters.commonCategories || []).forEach((cc) => {
+      chips.push({ label: `形: ${cc}`, removable: true, type: 'commonCategory', value: cc });
+    });
+
+    (state.filters.habitatPlaces || []).forEach((hab) => {
+      chips.push({ label: `生息場所: ${hab}`, removable: true, type: 'habitat', value: hab });
+    });
+
+    (state.filters.categories || []).forEach((cat) => {
+      chips.push({ label: `分類: ${cat}`, removable: true, type: 'category', value: cat });
+    });
+
+    (TAXONOMY.bioRanks || []).forEach((r) => {
+      const val = state.filters.bio?.[r.key];
+      if (val && val !== 'all') {
+        const rankLabel = I18N ? I18N.tRank(state.lang, r.key) : r.label;
+        chips.push({ label: `${rankLabel}: ${val}`, removable: true, type: 'bio', value: r.key });
+      }
+    });
+
+    if (state.filters.tag && state.filters.tag !== 'all') {
+      chips.push({ label: `#${state.filters.tag}`, removable: true, type: 'tag', value: state.filters.tag });
+    }
+
+    box.classList.toggle('hidden', chips.length === 0);
+    box.innerHTML = chips
+      .map((chip) => {
+        if (chip.removable) {
+          return `<button type="button" class="active-filter-chip is-removable" data-clear-filter="${escapeHtml(chip.type)}" data-clear-val="${escapeHtml(chip.value)}" title="「${escapeHtml(chip.label)}」の絞り込みを解除"><span class="active-filter-chip-label">${escapeHtml(chip.label)}</span><span class="active-filter-chip-x" aria-hidden="true">×</span></button>`;
+        }
+        return `<span class="active-filter-chip"><span class="active-filter-chip-label">${escapeHtml(chip.label)}</span></span>`;
+      })
+      .join('');
+
+    box.querySelectorAll('[data-clear-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const type = btn.dataset.clearFilter;
+        const val = btn.dataset.clearVal || '';
+        if (type === 'search') {
+          state.filters.search = '';
+          const inp = document.getElementById('search-input');
+          if (inp) inp.value = '';
+          document.getElementById('search-clear')?.classList.add('hidden');
+        } else if (type === 'kind') {
+          state.filters.kinds = getSelectedKinds().filter((k) => k !== val);
+        } else if (type === 'commonCategory') {
+          state.filters.commonCategories = (state.filters.commonCategories || []).filter((c) => c !== val);
+        } else if (type === 'habitat') {
+          state.filters.habitatPlaces = (state.filters.habitatPlaces || []).filter((h) => h !== val);
+        } else if (type === 'category') {
+          state.filters.categories = (state.filters.categories || []).filter((c) => c !== val);
+        } else if (type === 'bio' && val) {
+          state.filters.bio[val] = 'all';
+        } else if (type === 'tag') {
+          state.filters.tag = 'all';
+        }
+        renderAll();
+      });
+    });
+  }
+
   function renderSpeciesGrid() {
     const grid = document.getElementById('species-grid');
     const countEl = document.getElementById('results-count');
@@ -2050,6 +2138,7 @@
     drawerResetBtn?.classList.toggle('hidden', !hasActiveFilters);
     filterDot?.classList.toggle('hidden', !hasSearchDrawerFilters);
     countEl.innerHTML = t('resultsSummary', { total: kindTotal, shown: list.length });
+    renderActiveFilterChips();
     if (drawerCountEl) {
       drawerCountEl.innerHTML = t('drawerMatches', { shown: list.length });
     }

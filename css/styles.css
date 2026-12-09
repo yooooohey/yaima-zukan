@@ -632,12 +632,40 @@ img {
   opacity: 0.8;
 }
 
+.list-sticky-header {
+  position: sticky;
+  top: var(--app-header-height, 63px);
+  z-index: 30;
+  background: color-mix(in srgb, var(--bg-page) 95%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding: 8px 0 10px;
+  margin-top: -8px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-hairline) 75%, transparent);
+}
+
+.list-sticky-header .kind-tabs-wrap {
+  margin-bottom: 10px;
+}
+
+.list-sticky-header .results-bar {
+  margin-bottom: 0;
+}
+
+.list-sticky-header .bulk-edit-bar {
+  position: static;
+  top: auto;
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
 .results-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px 10px;
   margin-bottom: 14px;
   padding: 0 2px;
 }
@@ -646,10 +674,62 @@ img {
   font-size: 0.85rem;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .results-count strong {
   color: var(--text-primary);
+}
+
+.active-filter-chips {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.active-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--accent-marine) 32%, var(--border-hairline));
+  background: var(--accent-marine-soft);
+  color: var(--accent-marine-text);
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+.active-filter-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.active-filter-chip.is-removable {
+  cursor: pointer;
+  padding-right: 6px;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.active-filter-chip.is-removable:hover {
+  border-color: var(--accent-marine);
+  background: color-mix(in srgb, var(--accent-marine) 20%, var(--bg-surface));
+}
+
+.active-filter-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  line-height: 1;
+  opacity: 0.75;
 }
 
 .reset-filters-btn {
@@ -5046,17 +5126,52 @@ body {
     padding: 10px 10px calc(84px + env(safe-area-inset-bottom));
   }
 
+  .list-sticky-header {
+    padding: 6px 0 8px;
+    margin-top: -6px;
+    margin-bottom: 10px;
+  }
+
   /* Compact 2-row results bar */
   .results-bar {
     flex-direction: column;
     align-items: stretch;
-    gap: 7px;
-    margin-bottom: 10px;
+    gap: 6px;
+    margin-bottom: 0;
   }
 
   .results-bar-left {
-    justify-content: space-between;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    gap: 6px;
     width: 100%;
+    min-width: 0;
+  }
+
+  .active-filter-chips {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .active-filter-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .active-filter-chip {
+    font-size: 0.7rem;
+    padding: 2px 7px;
+    max-width: 170px;
+    flex-shrink: 0;
+  }
+
+  .results-bar-left .reset-filters-btn {
+    margin-left: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 0.76rem;
   }
 
   .results-bar-right {
@@ -5085,9 +5200,8 @@ body {
     flex-shrink: 0;
   }
 
-  /* Bulk select sticky bar aligns under compact mobile header */
+  /* Bulk select bar inside sticky list header */
   .bulk-edit-bar {
-    top: 56px;
     padding: 8px 10px;
     gap: 6px;
   }
@@ -5437,17 +5551,14 @@ body {
     max-height: calc(100dvh - var(--app-header-height, 63px) - 32px);
   }
 
-  .kind-tabs-wrap {
-    position: sticky;
-    top: var(--app-header-height, 63px);
-    z-index: 30;
+  .list-sticky-header {
     padding: 10px 0 10px;
     margin-top: -10px;
-    margin-bottom: 12px;
-    background: color-mix(in srgb, var(--bg-page) 94%, transparent);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid color-mix(in srgb, var(--border-hairline) 75%, transparent);
+    margin-bottom: 14px;
+  }
+
+  .kind-tabs-wrap {
+    margin-bottom: 10px;
   }
 
   .modal-backdrop {

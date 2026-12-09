@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v6.3 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v6.4 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v6.3</span>
+        <span class="version-badge" data-app-version>v6.4</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v6.3</span>
+              <span class="version-badge" data-app-version>v6.4</span>
               <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -205,38 +205,41 @@
       </aside>
 
       <main class="app-main">
-        <!-- Desktop Kind Navigation (水生生物 / 昆虫 / 植物 / 動物 / 鳥) — on mobile shown at bottom -->
-        <div class="kind-tabs-wrap">
-          <div id="kind-tabs" class="kind-tabs" role="tablist" aria-label="生き物の種類"></div>
-        </div>
-
-        <!-- Results Count, Sort & Grid Size Controls -->
-        <div class="results-bar">
-          <div class="results-bar-left">
-            <div id="results-count" class="results-count"></div>
-            <button type="button" id="reset-filters-btn" class="reset-filters-btn hidden" data-i18n="reset">リセット</button>
+        <div class="list-sticky-header">
+          <!-- Desktop Kind Navigation (水生生物 / 昆虫 / 植物 / 動物 / 鳥) — on mobile shown at bottom -->
+          <div class="kind-tabs-wrap">
+            <div id="kind-tabs" class="kind-tabs" role="tablist" aria-label="生き物の種類"></div>
           </div>
-          <div class="results-bar-right">
-            <button type="button" id="bulk-select-mode-btn" class="btn btn-sm admin-only" aria-pressed="false" title="一覧から複数選択して種類・生息場所・形・タグを一括編集">☑ 複数選択</button>
-            <select id="sort-select" class="select sort-select" aria-label="並び替え"></select>
-            <div class="grid-zoom-controls" aria-label="一覧表示の列数">
-              <button type="button" id="grid-zoom-out-btn" class="grid-zoom-btn" title="列数を減らす" aria-label="列数を減らす">−</button>
-              <span id="grid-cols-label" class="grid-cols-label">2列</span>
-              <button type="button" id="grid-zoom-in-btn" class="grid-zoom-btn" title="列数を増やす" aria-label="列数を増やす">＋</button>
+
+          <!-- Results Count, Active Filter Conditions, Sort & Grid Size Controls -->
+          <div class="results-bar">
+            <div class="results-bar-left">
+              <div id="results-count" class="results-count"></div>
+              <div id="active-filter-chips" class="active-filter-chips hidden" aria-label="適用中の絞り込み条件"></div>
+              <button type="button" id="reset-filters-btn" class="reset-filters-btn hidden" data-i18n="reset">リセット</button>
+            </div>
+            <div class="results-bar-right">
+              <button type="button" id="bulk-select-mode-btn" class="btn btn-sm admin-only" aria-pressed="false" title="一覧から複数選択して種類・生息場所・形・タグを一括編集">☑ 複数選択</button>
+              <select id="sort-select" class="select sort-select" aria-label="並び替え"></select>
+              <div class="grid-zoom-controls" aria-label="一覧表示の列数">
+                <button type="button" id="grid-zoom-out-btn" class="grid-zoom-btn" title="列数を減らす" aria-label="列数を減らす">−</button>
+                <span id="grid-cols-label" class="grid-cols-label">2列</span>
+                <button type="button" id="grid-zoom-in-btn" class="grid-zoom-btn" title="列数を増やす" aria-label="列数を増やす">＋</button>
+              </div>
             </div>
           </div>
-        </div>
 
-        <!-- Admin Bulk Selection Action Bar -->
-        <div id="bulk-edit-bar" class="bulk-edit-bar hidden" role="region" aria-label="複数選択の一括操作">
-          <div class="bulk-edit-bar-left">
-            <span id="bulk-edit-selected-count" class="bulk-edit-selected-count">0種選択中</span>
-            <button type="button" id="bulk-select-all-visible-btn" class="btn btn-sm">表示中を全選択</button>
-            <button type="button" id="bulk-clear-selection-btn" class="btn btn-sm">選択解除</button>
-          </div>
-          <div class="bulk-edit-bar-right">
-            <button type="button" id="open-bulk-edit-modal-btn" class="btn btn-primary btn-sm" disabled>一括編集</button>
-            <button type="button" id="exit-bulk-select-btn" class="btn btn-sm">終了</button>
+          <!-- Admin Bulk Selection Action Bar -->
+          <div id="bulk-edit-bar" class="bulk-edit-bar hidden" role="region" aria-label="複数選択の一括操作">
+            <div class="bulk-edit-bar-left">
+              <span id="bulk-edit-selected-count" class="bulk-edit-selected-count">0種選択中</span>
+              <button type="button" id="bulk-select-all-visible-btn" class="btn btn-sm">表示中を全選択</button>
+              <button type="button" id="bulk-clear-selection-btn" class="btn btn-sm">選択解除</button>
+            </div>
+            <div class="bulk-edit-bar-right">
+              <button type="button" id="open-bulk-edit-modal-btn" class="btn btn-primary btn-sm" disabled>一括編集</button>
+              <button type="button" id="exit-bulk-select-btn" class="btn btn-sm">終了</button>
+            </div>
           </div>
         </div>
 
@@ -257,7 +260,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v6.3</span>
+        <span class="version-badge" data-app-version>v6.4</span>
         <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
