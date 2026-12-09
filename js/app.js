@@ -73,6 +73,7 @@
       supabaseUrl: '',
       supabaseAnonKey: '',
       supabaseBucket: 'yaeyama-media',
+      publicCatalogUrl: '',
       aiEndpointUrl: ''
     },
     filters: {
@@ -4608,6 +4609,8 @@
           version: CONFIG.version,
           publicCatalog: true,
           exportedAt: new Date().toISOString(),
+          commonCategories: exportCommonCategoriesSnapshot(),
+          categoryThumbnails: state.categoryThumbnails || {},
           species: state.species
         },
         'catalog.json'
@@ -8929,20 +8932,66 @@
   }
 
   async function loadPublicCatalogIfAvailable() {
-    // 公開ホスティング（GitHub Pages 等）では data/catalog.json から最新の公開図鑑データを読み込む
     if (window.location.protocol === 'file:') return;
+
+    const applyCatalogPayload = (list, meta = {}, statusText = '公開図鑑（閲覧モード）', statusTone = 'idle') => {
+      if (!Array.isArray(list) || list.length === 0) return false;
+      if (meta.commonCategories && typeof meta.commonCategories === 'object') {
+        applyCustomCommonCategories(meta.commonCategories);
+        syncKindSelectOptions();
+      }
+      if (meta.categoryThumbnails && typeof meta.categoryThumbnails === 'object') {
+        state.categoryThumbnails = { ...state.categoryThumbnails, ...meta.categoryThumbnails };
+      }
+      state.species = list.map(normalizeSpeciesItem);
+      safeStorageSet(KEYS.species, JSON.stringify(state.species));
+      renderAll();
+      updateDataSummary();
+      setSyncStatus(statusText, statusTone);
+      return true;
+    };
+
+    // 1. 読み取り専用公開API（public-catalog Edge Function）から最新データをリアルタイム取得
+    const publicApiUrl = (state.settings.publicCatalogUrl || window.YAEYAMA_ENV_CONFIG?.publicCatalogUrl || '').trim();
+    if (publicApiUrl && typeof SERVICES.fetchPublicCatalogFromEndpoint === 'function') {
+      setSyncStatus('最新データ取得中...', 'busy');
+      const live = await SERVICES.fetchPublicCatalogFromEndpoint(publicApiUrl);
+      if (live && applyCatalogPayload(live.species, live, '公開図鑑（最新DB同期済）', 'ok')) {
+        return;
+      }
+    }
+
+    // 2. 公開設定に読み取り専用 Supabase 接続情報がある場合のみ直接取得
+    const envCfg = window.YAEYAMA_ENV_CONFIG || {};
+    if (envCfg.supabaseUrl && envCfg.supabaseAnonKey) {
+      try {
+        const remote = await SERVICES.pullAllFromSupabase({
+          supabaseUrl: envCfg.supabaseUrl,
+          supabaseAnonKey: envCfg.supabaseAnonKey
+        });
+        if (Array.isArray(remote) && applyCatalogPayload(remote, {}, '公開図鑑（最新DB同期済）', 'ok')) {
+          return;
+        }
+      } catch {
+        // 下の静的 catalog.json へフォールバック
+      }
+    }
+
+    // 3. フォールバック：GitHub Pages 上の公開カタログ data/catalog.json を読み込む
     try {
       const res = await fetch('./data/catalog.json', { cache: 'no-cache' });
-      if (!res.ok) return;
+      if (!res.ok) {
+        setSyncStatus('公開図鑑（閲覧モード）', 'idle');
+        return;
+      }
       const parsed = await res.json();
       const list = Array.isArray(parsed) ? parsed : parsed?.species;
-      if (Array.isArray(list) && list.length > 0) {
-        state.species = list.map(normalizeSpeciesItem);
-        renderAll();
-        updateDataSummary();
+      if (!applyCatalogPayload(list, parsed && typeof parsed === 'object' ? parsed : {}, '公開図鑑（閲覧モード）', 'idle')) {
+        setSyncStatus('公開図鑑（閲覧モード）', 'idle');
       }
     } catch {
-      // オフライン・単体HTML時は初期データへフォールバック
+      // オフライン・単体HTML時は端末キャッシュまたは初期データへフォールバック
+      setSyncStatus('公開図鑑（オフライン）', 'idle');
     }
   }
 

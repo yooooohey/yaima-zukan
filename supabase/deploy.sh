@@ -83,8 +83,11 @@ supabase functions deploy ai-autofill --project-ref "$SUPABASE_PROJECT_REF" --no
 echo "==> [4/5] Edge Function 'drive-upload'（Google Drive 保存）をデプロイ中..."
 supabase functions deploy drive-upload --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
 
-echo "==> [5/5] Edge Function 'image-search'（Google イメージ検索）をデプロイ中..."
+echo "==> [5/6] Edge Function 'image-search'（Google イメージ検索）をデプロイ中..."
 supabase functions deploy image-search --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
+
+echo "==> [6/6] Edge Function 'public-catalog'（閲覧者モード用・読み取り専用公開API）をデプロイ中..."
+supabase functions deploy public-catalog --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt
 
 BASE_URL="https://${SUPABASE_PROJECT_REF}.supabase.co"
 DRIVE_FOLDER="${GOOGLE_DRIVE_FOLDER_ID:-}"
@@ -92,23 +95,26 @@ DRIVE_FOLDER="${GOOGLE_DRIVE_FOLDER_ID:-}"
 if [[ "$WRITE_CONFIG" == "true" ]]; then
   cat > "${PROJECT_ROOT}/js/config.js" <<EOF
 /**
- * 八重山生き物図鑑 v0.7 — フロントエンド公開設定（deploy.sh により生成）
+ * 八重山生き物図鑑 v6.1 — フロントエンド公開設定（deploy.sh により生成）
  * ※ 秘密鍵は含みません。TTS・Gemini・Google Drive・画像検索の秘密鍵はすべて Supabase Secrets で管理されます。
  */
 window.YAEYAMA_ENV_CONFIG = {
-  supabaseUrl: '${BASE_URL}',
-  supabaseAnonKey: '${SUPABASE_ANON_KEY:-}',
+  supabaseUrl: '',
+  supabaseAnonKey: '',
   supabaseBucket: 'yaeyama-media',
 
-  // サーバー側 Edge Functions 公開URL
-  ttsProxyUrl: '${BASE_URL}/functions/v1/tts',
-  aiEndpointUrl: '${BASE_URL}/functions/v1/ai-autofill',
-  driveUploadUrl: '${BASE_URL}/functions/v1/drive-upload',
-  imageSearchUrl: '${BASE_URL}/functions/v1/image-search',
+  // 閲覧者モード用・読み取り専用公開カタログAPI（キー不要・書き込み不可）
+  publicCatalogUrl: '${BASE_URL}/functions/v1/public-catalog',
+
+  // Edge Functions / GAS URL（管理者の端末設定でのみ指定）
+  ttsProxyUrl: '',
+  aiEndpointUrl: '',
+  driveUploadUrl: '',
+  imageSearchUrl: '',
 
   // メディア保存先（現行: Google Drive / 将来: Supabase Storage）
   mediaProvider: 'google_drive',
-  driveFolderId: '${DRIVE_FOLDER}',
+  driveFolderId: '',
 
   // 音声再生デフォルト設定
   ttsEngine: 'google-cloud-tts',
@@ -121,8 +127,9 @@ fi
 
 echo ""
 echo "デプロイ完了！"
-echo "  Supabase URL:      ${BASE_URL}"
-echo "  TTS Endpoint:      ${BASE_URL}/functions/v1/tts"
-echo "  AI Endpoint:       ${BASE_URL}/functions/v1/ai-autofill"
-echo "  Drive Upload URL:  ${BASE_URL}/functions/v1/drive-upload"
-echo "  Image Search URL:  ${BASE_URL}/functions/v1/image-search"
+echo "  Supabase URL:       ${BASE_URL}"
+echo "  Public Catalog API: ${BASE_URL}/functions/v1/public-catalog"
+echo "  TTS Endpoint:       ${BASE_URL}/functions/v1/tts"
+echo "  AI Endpoint:        ${BASE_URL}/functions/v1/ai-autofill"
+echo "  Drive Upload URL:   ${BASE_URL}/functions/v1/drive-upload"
+echo "  Image Search URL:   ${BASE_URL}/functions/v1/image-search"

@@ -865,71 +865,122 @@ window.YAEYAMA_SERVICES = (function () {
     return speciesList.length;
   }
 
+  function mapSupabaseSpeciesRow(r) {
+    const media = (r.species_media || [])
+      .slice()
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+      .map((m) => ({
+        id: m.id,
+        type: m.media_type === 'video' ? 'video' : 'image',
+        src: m.url,
+        caption: m.caption || '',
+        isThumbnail: Boolean(m.is_thumbnail),
+        storageProvider: m.storage_provider || 'google_drive',
+        providerFileId: m.provider_file_id || ''
+      }));
+    const comments = (r.species_comments || [])
+      .slice()
+      .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+      .map((c) => ({
+        id: c.id,
+        author: c.author || '観察者',
+        spot: c.spot || '',
+        createdAt: c.created_at ? c.created_at.slice(0, 16).replace('T', ' ') : '',
+        text: c.body || ''
+      }));
+
+    return {
+      id: r.slug,
+      name: r.name,
+      reading: r.reading || '',
+      localName: r.local_name || '',
+      realm: r.realm,
+      category: r.category,
+      commonCategory: r.common_category || '',
+      habitatPlaces: Array.isArray(r.habitat_places) ? r.habitat_places : undefined,
+      marineZone: r.marine_zone || null,
+      size: r.size || '',
+      taxonomy: {
+        kingdom: r.tax_kingdom || '',
+        phylum: r.tax_phylum || '',
+        class: r.tax_class || '',
+        order: r.tax_order || '',
+        family: r.tax_family || '',
+        genus: r.tax_genus || ''
+      },
+      scientificName: r.scientific_name || '',
+      foreignNames: Array.isArray(r.foreign_names) ? r.foreign_names : [],
+      basicInfo: r.basic_info || '',
+      etymology: r.etymology || '',
+      habitat: r.habitat || '',
+      ecology: r.ecology || '',
+      caution: r.caution || '',
+      media,
+      tags: Array.isArray(r.tags) ? r.tags : [],
+      comments
+    };
+  }
+
   async function pullAllFromSupabase(settings) {
     if (!isSupabaseReady(settings)) return null;
     const base = settings.supabaseUrl.replace(/\/+$/, '');
-    const headers = getSupabaseHeaders(settings);
-    const res = await fetch(
-      `${base}/rest/v1/species?select=*,species_media(*),species_comments(*)&order=updated_at.desc`,
-      { headers }
-    );
-    if (!res.ok) return null;
-    const rows = await res.json();
-    if (!Array.isArray(rows) || rows.length === 0) return [];
+    const baseHeaders = getSupabaseHeaders(settings);
+    const pageSize = 1000;
+    const maxPages = 20;
+    const allRows = [];
 
-    return rows.map((r) => {
-      const media = (r.species_media || [])
-        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
-        .map((m) => ({
-          id: m.id,
-          type: m.media_type === 'video' ? 'video' : 'image',
-          src: m.url,
-          caption: m.caption || '',
-          isThumbnail: Boolean(m.is_thumbnail),
-          storageProvider: m.storage_provider || 'google_drive',
-          providerFileId: m.provider_file_id || ''
-        }));
-      const comments = (r.species_comments || [])
-        .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
-        .map((c) => ({
-          id: c.id,
-          author: c.author || '観察者',
-          spot: c.spot || '',
-          createdAt: c.created_at ? c.created_at.slice(0, 16).replace('T', ' ') : '',
-          text: c.body || ''
-        }));
+    for (let page = 0; page < maxPages; page++) {
+      const from = page * pageSize;
+      const to = from + pageSize - 1;
+      const res = await fetch(
+        `${base}/rest/v1/species?select=*,species_media(*),species_comments(*)&order=updated_at.desc`,
+        {
+          headers: {
+            ...baseHeaders,
+            Range: `${from}-${to}`,
+            'Range-Unit': 'items'
+          }
+        }
+      );
+      if (res.status === 416) break;
+      if (!res.ok) return page === 0 ? null : allRows.map(mapSupabaseSpeciesRow);
+      const chunk = await res.json();
+      if (!Array.isArray(chunk) || chunk.length === 0) break;
+      allRows.push(...chunk);
+      if (chunk.length < pageSize) break;
+    }
 
+    return allRows.map(mapSupabaseSpeciesRow);
+  }
+
+  async function fetchPublicCatalogFromEndpoint(endpointUrl, timeoutMs = 8000) {
+    const cleanUrl = String(endpointUrl || '').trim();
+    if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) return null;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(cleanUrl, {
+        method: 'GET',
+        mode: 'cors',
+        credentials: 'omit',
+        cache: 'no-store',
+        signal: controller?.signal
+      });
+      if (!res.ok) return null;
+      const parsed = await res.json();
+      const species = Array.isArray(parsed) ? parsed : parsed?.species;
+      if (!Array.isArray(species) || species.length === 0) return null;
       return {
-        id: r.slug,
-        name: r.name,
-        reading: r.reading || '',
-        localName: r.local_name || '',
-        realm: r.realm,
-        category: r.category,
-        commonCategory: r.common_category || '',
-        habitatPlaces: Array.isArray(r.habitat_places) ? r.habitat_places : undefined,
-        marineZone: r.marine_zone || null,
-        size: r.size || '',
-        taxonomy: {
-          kingdom: r.tax_kingdom || '',
-          phylum: r.tax_phylum || '',
-          class: r.tax_class || '',
-          order: r.tax_order || '',
-          family: r.tax_family || '',
-          genus: r.tax_genus || ''
-        },
-        scientificName: r.scientific_name || '',
-        foreignNames: Array.isArray(r.foreign_names) ? r.foreign_names : [],
-        basicInfo: r.basic_info || '',
-        etymology: r.etymology || '',
-        habitat: r.habitat || '',
-        ecology: r.ecology || '',
-        caution: r.caution || '',
-        media,
-        tags: Array.isArray(r.tags) ? r.tags : [],
-        comments
+        species,
+        commonCategories: parsed && typeof parsed === 'object' ? parsed.commonCategories || null : null,
+        categoryThumbnails: parsed && typeof parsed === 'object' ? parsed.categoryThumbnails || null : null,
+        fetchedAt: parsed?.fetchedAt || ''
       };
-    });
+    } catch {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   // =========================================================================
@@ -4218,6 +4269,7 @@ window.YAEYAMA_SERVICES = (function () {
     deleteSpeciesFromSupabase,
     syncPushToSupabase,
     pullAllFromSupabase,
+    fetchPublicCatalogFromEndpoint,
     getSupabaseMissingColumns,
     autofillSpeciesByName,
     searchScientificNameCandidates,

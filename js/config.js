@@ -11,6 +11,9 @@ window.YAEYAMA_ENV_CONFIG = {
   supabaseAnonKey: '',
   supabaseBucket: 'yaeyama-media',
 
+  // 閲覧者モード用・読み取り専用公開カタログAPI（キー不要・GETのみ／未デプロイ時は data/catalog.json へ自動フォールバック）
+  publicCatalogUrl: 'https://dmruruiknxnszofjepqc.supabase.co/functions/v1/public-catalog',
+
   // Edge Functions / GAS URL（管理者の端末設定でのみ指定）
   ttsProxyUrl: '',
   aiEndpointUrl: '',
