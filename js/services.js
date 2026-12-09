@@ -1520,11 +1520,11 @@ window.YAEYAMA_SERVICES = (function () {
     const cleanNames = Array.from(
       new Set(
         (fileNames || [])
-          .map((n) => String(n || '').trim())
+          .map((n) => String(n || '').trim().replace(/^(?:File|ファイル|Image|画像):/i, ''))
           .filter(Boolean)
-          .map((n) => (n.startsWith('File:') ? n : `File:${n}`))
+          .map((n) => `File:${n}`)
       )
-    ).slice(0, 10);
+    ).slice(0, 15);
     if (cleanNames.length === 0) return [];
 
     try {
@@ -1578,21 +1578,34 @@ window.YAEYAMA_SERVICES = (function () {
     }
   }
 
-  async function fetchWikipediaPageImageName(langSubdomain, title) {
+  async function fetchWikipediaPageImageNames(langSubdomain, title) {
     const clean = String(title || '').trim();
     if (!clean) return null;
     try {
       const apiUrl =
         `https://${langSubdomain}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(clean)}` +
-        `&redirects=1&prop=pageimages|info&piprop=name&inprop=url&format=json&origin=*`;
+        `&redirects=1&prop=pageimages|images|info&piprop=name&imlimit=50&inprop=url&format=json&origin=*`;
       const res = await fetch(apiUrl, { mode: 'cors', credentials: 'omit' });
       if (!res.ok) return null;
       const data = await res.json();
       const pages = Object.values(data?.query?.pages || {});
-      const page = pages.find((p) => p && !p.missing && p.pageimage);
-      if (!page || !page.pageimage) return null;
+      const page = pages.find((p) => p && !p.missing);
+      if (!page) return null;
+      const names = [];
+      if (page.pageimage) names.push(String(page.pageimage).replace(/^(?:File|ファイル|Image|画像):/i, ''));
+      if (Array.isArray(page.images)) {
+        page.images.forEach((im) => {
+          const t = String(im?.title || '').trim();
+          if (!t) return;
+          if (!/\.(jpe?g|png|webp)$/i.test(t)) return;
+          if (/(map|range|distribution|status_iucn|commons-logo|wiki|icon|symbol|flag|diagram|cladogram)/i.test(t)) return;
+          const cleanName = t.replace(/^(?:File|ファイル|Image|画像):/i, '');
+          if (!names.includes(cleanName)) names.push(cleanName);
+        });
+      }
+      if (names.length === 0) return null;
       return {
-        fileName: page.pageimage,
+        fileNames: names.slice(0, 12),
         pageUrl: page.fullurl || `https://${langSubdomain}.wikipedia.org/wiki/${encodeURIComponent(page.title || clean)}`
       };
     } catch {
@@ -1605,19 +1618,24 @@ window.YAEYAMA_SERVICES = (function () {
     const jp = String(japaneseName || '').trim();
     if (!sci && !jp) return [];
 
-    // 記事の代表画像ファイル名を取得し、Wikimedia Commons の extmetadata で CC0 / CC BY のみ許可
+    // 記事の代表画像および本文内写真ファイル名を取得し、Wikimedia Commons の extmetadata で CC0 / CC BY のみ許可
     const tasks = [];
-    if (sci) tasks.push(fetchWikipediaPageImageName('en', sci));
-    if (jp) tasks.push(fetchWikipediaPageImageName('ja', jp));
-    if (sci && !jp) tasks.push(fetchWikipediaPageImageName('ja', sci));
+    if (sci) tasks.push(fetchWikipediaPageImageNames('en', sci));
+    if (jp) tasks.push(fetchWikipediaPageImageNames('ja', jp));
+    if (sci && !jp) tasks.push(fetchWikipediaPageImageNames('ja', sci));
 
     const settled = await Promise.allSettled(tasks);
     const fileNames = [];
     const ctxMap = new Map();
     settled.forEach((r) => {
-      if (r.status === 'fulfilled' && r.value?.fileName) {
-        fileNames.push(r.value.fileName);
-        ctxMap.set(r.value.fileName.replace(/_/g, ' '), r.value.pageUrl);
+      if (r.status === 'fulfilled' && Array.isArray(r.value?.fileNames)) {
+        r.value.fileNames.forEach((fn) => {
+          fileNames.push(fn);
+          const key = fn.replace(/_/g, ' ');
+          if (!ctxMap.has(key) && r.value.pageUrl) {
+            ctxMap.set(key, r.value.pageUrl);
+          }
+        });
       }
     });
     if (fileNames.length === 0) return [];
@@ -3517,7 +3535,45 @@ window.YAEYAMA_SERVICES = (function () {
     const querySci = sci || (isLikelyScientificName(q) ? q : '');
     const queryFallback = jp || q;
 
-    // 単独ソース選択モード（GBIF / OBIS / WoRMS / Catalogue of Life）
+    // 単独ソース選択モード（iNaturalist / Wikipedia / GBIF / OBIS / WoRMS / Catalogue of Life）
+    if (mode === 'inaturalist') {
+      const inatList = await fetchINaturalistPhotos(querySci, queryFallback);
+      const inatSearchQ = querySci || queryFallback;
+      if (inatSearchQ) {
+        pushExtLink('iNaturalistで見る ↗', `https://www.inaturalist.org/taxa/search?q=${encodeURIComponent(inatSearchQ)}`);
+      }
+      if (inatList.length > 0) {
+        pushUnique(inatList);
+        pushProvider('iNaturalist');
+      }
+      return {
+        provider: providersUsed.length > 0 ? providersUsed.join(' + ') : 'iNaturalist',
+        googleImagesUrl,
+        externalLinks,
+        items
+      };
+    }
+
+    if (mode === 'wikipedia') {
+      const wikiList = await fetchWikipediaPhotos(querySci || q, jp || (!querySci ? q : ''));
+      const wikiUrl =
+        wikiList.find((it) => it.contextLink && it.contextLink.includes('wikipedia.org'))?.contextLink ||
+        (querySci || jp || q
+          ? `https://${jp && !querySci ? 'ja' : 'en'}.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(querySci || jp || q)}`
+          : '');
+      if (wikiUrl) pushExtLink('Wikipediaで見る ↗', wikiUrl);
+      if (wikiList.length > 0) {
+        pushUnique(wikiList);
+        pushProvider('Wikipedia');
+      }
+      return {
+        provider: providersUsed.length > 0 ? providersUsed.join(' + ') : 'Wikipedia',
+        googleImagesUrl,
+        externalLinks,
+        items
+      };
+    }
+
     if (mode === 'gbif') {
       const gbif = await fetchGbifPhotos(querySci || q, queryFallback);
       if (gbif.taxonUrl) pushExtLink('GBIFで見る ↗', gbif.taxonUrl);

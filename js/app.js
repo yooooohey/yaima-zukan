@@ -3251,7 +3251,7 @@
     if (autoRun && qInput.value.trim()) {
       runImageSearch();
     } else if (!qInput.value.trim()) {
-      if (statusEl) statusEl.textContent = '学名（未確定時は「学名を検索」）を入力して iNaturalist / Wikipedia / GBIF / OBIS / WoRMS / Catalogue of Life / Google から写真を検索・保存できます。';
+      if (statusEl) statusEl.textContent = '学名（未確定時は「学名を検索」）を入力して iNaturalist・Wikipedia・GBIF・OBIS・WoRMS・Catalogue of Life・Google / Commons から写真を検索・保存できます。';
       if (gridEl) gridEl.innerHTML = '';
     }
   }
@@ -3279,13 +3279,15 @@
     if (runBtn) runBtn.disabled = true;
     const sourceMode = state.imageSearchSource || 'all';
     const sourceDescMap = {
-      all: 'iNaturalist / Wikipedia / GBIF / Commons',
-      biodb: 'iNaturalist / Wikipedia',
-      google: 'Google / Wikimedia Commons',
+      all: 'iNaturalist・Wikipedia・GBIF・Google / Commons',
+      inaturalist: 'iNaturalist',
+      wikipedia: 'Wikipedia',
+      biodb: 'iNaturalist・Wikipedia',
       gbif: 'GBIF',
       obis: 'OBIS',
       worms: 'WoRMS',
-      col: 'Catalogue of Life'
+      col: 'Catalogue of Life',
+      google: 'Google / Commons'
     };
     const sourceDesc = sourceDescMap[sourceMode] || sourceDescMap.all;
     if (statusEl) statusEl.textContent = `「${query}」の CC0 / CC BY 写真を ${sourceDesc} から検索中...`;
