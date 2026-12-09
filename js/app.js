@@ -2444,9 +2444,15 @@
     } else {
       const canZoom = activeMedia.id !== 'fallback';
       stageHtml = canZoom
-        ? `<div class="detail-stage-zoomable" data-lightbox-open role="button" tabindex="0" aria-label="写真を拡大表示">
+        ? `<div class="detail-stage-zoomable" data-lightbox-open role="button" tabindex="0" aria-label="写真を拡大表示" title="タップで拡大">
             <img src="${escapeHtml(activeMedia.src)}" alt="${escapeHtml(activeMedia.caption || sp.name)}" />
-            <span class="detail-zoom-hint">🔍 タップで拡大</span>
+            <span class="detail-zoom-hint" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="7"/>
+                <path d="m21 21-4.35-4.35"/>
+                <path d="M11 8v6M8 11h6"/>
+              </svg>
+            </span>
           </div>`
         : `<img src="${escapeHtml(activeMedia.src)}" alt="${escapeHtml(activeMedia.caption || sp.name)}" />`;
     }
@@ -2607,16 +2613,30 @@
                   ${localized.isScientific && sciName ? `
                     <button type="button" class="sci-tts-btn sci-tts-icon-only" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}" aria-label="${escapeHtml(sciName)}">
                       <span class="sci-tts-icon">${ICONS.get('speaker')}</span>
+                    </button>
+                    <button type="button" class="sci-copy-btn" data-copy-sci="${escapeHtml(sciName)}" title="学名をコピー" aria-label="学名をコピー">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="9" y="9" width="13" height="13" rx="2"/>
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                      </svg>
                     </button>` : ''}
                 </div>
                 ${extLinksHtml}
               </div>
               ${!localized.isScientific
                 ? sciName
-                  ? `<button type="button" class="sci-tts-btn" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}">
-                      <span>${escapeHtml(sciName)}</span>
-                      <span class="sci-tts-icon">${ICONS.get('speaker')}</span>
-                    </button>`
+                  ? `<div class="detail-sci-row">
+                      <button type="button" class="sci-tts-btn" data-tts-sci="${escapeHtml(sciName)}" title="${escapeHtml(ttsModeLabel)}">
+                        <span>${escapeHtml(sciName)}</span>
+                        <span class="sci-tts-icon">${ICONS.get('speaker')}</span>
+                      </button>
+                      <button type="button" class="sci-copy-btn" data-copy-sci="${escapeHtml(sciName)}" title="学名をコピー" aria-label="学名をコピー">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2"/>
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                        </svg>
+                      </button>
+                    </div>`
                   : `<div class="detail-sci">${escapeHtml(unregistered)}</div>`
                 : ''}
               ${state.lang !== 'ja' && sp.name ? `<div class="detail-sub-meta">${escapeHtml(t('detailJpName'))}: ${escapeHtml(sp.name)}</div>` : ''}
@@ -2823,6 +2843,50 @@
           showToast(`音声再生できませんでした: ${err.message}`);
         } finally {
           btn.classList.remove('playing');
+        }
+      });
+    });
+
+    // Scientific name text copy
+    body.querySelectorAll('[data-copy-sci]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const sciText = (btn.dataset.copySci || '').trim();
+        if (!sciText) return;
+        let copied = false;
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(sciText);
+            copied = true;
+          }
+        } catch {}
+        if (!copied) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = sciText;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            ta.style.pointerEvents = 'none';
+            document.body.appendChild(ta);
+            ta.select();
+            ta.setSelectionRange(0, sciText.length);
+            copied = document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch {}
+        }
+        if (copied) {
+          const origHtml = btn.dataset.origHtml || btn.innerHTML;
+          btn.dataset.origHtml = origHtml;
+          btn.classList.add('is-copied');
+          btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+          clearTimeout(btn._copyTimer);
+          btn._copyTimer = setTimeout(() => {
+            btn.classList.remove('is-copied');
+            if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+          }, 1500);
+          showToast(`学名「${sciText}」をコピーしました`);
+        } else {
+          showToast('学名をコピーできませんでした');
         }
       });
     });
