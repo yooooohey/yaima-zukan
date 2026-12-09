@@ -57,6 +57,7 @@
     sortBy: 'category', // 'category' | 'name-asc' | 'name-desc' | 'default'
     gridCols: null, // Dynamic grid columns (mobile: 1-4 via pinch, desktop: 2-6)
     justPinchedUntil: 0,
+    justSwipedUntil: 0,
     deviceVerified: false,
     adminMode: false, // Default: Public Read-Only Mode (true only on owner's authorized device)
     unlocked: true,
@@ -2165,7 +2166,58 @@
   // =========================================================================
   // Detail Modal (Multi-Media + Thumbnail Picker + 6-Stage Taxonomy + TTS Foreign Names)
   // =========================================================================
-  function openDetailModal(speciesId) {
+  function getDetailNavList() {
+    const filtered = getFilteredSpecies();
+    if (filtered.length > 0 && (!state.activeSpeciesId || filtered.some((s) => s.id === state.activeSpeciesId))) {
+      return filtered;
+    }
+    return state.species;
+  }
+
+  function triggerFlickSlideAnimation(el, delta) {
+    if (!el || !delta) return;
+    el.classList.remove('flick-slide-from-right', 'flick-slide-from-left');
+    void el.offsetWidth;
+    el.classList.add(delta > 0 ? 'flick-slide-from-right' : 'flick-slide-from-left');
+  }
+
+  function updateDetailNavBar() {
+    const bar = document.getElementById('detail-nav-bar');
+    if (!bar) return;
+    const list = getDetailNavList();
+    const idx = list.findIndex((s) => s.id === state.activeSpeciesId);
+    if (list.length <= 1 || idx < 0) {
+      bar.classList.add('hidden');
+      return;
+    }
+    bar.classList.remove('hidden');
+    const prevSp = list[(idx - 1 + list.length) % list.length];
+    const nextSp = list[(idx + 1) % list.length];
+    const prevLabelEl = document.getElementById('detail-prev-label');
+    const nextLabelEl = document.getElementById('detail-next-label');
+    const counterEl = document.getElementById('detail-nav-counter');
+    const prevName = prevSp ? getLocalizedName(prevSp).displayName || prevSp.name : '前へ';
+    const nextName = nextSp ? getLocalizedName(nextSp).displayName || nextSp.name : '次へ';
+    if (prevLabelEl) prevLabelEl.textContent = prevName;
+    if (nextLabelEl) nextLabelEl.textContent = nextName;
+    if (counterEl) counterEl.textContent = `${idx + 1} / ${list.length}`;
+  }
+
+  function stepDetailSpecies(delta) {
+    const modalEl = document.getElementById('detail-modal');
+    if (!modalEl || modalEl.classList.contains('hidden')) return;
+    const list = getDetailNavList();
+    if (list.length <= 1) return;
+    const idx = list.findIndex((s) => s.id === state.activeSpeciesId);
+    if (idx < 0) return;
+    const nextIdx = (idx + delta + list.length) % list.length;
+    const nextSp = list[nextIdx];
+    if (!nextSp || nextSp.id === state.activeSpeciesId) return;
+    SERVICES.stopTts();
+    openDetailModal(nextSp.id, { slideDelta: delta });
+  }
+
+  function openDetailModal(speciesId, options = {}) {
     const sp = state.species.find((s) => s.id === speciesId);
     if (!sp) return;
     state.activeSpeciesId = sp.id;
@@ -2184,6 +2236,9 @@
     };
     resetTop();
     requestAnimationFrame(resetTop);
+    if (options.slideDelta) {
+      triggerFlickSlideAnimation(bodyEl, options.slideDelta);
+    }
   }
 
   function closeDetailModal() {
@@ -2197,6 +2252,7 @@
     const body = document.getElementById('detail-modal-body');
     const titleEl = document.getElementById('detail-modal-title');
     titleEl.textContent = sp.name;
+    updateDetailNavBar();
 
     const mediaList = sp.media && sp.media.length > 0
       ? sp.media
@@ -2506,6 +2562,7 @@
     const zoomTrigger = body.querySelector('[data-lightbox-open]');
     if (zoomTrigger) {
       const triggerLightbox = () => {
+        if (Date.now() < state.justSwipedUntil) return;
         const imageItems = mediaList
           .filter((m) => m && m.type !== 'video' && m.id !== 'fallback' && m.src)
           .map((m) => ({
@@ -8442,7 +8499,49 @@
 
     document.getElementById('species-editor-form').addEventListener('submit', handleEditorSubmit);
 
-    // Escape & lightbox arrow keys
+    document.getElementById('detail-prev-btn')?.addEventListener('click', () => {
+      stepDetailSpecies(-1);
+    });
+    document.getElementById('detail-next-btn')?.addEventListener('click', () => {
+      stepDetailSpecies(1);
+    });
+
+    // 詳細画面：右フリックで前の生き物に戻る、左フリックで次の生き物に進む
+    const detailPanelEl = document.querySelector('#detail-modal .detail-modal-panel');
+    if (detailPanelEl) {
+      attachHorizontalFlickGesture(detailPanelEl, {
+        canStart: (e) => {
+          const detailModal = document.getElementById('detail-modal');
+          const lightboxEl = document.getElementById('image-lightbox');
+          if (!detailModal || detailModal.classList.contains('hidden')) return false;
+          if (lightboxEl && !lightboxEl.classList.contains('hidden')) return false;
+          if (getDetailNavList().length <= 1) return false;
+          const target = e.target;
+          if (target instanceof Element) {
+            if (target.closest('input, textarea, select, video, iframe, audio')) return false;
+            let el = target;
+            while (el && el !== detailPanelEl) {
+              if (el.id !== 'detail-modal-body') {
+                const style = window.getComputedStyle(el);
+                if (
+                  (style.overflowX === 'auto' || style.overflowX === 'scroll') &&
+                  el.scrollWidth > el.clientWidth + 4
+                ) {
+                  return false;
+                }
+              }
+              el = el.parentElement;
+            }
+          }
+          return true;
+        },
+        getDragTarget: () => document.getElementById('detail-modal-body'),
+        onFlickRight: () => stepDetailSpecies(-1),
+        onFlickLeft: () => stepDetailSpecies(1)
+      });
+    }
+
+    // Escape & detail / lightbox arrow keys
     window.addEventListener('keydown', (e) => {
       if (!state.unlocked) return;
       const lightboxEl = document.getElementById('image-lightbox');
@@ -8463,13 +8562,36 @@
         return;
       }
 
-      if (e.key !== 'Escape') return;
       const assignSpeciesEl = document.getElementById('assign-species-modal');
       const bulkEditEl = document.getElementById('bulk-edit-modal');
       const catThumbEl = document.getElementById('cat-thumb-modal');
       const bulkEnrichEl = document.getElementById('bulk-enrich-modal');
       const ccmEl = document.getElementById('common-cat-manager-modal');
       const sheetImportEl = document.getElementById('sheet-import-modal');
+      const editorEl = document.getElementById('editor-modal');
+      const detailEl = document.getElementById('detail-modal');
+
+      const detailIsTopmost =
+        detailEl &&
+        !detailEl.classList.contains('hidden') &&
+        (!editorEl || editorEl.classList.contains('hidden')) &&
+        (!assignSpeciesEl || assignSpeciesEl.classList.contains('hidden')) &&
+        (!bulkEditEl || bulkEditEl.classList.contains('hidden')) &&
+        (!catThumbEl || catThumbEl.classList.contains('hidden')) &&
+        (!bulkEnrichEl || bulkEnrichEl.classList.contains('hidden')) &&
+        (!ccmEl || ccmEl.classList.contains('hidden')) &&
+        (!sheetImportEl || sheetImportEl.classList.contains('hidden'));
+
+      if (detailIsTopmost && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        const activeTag = document.activeElement?.tagName;
+        if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA' && activeTag !== 'SELECT') {
+          e.preventDefault();
+          stepDetailSpecies(e.key === 'ArrowLeft' ? -1 : 1);
+          return;
+        }
+      }
+
+      if (e.key !== 'Escape') return;
       if (assignSpeciesEl && !assignSpeciesEl.classList.contains('hidden')) {
         closeAssignSpeciesModal();
       } else if (bulkEditEl && !bulkEditEl.classList.contains('hidden')) {
@@ -8488,9 +8610,9 @@
       } else if (sheetImportEl && !sheetImportEl.classList.contains('hidden')) {
         sheetImportEl.classList.add('hidden');
         document.body.style.overflow = '';
-      } else if (!document.getElementById('editor-modal').classList.contains('hidden')) {
+      } else if (editorEl && !editorEl.classList.contains('hidden')) {
         closeEditorModal();
-      } else if (!document.getElementById('detail-modal').classList.contains('hidden')) {
+      } else if (detailEl && !detailEl.classList.contains('hidden')) {
         closeDetailModal();
       } else if (document.getElementById('search-drawer')?.classList.contains('open')) {
         closeSearchDrawer();
@@ -8500,6 +8622,129 @@
         toggleBulkSelectMode(false);
       }
     });
+  }
+
+  // =========================================================================
+  // Reusable Horizontal Flick Gesture Helper (右フリック=戻る / 左フリック=進む)
+  // =========================================================================
+  function attachHorizontalFlickGesture(containerEl, options = {}) {
+    if (!containerEl) return;
+    let tracking = false;
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let lockMode = null; // 'horizontal' | 'vertical' | null
+    let lastDx = 0;
+
+    const resetDragVisual = (animateBack = false) => {
+      const targetEl = typeof options.getDragTarget === 'function' ? options.getDragTarget() : null;
+      if (!targetEl) return;
+      if (animateBack) {
+        targetEl.style.transition = 'transform 0.16s ease';
+        targetEl.style.transform = '';
+        setTimeout(() => {
+          if (targetEl.style.transition === 'transform 0.16s ease') {
+            targetEl.style.transition = '';
+          }
+        }, 180);
+      } else {
+        targetEl.style.transition = '';
+        targetEl.style.transform = '';
+      }
+    };
+
+    containerEl.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!e.touches || e.touches.length !== 1) {
+          tracking = false;
+          resetDragVisual(false);
+          return;
+        }
+        if (typeof options.canStart === 'function' && !options.canStart(e)) {
+          tracking = false;
+          return;
+        }
+        const t = e.touches[0];
+        tracking = true;
+        startX = t.clientX;
+        startY = t.clientY;
+        startTime = Date.now();
+        lockMode = null;
+        lastDx = 0;
+      },
+      { passive: true }
+    );
+
+    containerEl.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!tracking) return;
+        if (!e.touches || e.touches.length !== 1) {
+          tracking = false;
+          resetDragVisual(true);
+          return;
+        }
+        const t = e.touches[0];
+        const dx = t.clientX - startX;
+        const dy = t.clientY - startY;
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+
+        if (!lockMode && (absX > 12 || absY > 12)) {
+          lockMode = absX > absY * 1.25 ? 'horizontal' : 'vertical';
+        }
+        if (lockMode === 'vertical') {
+          tracking = false;
+          resetDragVisual(false);
+          return;
+        }
+        if (lockMode === 'horizontal') {
+          lastDx = dx;
+          const targetEl = typeof options.getDragTarget === 'function' ? options.getDragTarget() : null;
+          if (targetEl) {
+            const clamped = Math.max(-48, Math.min(48, dx * 0.35));
+            targetEl.style.transition = 'none';
+            targetEl.style.transform = `translateX(${clamped.toFixed(1)}px)`;
+          }
+        }
+      },
+      { passive: true }
+    );
+
+    const finishTouch = (e, cancelled = false) => {
+      if (!tracking) return;
+      tracking = false;
+      const touch = !cancelled && e.changedTouches && e.changedTouches[0];
+      const dx = touch ? touch.clientX - startX : lastDx;
+      const dy = touch ? touch.clientY - startY : 0;
+      const dt = Math.max(1, Date.now() - startTime);
+      const absX = Math.abs(dx);
+      const absY = Math.abs(dy);
+
+      const isValidFlick =
+        !cancelled &&
+        lockMode !== 'vertical' &&
+        (absX >= 48 || (absX >= 30 && dt <= 260)) &&
+        absX > absY * 1.35;
+
+      if (isValidFlick) {
+        resetDragVisual(false);
+        state.justSwipedUntil = Date.now() + 320;
+        if (dx > 0) {
+          options.onFlickRight?.();
+        } else {
+          options.onFlickLeft?.();
+        }
+      } else {
+        resetDragVisual(true);
+      }
+      lockMode = null;
+      lastDx = 0;
+    };
+
+    containerEl.addEventListener('touchend', (e) => finishTouch(e, false), { passive: true });
+    containerEl.addEventListener('touchcancel', (e) => finishTouch(e, true), { passive: true });
   }
 
   // =========================================================================
@@ -8535,6 +8780,7 @@
     state.lightbox.index = (state.lightbox.index + delta + len) % len;
     state.lightbox.zoomed = false;
     renderImageLightbox();
+    triggerFlickSlideAnimation(document.getElementById('lightbox-img'), delta);
   }
 
   function toggleImageLightboxZoom() {
@@ -8593,16 +8839,29 @@
     });
     document.getElementById('lightbox-img')?.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (Date.now() < state.justSwipedUntil) return;
       toggleImageLightboxZoom();
     });
     const stageEl = document.getElementById('lightbox-stage');
     stageEl?.addEventListener('click', (e) => {
+      if (Date.now() < state.justSwipedUntil) return;
       if (e.target === stageEl) closeImageLightbox();
     });
     const boxEl = document.getElementById('image-lightbox');
     boxEl?.addEventListener('click', (e) => {
+      if (Date.now() < state.justSwipedUntil) return;
       if (e.target === boxEl) closeImageLightbox();
     });
+
+    // 拡大写真：右フリックで前の写真に戻る、左フリックで次の写真に進む（2x拡大時はパン操作を優先）
+    if (boxEl) {
+      attachHorizontalFlickGesture(boxEl, {
+        canStart: () => !boxEl.classList.contains('hidden') && !state.lightbox.zoomed && state.lightbox.items.length > 1,
+        getDragTarget: () => document.getElementById('lightbox-img'),
+        onFlickRight: () => stepImageLightbox(-1),
+        onFlickLeft: () => stepImageLightbox(1)
+      });
+    }
   }
 
   async function loadPublicCatalogIfAvailable() {

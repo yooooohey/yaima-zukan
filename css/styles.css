@@ -1157,9 +1157,87 @@ img {
   flex-shrink: 0;
 }
 
+.detail-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 16px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-hairline);
+  flex-shrink: 0;
+}
+
+.detail-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 42%;
+  min-width: 0;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.detail-nav-btn:hover {
+  border-color: var(--accent-marine);
+  color: var(--accent-marine-text);
+}
+
+.detail-nav-btn-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-nav-counter {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@keyframes flickSlideFromRight {
+  from {
+    opacity: 0.45;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes flickSlideFromLeft {
+  from {
+    opacity: 0.45;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.flick-slide-from-right {
+  animation: flickSlideFromRight 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flick-slide-from-left {
+  animation: flickSlideFromLeft 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .modal-body {
   padding: 20px;
   overflow-y: auto;
+  overflow-x: hidden;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -3462,11 +3540,13 @@ body:not([data-admin="true"]) .admin-only {
   overflow: auto;
   padding: 64px 20px 64px;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 
 .lightbox-stage.is-zoomed {
   align-items: flex-start;
   justify-content: flex-start;
+  touch-action: pan-x pan-y;
 }
 
 .lightbox-img {
@@ -5063,6 +5143,17 @@ body {
   .modal-body {
     padding: 14px 12px calc(22px + env(safe-area-inset-bottom));
     gap: 16px;
+  }
+
+  .detail-nav-bar {
+    padding: 5px 10px;
+    gap: 6px;
+  }
+
+  .detail-nav-btn {
+    padding: 4px 8px;
+    font-size: 0.74rem;
+    max-width: 41%;
   }
 
   /* Editor modal: 2-row sticky header on mobile so title is never cut to 4 chars */
