@@ -2973,6 +2973,31 @@ body:not([data-admin="true"]) .admin-only {
   background: rgba(51, 102, 204, 0.88);
 }
 
+.image-search-source-badge.is-gbif {
+  background: rgba(46, 125, 50, 0.92);
+}
+
+.image-search-source-badge.is-obis {
+  background: rgba(2, 106, 167, 0.92);
+}
+
+.image-search-source-badge.is-worms {
+  background: rgba(0, 121, 136, 0.92);
+}
+
+.image-search-source-badge.is-col {
+  background: rgba(103, 58, 183, 0.9);
+}
+
+.image-search-status-link {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  color: var(--accent-marine);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
 .image-search-thumb {
   position: relative;
 }

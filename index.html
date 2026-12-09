@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v6.6 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v6.7 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v6.6</span>
+        <span class="version-badge" data-app-version>v6.7</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v6.6</span>
+              <span class="version-badge" data-app-version>v6.7</span>
               <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -260,7 +260,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v6.6</span>
+        <span class="version-badge" data-app-version>v6.7</span>
         <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -579,9 +579,9 @@
       <form id="species-editor-form" class="modal-body">
         <input type="hidden" id="edit-id" />
 
-        <!-- Name + Scientific Name Search + AI Auto-Fill -->
+        <!-- Name + Scientific Name Search + AI Blank-Field Fill -->
         <div class="field-stack">
-          <label class="field-label" for="edit-name">名前（和名）* — 「学名を検索」で学名と iNaturalist / Wikipedia 情報を入力し、空欄のみ「AI自動入力」できます</label>
+          <label class="field-label" for="edit-name">名前（和名）* — 「学名を検索」で学名と iNaturalist / Wikipedia 情報を入力し、空欄のみ「AIで空欄を補完」できます</label>
           <div class="ai-name-row">
             <input type="text" id="edit-name" class="input ai-name-input" required placeholder="例: ヤシガニ / コブシメ / ヤエヤマヒメボタル" />
             <div class="ai-name-actions">
@@ -590,7 +590,7 @@
               </button>
               <button type="button" id="ai-autofill-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;" title="未入力（空欄）の項目のみ AI で自動補完">
                 <span id="ai-autofill-icon"></span>
-                <span>AI自動入力</span>
+                <span>AIで空欄を補完</span>
               </button>
             </div>
           </div>
@@ -615,7 +615,7 @@
             </div>
           </div>
 
-          <!-- Inline Bio DB (iNaturalist / Wikipedia) & Google Image Search Panel -->
+          <!-- Inline Bio DB (iNaturalist / Wikipedia / GBIF / OBIS / WoRMS / COL) & Google Image Search Panel -->
           <div id="image-search-panel" class="image-search-panel hidden">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
               <strong style="font-size:0.82rem;">画像検索（CC0 / CC BY のみ・商用利用可 — CC BY はメモにクレジット自動表記）</strong>
@@ -625,6 +625,10 @@
               <button type="button" class="image-source-tab active" data-image-source="all" aria-selected="true">すべて</button>
               <button type="button" class="image-source-tab" data-image-source="biodb" aria-selected="false">iNaturalist / Wikipedia</button>
               <button type="button" class="image-source-tab" data-image-source="google" aria-selected="false">Google / Commons</button>
+              <button type="button" class="image-source-tab" data-image-source="gbif" aria-selected="false">GBIF</button>
+              <button type="button" class="image-source-tab" data-image-source="obis" aria-selected="false">OBIS</button>
+              <button type="button" class="image-source-tab" data-image-source="worms" aria-selected="false">WoRMS</button>
+              <button type="button" class="image-source-tab" data-image-source="col" aria-selected="false">Catalogue of Life</button>
             </div>
             <div class="image-search-bar">
               <input type="search" id="image-search-query" class="input image-search-input" placeholder="学名で検索（例: Amphiprion ocellaris）..." />

@@ -3251,10 +3251,12 @@
     if (autoRun && qInput.value.trim()) {
       runImageSearch();
     } else if (!qInput.value.trim()) {
-      if (statusEl) statusEl.textContent = '学名（未確定時は「学名を検索」）を入力して iNaturalist / Wikipedia / Google から写真を検索・保存できます。';
+      if (statusEl) statusEl.textContent = '学名（未確定時は「学名を検索」）を入力して iNaturalist / Wikipedia / GBIF / OBIS / WoRMS / Catalogue of Life / Google から写真を検索・保存できます。';
       if (gridEl) gridEl.innerHTML = '';
     }
   }
+
+  let imageSearchSeq = 0;
 
   async function runImageSearch() {
     const qInput = document.getElementById('image-search-query');
@@ -3273,14 +3275,19 @@
     if (qInput && !qInput.value.trim()) qInput.value = query;
     updateGoogleImagesExternalLink(query);
 
+    const reqId = ++imageSearchSeq;
     if (runBtn) runBtn.disabled = true;
     const sourceMode = state.imageSearchSource || 'all';
-    const sourceDesc =
-      sourceMode === 'biodb'
-        ? 'iNaturalist / Wikipedia'
-        : sourceMode === 'google'
-        ? 'Google / Wikimedia'
-        : 'iNaturalist / Wikipedia / Google';
+    const sourceDescMap = {
+      all: 'iNaturalist / Wikipedia / GBIF / Commons',
+      biodb: 'iNaturalist / Wikipedia',
+      google: 'Google / Wikimedia Commons',
+      gbif: 'GBIF',
+      obis: 'OBIS',
+      worms: 'WoRMS',
+      col: 'Catalogue of Life'
+    };
+    const sourceDesc = sourceDescMap[sourceMode] || sourceDescMap.all;
     if (statusEl) statusEl.textContent = `「${query}」の CC0 / CC BY 写真を ${sourceDesc} から検索中...`;
     if (gridEl) gridEl.innerHTML = '';
 
@@ -3289,18 +3296,31 @@
       name: editName || (query !== editSci ? query : ''),
       source: sourceMode
     });
+    if (reqId !== imageSearchSeq) return;
     if (runBtn) runBtn.disabled = false;
+
+    const extLinksHtml = Array.isArray(result.externalLinks) && result.externalLinks.length > 0
+      ? result.externalLinks
+          .map(
+            (lnk) =>
+              `<a class="image-search-status-link" href="${escapeHtml(lnk.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(lnk.label)}</a>`
+          )
+          .join('')
+      : '';
 
     if (!result.items || result.items.length === 0) {
       if (statusEl) {
-        statusEl.textContent =
-          'CC0 / CC BY（商用利用可）の写真候補が見つかりませんでした。学名（例: Mobula alfredi）で検索するか、「Google画像検索を開く ↗」からクリエイティブ・コモンズ画像をご確認ください。';
+        statusEl.innerHTML = `${escapeHtml(
+          `${sourceDesc} で CC0 / CC BY（商用利用可）の写真候補が見つかりませんでした。学名（例: Mobula alfredi）で検索するか、別のソースまたは「Google画像検索を開く ↗」をご確認ください。`
+        )}${extLinksHtml}`;
       }
       return;
     }
 
     if (statusEl) {
-      statusEl.textContent = `CC0 / CC BY のみ表示（${result.provider}）：${result.items.length}件 — CC BY はメモにクレジットが自動表記されます`;
+      statusEl.innerHTML = `${escapeHtml(
+        `CC0 / CC BY のみ表示（${result.provider}）：${result.items.length}件 — CC BY はメモにクレジットが自動表記されます`
+      )}${extLinksHtml}`;
     }
 
     gridEl.innerHTML = result.items
@@ -3310,6 +3330,14 @@
           ? 'is-inat'
           : srcName.includes('Wikipedia')
           ? 'is-wiki'
+          : srcName.includes('GBIF')
+          ? 'is-gbif'
+          : srcName.includes('OBIS')
+          ? 'is-obis'
+          : srcName.includes('WoRMS')
+          ? 'is-worms'
+          : srcName.includes('Catalogue of Life')
+          ? 'is-col'
           : '';
         const licType = it.licenseType === 'CC0' ? 'CC0' : 'CC BY';
         const licLabel = it.licenseLabel || licType;
@@ -3903,14 +3931,14 @@
             : `学名「${sci}」を設定しました（${srcText} に追加できる新規項目はありませんでした）。`;
         const remainMsg =
           remaining.length > 0
-            ? `空欄（${remaining.slice(0, 4).join('・')}${remaining.length > 4 ? 'など' : ''}）は「AI自動入力」で補完できます。`
+            ? `空欄（${remaining.slice(0, 4).join('・')}${remaining.length > 4 ? 'など' : ''}）は「AIで空欄を補完」で補完できます。`
             : '';
         banner.textContent = `${filledMsg}${remainMsg}`;
       }
     } catch {
       if (banner) {
         banner.className = 'ai-status-banner warn';
-        banner.textContent = `学名「${sci}」を設定しました（iNaturalist / Wikipedia の詳細取得に失敗しました）。「AI自動入力」もお試しください。`;
+        banner.textContent = `学名「${sci}」を設定しました（iNaturalist / Wikipedia の詳細取得に失敗しました）。「AIで空欄を補完」もお試しください。`;
       }
     } finally {
       if (searchBtn) searchBtn.disabled = false;
@@ -3959,7 +3987,7 @@
         renderSciNameCandidates([], '');
         if (banner) {
           banner.className = 'ai-status-banner warn';
-          banner.textContent = `「${query}」の学名候補が見つかりませんでした。表記を変えるか「AI自動入力」をお試しください。`;
+          banner.textContent = `「${query}」の学名候補が見つかりませんでした。表記を変えるか「AIで空欄を補完」をお試しください。`;
         }
         return;
       }
@@ -4103,7 +4131,7 @@
 
     if (!name && !sci) {
       banner.className = 'ai-status-banner warn';
-      banner.textContent = '先に「名前（和名）」を入力（または「学名を検索」）してから AI自動入力 を押してください。';
+      banner.textContent = '先に「名前（和名）」を入力（または「学名を検索」）してから AIで空欄を補完 を押してください。';
       banner.classList.remove('hidden');
       nameInput.focus();
       return;
@@ -4202,7 +4230,7 @@
     if (shouldAiIdentify) {
       const aiRes = aiOutcome && aiOutcome.status === 'fulfilled'
         ? aiOutcome.value
-        : { found: false, message: '写真のAI判定に失敗しました。名前を手動入力して「AI自動入力」もお試しください。', data: null };
+        : { found: false, message: '写真のAI判定に失敗しました。名前を手動入力して「AIで空欄を補完」もお試しください。', data: null };
 
       if (aiRes.found && aiRes.data) {
         applyAiDataToEditorForm(aiRes.data, true);

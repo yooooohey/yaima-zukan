@@ -1354,8 +1354,8 @@ window.YAEYAMA_SERVICES = (function () {
 
     // 1. CC0（パブリックドメイン・クレジット不要）
     if (
-      /^cc[\s-]?0(?:\s*1\.0)?(?:\s|$)/i.test(text) ||
-      /creativecommons\.org\/publicdomain\/zero\b/i.test(url)
+      /^cc[\s_-]?0(?:[\s_-]?1\.0|[\s_-]?1_0)?(?:\s|$)/i.test(text) ||
+      /creativecommons\.org\/publicdomain\/zero\b/i.test(combined)
     ) {
       return { allowed: true, type: 'CC0', label: 'CC0' };
     }
@@ -1363,18 +1363,18 @@ window.YAEYAMA_SERVICES = (function () {
     // 2. 非商用(NC)・改変禁止(ND)・継承(SA)が含まれるライセンスは除外
     if (
       /(?:^|[\s\-\/_])(nc|nd|sa)(?:$|[\s\-\/_0-9.])/i.test(text) ||
-      /(noncommercial|noderiv|sharealike|by-sa|by-nc|by-nd)/i.test(combined)
+      /(noncommercial|noderiv|sharealike|by[-_]sa|by[-_]nc|by[-_]nd)/i.test(combined)
     ) {
       return { allowed: false, type: '', label: '' };
     }
 
     // 3. CC BY（商用OK・クレジット表記あり）
-    const textMatch = text.match(/^cc[\s-]?by(?:[\s-]?(\d\.\d))?(?:\s+(?:unported|generic|igo|[a-z]{2}))?$/i);
+    const textMatch = text.match(/^cc[\s_-]?by(?:[\s_-]?(\d[\._]\d))?(?:[\s_-]+(?:unported|generic|igo|[a-z]{2}))?$/i);
     if (textMatch) {
-      const ver = textMatch[1] || '';
+      const ver = textMatch[1] ? textMatch[1].replace('_', '.') : '';
       return { allowed: true, type: 'CC BY', label: ver ? `CC BY ${ver}` : 'CC BY' };
     }
-    const urlMatch = url.match(/creativecommons\.org\/licenses\/by\/(\d\.\d)/i);
+    const urlMatch = combined.match(/creativecommons\.org\/licenses\/by\/(\d\.\d)/i);
     if (urlMatch) {
       return { allowed: true, type: 'CC BY', label: `CC BY ${urlMatch[1]}` };
     }
@@ -1726,6 +1726,410 @@ window.YAEYAMA_SERVICES = (function () {
     }
 
     return { items: combined, sources };
+  }
+
+  function isLikelyScientificName(text) {
+    return /^[A-Za-z][a-z-]+(?:\s+[a-z-]+){0,2}$/.test(String(text || '').trim());
+  }
+
+  async function resolveScientificNameForBioDb(scientificName, fallbackName) {
+    const sci = String(scientificName || '').trim();
+    if (isLikelyScientificName(sci)) return sci;
+    const fb = String(fallbackName || '').trim();
+    if (isLikelyScientificName(fb)) return fb;
+    const q = sci || fb;
+    if (!q) return '';
+    try {
+      const cands = await searchScientificNameCandidates(q);
+      const best = cands.find((c) => c.exactMatch) || cands[0];
+      if (best?.scientificName) return String(best.scientificName).trim();
+    } catch {}
+    return q;
+  }
+
+  function buildFastThumbnailUrl(rawUrl) {
+    const u = String(rawUrl || '').trim();
+    if (!u) return '';
+    if (/inaturalist-open-data\.s3\.amazonaws\.com\/photos\/\d+\/original\./i.test(u)) {
+      return u.replace(/\/original\./i, '/medium.');
+    }
+    return u;
+  }
+
+  function isDirectImageUrl(rawUrl) {
+    const u = String(rawUrl || '').trim();
+    if (!/^https?:\/\//i.test(u)) return false;
+    if (/\.(pdf|mp3|wav|ogg|mp4|mov|webm|zip|txt|xml|json)(?:[?#]|$)/i.test(u)) return false;
+    return true;
+  }
+
+  /**
+   * GBIF（Global Biodiversity Information Facility）から CC0 / CC BY 写真を取得
+   */
+  async function fetchGbifPhotos(scientificName, fallbackName, options = {}) {
+    const sourceLabel = options.sourceLabel || 'GBIF';
+    const limit = Math.min(24, Math.max(6, Number(options.limit) || 16));
+    const targetSci = await resolveScientificNameForBioDb(scientificName, fallbackName);
+    if (!targetSci) return { items: [], taxonUrl: '', matchedName: '' };
+
+    try {
+      let usageKey = null;
+      let matchedName = targetSci;
+      let taxonUrl = '';
+
+      if (isLikelyScientificName(targetSci)) {
+        const matchRes = await fetch(
+          `https://api.gbif.org/v1/species/match?name=${encodeURIComponent(targetSci)}`,
+          { mode: 'cors', credentials: 'omit' }
+        );
+        if (matchRes.ok) {
+          const matchData = await matchRes.json();
+          if (matchData && matchData.matchType !== 'NONE') {
+            usageKey = matchData.usageKey || matchData.speciesKey || matchData.acceptedUsageKey || null;
+            if (matchData.canonicalName || matchData.scientificName) {
+              matchedName = matchData.canonicalName || matchData.scientificName;
+            }
+          }
+        }
+      }
+
+      if (usageKey) {
+        taxonUrl = `https://www.gbif.org/species/${usageKey}`;
+      }
+
+      const occParams = new URLSearchParams({
+        mediaType: 'StillImage',
+        limit: String(limit)
+      });
+      occParams.append('license', 'CC0_1_0');
+      occParams.append('license', 'CC_BY_4_0');
+      if (usageKey) {
+        occParams.set('taxonKey', String(usageKey));
+      } else {
+        occParams.set('q', targetSci);
+      }
+
+      const occRes = await fetch(`https://api.gbif.org/v1/occurrence/search?${occParams.toString()}`, {
+        mode: 'cors',
+        credentials: 'omit'
+      });
+      if (!occRes.ok) return { items: [], taxonUrl, matchedName };
+      const occData = await occRes.json();
+      const results = Array.isArray(occData?.results) ? occData.results : [];
+
+      const items = [];
+      const seen = new Set();
+      for (const rec of results) {
+        const mediaArr = Array.isArray(rec?.media) ? rec.media : [];
+        for (const m of mediaArr) {
+          if (m?.type && String(m.type).toLowerCase() !== 'stillimage') continue;
+          const imgUrl = String(m?.identifier || m?.references || '').trim();
+          if (!isDirectImageUrl(imgUrl) || seen.has(imgUrl)) continue;
+          const lic = classifyAllowedPhotoLicense(m?.license || rec?.license || '', m?.license || rec?.license || '');
+          if (!lic.allowed) continue;
+          seen.add(imgUrl);
+          const author = cleanPhotoAuthor(m?.creator || m?.rightsHolder || rec?.recordedBy || rec?.datasetName || '');
+          const title = rec?.species || rec?.scientificName || matchedName || fallbackName || targetSci;
+          items.push({
+            title: `${title} (${sourceLabel})`,
+            imageUrl: imgUrl,
+            thumbnailUrl: buildFastThumbnailUrl(imgUrl),
+            source: sourceLabel,
+            licenseType: lic.type,
+            licenseLabel: lic.label,
+            author,
+            attribution: author ? `© ${author} (${lic.label})` : `${sourceLabel} (${lic.label})`
+          });
+          if (items.length >= 12) break;
+        }
+        if (items.length >= 12) break;
+      }
+
+      return { items, taxonUrl, matchedName };
+    } catch {
+      return { items: [], taxonUrl: '', matchedName: targetSci };
+    }
+  }
+
+  /**
+   * OBIS（Ocean Biodiversity Information System）で海洋分類群を照合し CC0 / CC BY 写真を取得
+   */
+  async function fetchObisPhotos(scientificName, fallbackName) {
+    const targetSci = await resolveScientificNameForBioDb(scientificName, fallbackName);
+    if (!targetSci) return { items: [], taxonUrl: '', matchedName: '' };
+
+    let taxonId = null;
+    let acceptedName = targetSci;
+    let taxonUrl = '';
+    const items = [];
+    const seen = new Set();
+
+    try {
+      const taxRes = await fetch(
+        `https://api.obis.org/v3/taxon/${encodeURIComponent(targetSci)}`,
+        { mode: 'cors', credentials: 'omit' }
+      );
+      if (taxRes.ok) {
+        const taxData = await taxRes.json();
+        const results = Array.isArray(taxData?.results) ? taxData.results : [];
+        const picked =
+          results.find((r) => String(r.taxonomicStatus || '').toLowerCase() === 'accepted') ||
+          results[0];
+        if (picked) {
+          taxonId = picked.taxonID || picked.acceptedNameUsageID || null;
+          acceptedName = String(picked.acceptedNameUsage || picked.scientificName || targetSci).trim();
+          if (taxonId) taxonUrl = `https://obis.org/taxon/${taxonId}`;
+        }
+      }
+
+      // 1. OBIS オカレンスに直接添付された associatedMedia / multimedia があれば優先取得
+      if (taxonId) {
+        try {
+          const occRes = await fetch(
+            `https://api.obis.org/v3/occurrence?taxonid=${encodeURIComponent(taxonId)}&extensions=Multimedia&size=25`,
+            { mode: 'cors', credentials: 'omit' }
+          );
+          if (occRes.ok) {
+            const occData = await occRes.json();
+            const rows = Array.isArray(occData?.results) ? occData.results : [];
+            for (const row of rows) {
+              const rawMedia = [];
+              if (typeof row?.associatedMedia === 'string' && row.associatedMedia.trim()) {
+                row.associatedMedia.split(/[|\s,;]+/).forEach((u) => rawMedia.push({ url: u.trim(), lic: row.license, author: row.rightsHolder || row.recordedBy }));
+              }
+              if (Array.isArray(row?.multimedia)) {
+                row.multimedia.forEach((m) => rawMedia.push({ url: m?.identifier || m?.accessURI || '', lic: m?.license || row.license, author: m?.creator || m?.rightsHolder || row.rightsHolder }));
+              }
+              for (const rm of rawMedia) {
+                if (!isDirectImageUrl(rm.url) || seen.has(rm.url)) continue;
+                const lic = classifyAllowedPhotoLicense(rm.lic || '', rm.lic || '');
+                if (!lic.allowed) continue;
+                seen.add(rm.url);
+                const author = cleanPhotoAuthor(rm.author || '');
+                items.push({
+                  title: `${acceptedName} (OBIS)`,
+                  imageUrl: rm.url,
+                  thumbnailUrl: buildFastThumbnailUrl(rm.url),
+                  source: 'OBIS',
+                  licenseType: lic.type,
+                  licenseLabel: lic.label,
+                  author,
+                  attribution: author ? `© ${author} (${lic.label})` : `OBIS (${lic.label})`
+                });
+              }
+            }
+          }
+        } catch {}
+      }
+
+      // 2. OBIS で特定した有効学名（acceptedName）を用いて GBIF / Wikimedia Commons から CC0 / CC BY 海洋写真を補完
+      if (items.length < 8 && (taxonId || acceptedName)) {
+        const [gbifRes, commonsRes] = await Promise.allSettled([
+          fetchGbifPhotos(acceptedName, fallbackName, { sourceLabel: 'OBIS', limit: 14 }),
+          fetchWikimediaCommonsPhotos(acceptedName, fallbackName)
+        ]);
+        const addMapped = (arr) => {
+          (arr || []).forEach((it) => {
+            if (!it?.imageUrl || seen.has(it.imageUrl)) return;
+            if (it.licenseType !== 'CC0' && it.licenseType !== 'CC BY') return;
+            seen.add(it.imageUrl);
+            items.push({ ...it, source: 'OBIS' });
+          });
+        };
+        if (gbifRes.status === 'fulfilled') addMapped(gbifRes.value?.items);
+        if (commonsRes.status === 'fulfilled' && items.length < 10) addMapped(commonsRes.value);
+      }
+
+      return { items: items.slice(0, 12), taxonUrl, matchedName: acceptedName };
+    } catch {
+      return { items, taxonUrl, matchedName: acceptedName };
+    }
+  }
+
+  /**
+   * WoRMS（World Register of Marine Species）で海洋標準学名・シノニムを照合し CC0 / CC BY 写真を取得
+   */
+  async function fetchWormsPhotos(scientificName, fallbackName) {
+    const targetSci = await resolveScientificNameForBioDb(scientificName, fallbackName);
+    if (!targetSci) return { items: [], taxonUrl: '', matchedName: '' };
+
+    let aphiaId = null;
+    let validName = targetSci;
+    let taxonUrl = '';
+    const synonyms = [];
+
+    try {
+      const recRes = await fetch(
+        `https://www.marinespecies.org/rest/AphiaRecordsByName/${encodeURIComponent(targetSci)}?like=true&marine_only=false`,
+        { mode: 'cors', credentials: 'omit' }
+      );
+      if (recRes.ok && recRes.status !== 204) {
+        const records = await recRes.json();
+        if (Array.isArray(records) && records.length > 0) {
+          const picked =
+            records.find((r) => String(r.status || '').toLowerCase() === 'accepted' && String(r.scientificname || '').toLowerCase() === targetSci.toLowerCase()) ||
+            records.find((r) => String(r.status || '').toLowerCase() === 'accepted') ||
+            records[0];
+          if (picked) {
+            aphiaId = picked.valid_AphiaID || picked.AphiaID || null;
+            validName = String(picked.valid_name || picked.scientificname || targetSci).trim();
+            taxonUrl = picked.url || (aphiaId ? `https://www.marinespecies.org/aphia.php?p=taxdetails&id=${aphiaId}` : '');
+            if (picked.scientificname && picked.scientificname.toLowerCase() !== validName.toLowerCase()) {
+              synonyms.push(picked.scientificname);
+            }
+          }
+        }
+      }
+
+      const items = [];
+      const seen = new Set();
+      const pushTagged = (arr) => {
+        (arr || []).forEach((it) => {
+          if (!it?.imageUrl || seen.has(it.imageUrl)) return;
+          if (it.licenseType !== 'CC0' && it.licenseType !== 'CC BY') return;
+          seen.add(it.imageUrl);
+          items.push({ ...it, source: 'WoRMS' });
+        });
+      };
+
+      // WoRMS 確定の有効学名で CC0 / CC BY 写真を並列取得
+      const [gbifRes, commonsRes] = await Promise.allSettled([
+        fetchGbifPhotos(validName, fallbackName, { sourceLabel: 'WoRMS', limit: 14 }),
+        fetchWikimediaCommonsPhotos(validName, fallbackName)
+      ]);
+      if (gbifRes.status === 'fulfilled') pushTagged(gbifRes.value?.items);
+      if (commonsRes.status === 'fulfilled') pushTagged(commonsRes.value);
+
+      // 有効学名で候補が少ない場合は WoRMS のシノニム（旧学名）も照会
+      if (items.length < 4 && aphiaId) {
+        try {
+          const synRes = await fetch(
+            `https://www.marinespecies.org/rest/AphiaSynonymsByAphiaID/${encodeURIComponent(aphiaId)}`,
+            { mode: 'cors', credentials: 'omit' }
+          );
+          if (synRes.ok && synRes.status !== 204) {
+            const synList = await synRes.json();
+            if (Array.isArray(synList)) {
+              synList.slice(0, 3).forEach((s) => {
+                const sn = String(s?.scientificname || '').trim();
+                if (sn && sn.toLowerCase() !== validName.toLowerCase() && !synonyms.includes(sn)) {
+                  synonyms.push(sn);
+                }
+              });
+            }
+          }
+        } catch {}
+
+        for (const syn of synonyms.slice(0, 2)) {
+          if (items.length >= 8) break;
+          const synGbif = await fetchGbifPhotos(syn, '', { sourceLabel: 'WoRMS', limit: 8 });
+          pushTagged(synGbif?.items);
+        }
+      }
+
+      return { items: items.slice(0, 12), taxonUrl, matchedName: validName };
+    } catch {
+      return { items: [], taxonUrl, matchedName: validName };
+    }
+  }
+
+  /**
+   * Catalogue of Life（ChecklistBank API）で正式分類名・シノニムを照合し CC0 / CC BY 写真を取得
+   */
+  async function fetchColPhotos(scientificName, fallbackName) {
+    const rawQ = String(scientificName || fallbackName || '').trim();
+    const targetSci = await resolveScientificNameForBioDb(scientificName, fallbackName);
+    const searchQ = targetSci || rawQ;
+    if (!searchQ) return { items: [], taxonUrl: '', matchedName: '' };
+
+    let colId = '';
+    let acceptedName = targetSci || rawQ;
+    let taxonUrl = '';
+    const items = [];
+    const seen = new Set();
+
+    const pushTagged = (arr) => {
+      (arr || []).forEach((it) => {
+        if (!it?.imageUrl || seen.has(it.imageUrl)) return;
+        if (it.licenseType !== 'CC0' && it.licenseType !== 'CC BY') return;
+        seen.add(it.imageUrl);
+        items.push({ ...it, source: 'Catalogue of Life' });
+      });
+    };
+
+    try {
+      const srchRes = await fetch(
+        `https://api.checklistbank.org/dataset/3LR/nameusage/search?q=${encodeURIComponent(searchQ)}&limit=5`,
+        { mode: 'cors', credentials: 'omit' }
+      );
+      if (srchRes.ok) {
+        const srchData = await srchRes.json();
+        const list = Array.isArray(srchData?.result) ? srchData.result : [];
+        const picked =
+          list.find((r) => r?.usage?.status === 'accepted' && r?.usage?.name?.rank === 'species') ||
+          list.find((r) => r?.usage?.status === 'accepted') ||
+          list[0];
+        if (picked) {
+          const acceptedObj = picked.usage?.accepted || picked.usage;
+          colId = String(acceptedObj?.id || picked.id || '').trim();
+          const sciFromCol =
+            acceptedObj?.name?.scientificName ||
+            picked.usage?.name?.scientificName ||
+            acceptedName;
+          acceptedName = String(sciFromCol).trim();
+          if (colId) {
+            taxonUrl = `https://www.catalogueoflife.org/data/taxon/${encodeURIComponent(colId)}`;
+          }
+        }
+      }
+
+      // 1. COL 直接メディア API を確認
+      if (colId) {
+        try {
+          const mediaRes = await fetch(
+            `https://api.checklistbank.org/dataset/3LR/taxon/${encodeURIComponent(colId)}/media`,
+            { mode: 'cors', credentials: 'omit' }
+          );
+          if (mediaRes.ok) {
+            const mediaList = await mediaRes.json();
+            if (Array.isArray(mediaList)) {
+              mediaList.forEach((m) => {
+                const imgUrl = String(m?.url || '').trim();
+                if (!isDirectImageUrl(imgUrl) || seen.has(imgUrl)) return;
+                const lic = classifyAllowedPhotoLicense(m?.license || '', m?.license || '');
+                if (!lic.allowed) return;
+                seen.add(imgUrl);
+                const author = cleanPhotoAuthor(m?.capturedBy || m?.rightsHolder || '');
+                items.push({
+                  title: `${acceptedName} (Catalogue of Life)`,
+                  imageUrl: imgUrl,
+                  thumbnailUrl: buildFastThumbnailUrl(imgUrl),
+                  source: 'Catalogue of Life',
+                  licenseType: lic.type,
+                  licenseLabel: lic.label,
+                  author,
+                  attribution: author ? `© ${author} (${lic.label})` : `Catalogue of Life (${lic.label})`
+                });
+              });
+            }
+          }
+        } catch {}
+      }
+
+      // 2. COL で特定した正式学名を用いて GBIF / Wikimedia Commons から CC0 / CC BY 写真を補完
+      if (items.length < 8 && acceptedName) {
+        const [gbifRes, commonsRes] = await Promise.allSettled([
+          fetchGbifPhotos(acceptedName, fallbackName, { sourceLabel: 'Catalogue of Life', limit: 14 }),
+          fetchWikimediaCommonsPhotos(acceptedName, fallbackName)
+        ]);
+        if (gbifRes.status === 'fulfilled') pushTagged(gbifRes.value?.items);
+        if (commonsRes.status === 'fulfilled') pushTagged(commonsRes.value);
+      }
+
+      return { items: items.slice(0, 12), taxonUrl, matchedName: acceptedName };
+    } catch {
+      return { items: items.slice(0, 12), taxonUrl, matchedName: acceptedName };
+    }
   }
 
   // =========================================================================
@@ -3082,15 +3486,16 @@ window.YAEYAMA_SERVICES = (function () {
     const q = (query || '').trim();
     const sci = String(options.scientificName || '').trim();
     const jp = String(options.name || '').trim();
-    const mode = options.source || 'all'; // 'all' | 'biodb' | 'google'
+    const mode = options.source || 'all'; // 'all' | 'biodb' | 'google' | 'gbif' | 'obis' | 'worms' | 'col'
     const googleImagesUrl = getGoogleImageSearchPageUrl(q || sci || jp);
     if (!q && !sci && !jp) {
-      return { provider: 'none', googleImagesUrl, items: [] };
+      return { provider: 'none', googleImagesUrl, externalLinks: [], items: [] };
     }
 
     const items = [];
     const seen = new Set();
     const providersUsed = [];
+    const externalLinks = [];
     const pushUnique = (list) => {
       (list || []).forEach((it) => {
         if (!it || !it.imageUrl || seen.has(it.imageUrl)) return;
@@ -3100,13 +3505,95 @@ window.YAEYAMA_SERVICES = (function () {
         items.push(it);
       });
     };
+    const pushProvider = (name) => {
+      if (name && !providersUsed.includes(name)) providersUsed.push(name);
+    };
+    const pushExtLink = (label, url) => {
+      if (url && !externalLinks.some((l) => l.url === url)) {
+        externalLinks.push({ label, url });
+      }
+    };
 
-    // 1. iNaturalist + Wikipedia + Commons 公開API（CC0 / CC BY のみ抽出）
+    const querySci = sci || (isLikelyScientificName(q) ? q : '');
+    const queryFallback = jp || q;
+
+    // 単独ソース選択モード（GBIF / OBIS / WoRMS / Catalogue of Life）
+    if (mode === 'gbif') {
+      const gbif = await fetchGbifPhotos(querySci || q, queryFallback);
+      if (gbif.taxonUrl) pushExtLink('GBIFで見る ↗', gbif.taxonUrl);
+      if (gbif.items.length > 0) {
+        pushUnique(gbif.items);
+        pushProvider('GBIF');
+      }
+      return {
+        provider: providersUsed.length > 0 ? providersUsed.join(' + ') : 'GBIF',
+        googleImagesUrl,
+        externalLinks,
+        items
+      };
+    }
+
+    if (mode === 'obis') {
+      const obis = await fetchObisPhotos(querySci || q, queryFallback);
+      if (obis.taxonUrl) pushExtLink('OBISで見る ↗', obis.taxonUrl);
+      if (obis.items.length > 0) {
+        pushUnique(obis.items);
+        pushProvider('OBIS');
+      }
+      return {
+        provider: providersUsed.length > 0 ? providersUsed.join(' + ') : 'OBIS',
+        googleImagesUrl,
+        externalLinks,
+        items
+      };
+    }
+
+    if (mode === 'worms') {
+      const worms = await fetchWormsPhotos(querySci || q, queryFallback);
+      if (worms.taxonUrl) pushExtLink('WoRMSで見る ↗', worms.taxonUrl);
+      if (worms.items.length > 0) {
+        pushUnique(worms.items);
+        pushProvider('WoRMS');
+      }
+      return {
+        provider: providersUsed.length > 0 ? providersUsed.join(' + ') : 'WoRMS',
+        googleImagesUrl,
+        externalLinks,
+        items
+      };
+    }
+
+    if (mode === 'col') {
+      const col = await fetchColPhotos(querySci || q, queryFallback);
+      if (col.taxonUrl) pushExtLink('Catalogue of Lifeで見る ↗', col.taxonUrl);
+      if (col.items.length > 0) {
+        pushUnique(col.items);
+        pushProvider('Catalogue of Life');
+      }
+      return {
+        provider: providersUsed.length > 0 ? providersUsed.join(' + ') : 'Catalogue of Life',
+        googleImagesUrl,
+        externalLinks,
+        items
+      };
+    }
+
+    // 1. iNaturalist + Wikipedia + Commons（+ 'all' 時は GBIF も並列取得）
     if (mode === 'all' || mode === 'biodb') {
-      const bio = await searchBioDatabasePhotos({ scientificName: sci, name: jp, query: q });
-      if (bio.items.length > 0) {
-        pushUnique(bio.items);
-        providersUsed.push(...bio.sources);
+      const [bioRes, gbifRes] = await Promise.allSettled([
+        searchBioDatabasePhotos({ scientificName: sci, name: jp, query: q }),
+        mode === 'all' ? fetchGbifPhotos(querySci || q, queryFallback, { limit: 10 }) : Promise.resolve(null)
+      ]);
+      if (bioRes.status === 'fulfilled' && bioRes.value?.items?.length > 0) {
+        pushUnique(bioRes.value.items);
+        bioRes.value.sources.forEach(pushProvider);
+      }
+      if (gbifRes.status === 'fulfilled' && gbifRes.value) {
+        if (gbifRes.value.taxonUrl) pushExtLink('GBIF ↗', gbifRes.value.taxonUrl);
+        if (gbifRes.value.items?.length > 0) {
+          pushUnique(gbifRes.value.items);
+          pushProvider('GBIF');
+        }
       }
     }
 
@@ -3145,7 +3632,7 @@ window.YAEYAMA_SERVICES = (function () {
               .filter(Boolean);
             if (verified.length > 0) {
               pushUnique(verified);
-              providersUsed.push('Google');
+              pushProvider('Google');
             }
           }
         }
@@ -3161,7 +3648,7 @@ window.YAEYAMA_SERVICES = (function () {
         if (wikiCommons.length > 0) {
           pushUnique(wikiCommons);
           if (!providersUsed.includes('Commons') && !providersUsed.includes('Wikimedia Commons')) {
-            providersUsed.push('Wikimedia Commons');
+            pushProvider('Wikimedia Commons');
           }
         }
       } catch {}
@@ -3170,6 +3657,7 @@ window.YAEYAMA_SERVICES = (function () {
     return {
       provider: providersUsed.length > 0 ? providersUsed.join(' + ') : 'web_link',
       googleImagesUrl,
+      externalLinks,
       items
     };
   }
@@ -3269,7 +3757,7 @@ window.YAEYAMA_SERVICES = (function () {
             found: data.verified,
             message: data.verified
               ? `撮影した写真から「${data.name || '生き物'}」を判定して自動入力しました。不明な項目は空白にしています。${data.sourceNote ? `（${data.sourceNote}）` : ''}`
-              : '写真から生物を確実に特定できなかったため、各項目は空白のままにしました。名前を入力して「AI自動入力」もお試しください。',
+              : '写真から生物を確実に特定できなかったため、各項目は空白のままにしました。名前を入力して「AIで空欄を補完」もお試しください。',
             data
           };
         }
@@ -3297,7 +3785,7 @@ window.YAEYAMA_SERVICES = (function () {
 
     return {
       found: false,
-      message: '撮影した写真を添付しました。写真からのAI自動判定を使うには ai-autofill Edge Function のデプロイが必要です（名前を入力して「AI自動入力」も利用できます）。',
+      message: '撮影した写真を添付しました。写真からのAI自動判定を使うには ai-autofill Edge Function のデプロイが必要です（名前を入力して「AIで空欄を補完」も利用できます）。',
       data: normalizeAiResult({ verified: false })
     };
   }
