@@ -497,10 +497,15 @@
   }
 
   let appSettingsPushTimer = null;
-  let appSettingsPendingFlags = { categories: false, thumbnails: false };
+  let appSettingsPendingFlags = { categories: false, thumbnails: false, forceEmptyThumbnails: false };
   let appSettingsMissingWarned = false;
 
-  async function pushAppSettingsToCloudNow({ categories = true, thumbnails = true, silent = false } = {}) {
+  async function pushAppSettingsToCloudNow({
+    categories = true,
+    thumbnails = true,
+    forceEmptyThumbnails = false,
+    silent = false
+  } = {}) {
     if (!state.adminMode || !state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
       return { ok: false, skipped: true };
     }
@@ -509,7 +514,13 @@
     }
     const entries = {};
     if (categories) entries.common_categories = exportCommonCategoriesSnapshot();
-    if (thumbnails) entries.category_thumbnails = state.categoryThumbnails || {};
+    const localThumbs = state.categoryThumbnails || {};
+    if (thumbnails && (forceEmptyThumbnails || Object.keys(localThumbs).length > 0)) {
+      entries.category_thumbnails = localThumbs;
+    }
+    if (Object.keys(entries).length === 0) {
+      return { ok: true, count: 0 };
+    }
     const res = await SERVICES.pushAppSettingsToSupabase(entries, state.settings);
     if (res?.missingTable && !appSettingsMissingWarned && !silent) {
       appSettingsMissingWarned = true;
@@ -518,15 +529,16 @@
     return res;
   }
 
-  function schedulePushAppSettingsToCloud({ categories = false, thumbnails = false } = {}) {
+  function schedulePushAppSettingsToCloud({ categories = false, thumbnails = false, forceEmptyThumbnails = false } = {}) {
     if (!state.adminMode || !state.settings.supabaseUrl || !state.settings.supabaseAnonKey) return;
     if (categories) appSettingsPendingFlags.categories = true;
     if (thumbnails) appSettingsPendingFlags.thumbnails = true;
+    if (forceEmptyThumbnails) appSettingsPendingFlags.forceEmptyThumbnails = true;
     if (appSettingsPushTimer) clearTimeout(appSettingsPushTimer);
     appSettingsPushTimer = setTimeout(async () => {
       appSettingsPushTimer = null;
       const flags = { ...appSettingsPendingFlags };
-      appSettingsPendingFlags = { categories: false, thumbnails: false };
+      appSettingsPendingFlags = { categories: false, thumbnails: false, forceEmptyThumbnails: false };
       if (!flags.categories && !flags.thumbnails) return;
       await pushAppSettingsToCloudNow(flags);
     }, 350);
@@ -557,7 +569,7 @@
   function saveCategoryThumbnails(options = {}) {
     safeStorageSet(KEYS.categoryThumbnails, JSON.stringify(state.categoryThumbnails || {}));
     if (!options.skipCloud) {
-      schedulePushAppSettingsToCloud({ thumbnails: true });
+      schedulePushAppSettingsToCloud({ thumbnails: true, forceEmptyThumbnails: true });
     }
   }
 
@@ -8992,7 +9004,7 @@
         syncKindSelectOptions();
         saveCommonCategoryPresets({ skipCloud: true });
       }
-      if (meta.categoryThumbnails && typeof meta.categoryThumbnails === 'object') {
+      if (meta.categoryThumbnails && typeof meta.categoryThumbnails === 'object' && Object.keys(meta.categoryThumbnails).length > 0) {
         state.categoryThumbnails = { ...meta.categoryThumbnails };
         saveCategoryThumbnails({ skipCloud: true });
       }
@@ -9084,7 +9096,11 @@
         } else {
           seedNeeded.categories = true;
         }
-        if (remoteSettings.categoryThumbnails) {
+        const remoteThumbCount =
+          remoteSettings.categoryThumbnails && typeof remoteSettings.categoryThumbnails === 'object'
+            ? Object.keys(remoteSettings.categoryThumbnails).length
+            : 0;
+        if (remoteThumbCount > 0) {
           state.categoryThumbnails = { ...remoteSettings.categoryThumbnails };
           saveCategoryThumbnails({ skipCloud: true });
           settingsApplied = true;
