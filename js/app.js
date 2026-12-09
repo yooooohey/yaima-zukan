@@ -58,6 +58,7 @@
     gridCols: null, // Dynamic grid columns (mobile: 1-4 via pinch, desktop: 2-6)
     justPinchedUntil: 0,
     justSwipedUntil: 0,
+    initialLoading: false,
     deviceVerified: false,
     adminMode: false, // Default: Public Read-Only Mode (true only on owner's authorized device)
     unlocked: true,
@@ -741,20 +742,31 @@
       state.adminMode = Boolean(state.deviceVerified && (state.settings.supabaseUrl || state.settings.driveUploadUrl));
     }
 
+    const willFetchRemoteOnBoot =
+      window.location.protocol !== 'file:' &&
+      ((state.adminMode && Boolean(state.settings.supabaseUrl && state.settings.supabaseAnonKey)) || !state.adminMode);
+
     const savedSpecies = safeStorageGet(KEYS.species, null);
+    let loadedLocalSpecies = false;
     if (savedSpecies) {
       try {
         const parsed = JSON.parse(savedSpecies);
         if (Array.isArray(parsed) && parsed.length > 0) {
           state.species = parsed.map(normalizeSpeciesItem);
-        } else {
-          state.species = structuredClone(window.YAEYAMA_INITIAL_SPECIES).map(normalizeSpeciesItem);
+          loadedLocalSpecies = true;
         }
-      } catch {
+      } catch {}
+    }
+    if (!loadedLocalSpecies) {
+      if (willFetchRemoteOnBoot) {
+        state.species = [];
+        state.initialLoading = true;
+      } else {
         state.species = structuredClone(window.YAEYAMA_INITIAL_SPECIES).map(normalizeSpeciesItem);
+        state.initialLoading = false;
       }
     } else {
-      state.species = structuredClone(window.YAEYAMA_INITIAL_SPECIES).map(normalizeSpeciesItem);
+      state.initialLoading = false;
     }
   }
 
@@ -1638,6 +1650,7 @@
     }
 
     if (mobileNav) {
+      const prevScrollLeft = mobileNav.scrollLeft;
       mobileNav.innerHTML = TAXONOMY.kinds
         .map((k) => {
           const isActive = selectedKinds.includes(k.id);
@@ -1647,6 +1660,8 @@
           return `<button type="button" class="mobile-nav-btn ${activeCls}" aria-current="${isActive ? 'page' : 'false'}" data-mobile-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(label)}</span></button>`;
         })
         .join('');
+
+      mobileNav.scrollLeft = prevScrollLeft;
 
       mobileNav.querySelectorAll('[data-mobile-kind]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -2144,6 +2159,15 @@
     }
 
     if (list.length === 0) {
+      if (state.initialLoading && state.species.length === 0) {
+        grid.innerHTML = `
+          <div class="empty-state" style="grid-column: 1 / -1;">
+            <p style="margin:0;font-weight:700;color:var(--text-primary);">最新データを読み込み中...</p>
+          </div>
+        `;
+        updateBulkEditBar();
+        return;
+      }
       grid.innerHTML = `
         <div class="empty-state" style="grid-column: 1 / -1;">
           <p style="margin:0 0 10px;font-weight:700;color:var(--text-primary);">${escapeHtml(t('emptyTitle'))}</p>
@@ -8758,6 +8782,32 @@
         onFlickRight: () => stepDetailSpecies(-1),
         onFlickLeft: () => stepDetailSpecies(1)
       });
+
+      // 詳細画面：下フリックで詳細画面を閉じる（ヘッダーまたは最上部スクロール位置から）
+      attachDownwardFlickCloseGesture(detailPanelEl, {
+        canStart: (e) => {
+          const detailModal = document.getElementById('detail-modal');
+          const lightboxEl = document.getElementById('image-lightbox');
+          const editorEl = document.getElementById('editor-modal');
+          if (!detailModal || detailModal.classList.contains('hidden')) return false;
+          if (lightboxEl && !lightboxEl.classList.contains('hidden')) return false;
+          if (editorEl && !editorEl.classList.contains('hidden')) return false;
+          const target = e.target;
+          if (target instanceof Element) {
+            if (target.closest('input, textarea, select, video, iframe, audio')) return false;
+            if (target.closest('.modal-header, .detail-nav-bar')) return true;
+          }
+          const bodyEl = document.getElementById('detail-modal-body');
+          return !bodyEl || bodyEl.scrollTop <= 2;
+        },
+        isAtTop: (startedInHeader) => {
+          if (startedInHeader) return true;
+          const bodyEl = document.getElementById('detail-modal-body');
+          return !bodyEl || bodyEl.scrollTop <= 2;
+        },
+        getBackdrop: () => document.getElementById('detail-modal'),
+        onFlickDown: () => closeDetailModal()
+      });
     }
 
     // Escape & detail / lightbox arrow keys
@@ -8967,6 +9017,155 @@
   }
 
   // =========================================================================
+  // Downward Flick Close Gesture Helper (詳細画面：下フリックで閉じる)
+  // =========================================================================
+  function attachDownwardFlickCloseGesture(panelEl, options = {}) {
+    if (!panelEl) return;
+    let tracking = false;
+    let startedInHeader = false;
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let lockMode = null; // 'down' | 'other' | null
+    let lastDy = 0;
+
+    const resetVisual = (animateBack = false) => {
+      const backdropEl = typeof options.getBackdrop === 'function' ? options.getBackdrop() : null;
+      if (animateBack) {
+        panelEl.style.transition = 'transform 0.18s ease';
+        panelEl.style.transform = '';
+        if (backdropEl) {
+          backdropEl.style.transition = 'opacity 0.18s ease';
+          backdropEl.style.opacity = '';
+        }
+        setTimeout(() => {
+          if (panelEl.style.transition === 'transform 0.18s ease') {
+            panelEl.style.transition = '';
+          }
+          if (backdropEl && backdropEl.style.transition === 'opacity 0.18s ease') {
+            backdropEl.style.transition = '';
+          }
+        }, 200);
+      } else {
+        panelEl.style.transition = '';
+        panelEl.style.transform = '';
+        if (backdropEl) {
+          backdropEl.style.transition = '';
+          backdropEl.style.opacity = '';
+        }
+      }
+    };
+
+    panelEl.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!e.touches || e.touches.length !== 1) {
+          tracking = false;
+          resetVisual(false);
+          return;
+        }
+        if (typeof options.canStart === 'function' && !options.canStart(e)) {
+          tracking = false;
+          return;
+        }
+        const t = e.touches[0];
+        tracking = true;
+        startedInHeader = e.target instanceof Element && Boolean(e.target.closest('.modal-header, .detail-nav-bar'));
+        startX = t.clientX;
+        startY = t.clientY;
+        startTime = Date.now();
+        lockMode = null;
+        lastDy = 0;
+      },
+      { passive: true }
+    );
+
+    panelEl.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!tracking) return;
+        if (!e.touches || e.touches.length !== 1) {
+          tracking = false;
+          resetVisual(true);
+          return;
+        }
+        const t = e.touches[0];
+        const dx = t.clientX - startX;
+        const dy = t.clientY - startY;
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+
+        if (!lockMode && (absX > 10 || absY > 10)) {
+          const atTop = typeof options.isAtTop === 'function' ? options.isAtTop(startedInHeader) : true;
+          if (dy > 0 && atTop && absY > absX * 1.2) {
+            lockMode = 'down';
+          } else {
+            lockMode = 'other';
+          }
+        }
+
+        if (lockMode === 'other') {
+          tracking = false;
+          resetVisual(false);
+          return;
+        }
+
+        if (lockMode === 'down') {
+          if (dy <= 0) {
+            lastDy = 0;
+            panelEl.style.transform = '';
+            return;
+          }
+          if (e.cancelable) e.preventDefault();
+          lastDy = dy;
+          const visualY = Math.min(180, dy * 0.65);
+          panelEl.style.transition = 'none';
+          panelEl.style.transform = `translateY(${visualY.toFixed(1)}px)`;
+          const backdropEl = typeof options.getBackdrop === 'function' ? options.getBackdrop() : null;
+          if (backdropEl) {
+            backdropEl.style.transition = 'none';
+            backdropEl.style.opacity = String(Math.max(0.55, 1 - dy / 420));
+          }
+        }
+      },
+      { passive: false }
+    );
+
+    const finishTouch = (e, cancelled = false) => {
+      if (!tracking) return;
+      tracking = false;
+      const touch = !cancelled && e.changedTouches && e.changedTouches[0];
+      const dx = touch ? touch.clientX - startX : 0;
+      const dy = touch ? touch.clientY - startY : lastDy;
+      const dt = Math.max(1, Date.now() - startTime);
+      const absX = Math.abs(dx);
+      const atTop = typeof options.isAtTop === 'function' ? options.isAtTop(startedInHeader) : true;
+
+      const isValidDownFlick =
+        !cancelled &&
+        lockMode === 'down' &&
+        atTop &&
+        dy > 0 &&
+        (dy >= 72 || (dy >= 42 && dt <= 280)) &&
+        dy > absX * 1.35;
+
+      if (isValidDownFlick) {
+        resetVisual(false);
+        state.justSwipedUntil = Date.now() + 320;
+        options.onFlickDown?.();
+      } else {
+        resetVisual(true);
+      }
+      lockMode = null;
+      startedInHeader = false;
+      lastDy = 0;
+    };
+
+    panelEl.addEventListener('touchend', (e) => finishTouch(e, false), { passive: true });
+    panelEl.addEventListener('touchcancel', (e) => finishTouch(e, true), { passive: true });
+  }
+
+  // =========================================================================
   // Full-Screen Image Lightbox (詳細画面の写真タップ拡大)
   // =========================================================================
   function openImageLightbox(items, startIndex = 0) {
@@ -9084,10 +9283,15 @@
   }
 
   async function loadPublicCatalogIfAvailable() {
-    if (window.location.protocol === 'file:') return;
+    if (window.location.protocol === 'file:') {
+      state.initialLoading = false;
+      return;
+    }
 
+    let applied = false;
     const applyCatalogPayload = (list, meta = {}, statusText = '公開図鑑（閲覧モード）', statusTone = 'idle') => {
       if (!Array.isArray(list) || list.length === 0) return false;
+      state.initialLoading = false;
       if (meta.commonCategories && typeof meta.commonCategories === 'object') {
         applyCustomCommonCategories(meta.commonCategories);
         syncKindSelectOptions();
@@ -9102,65 +9306,78 @@
       renderAll();
       updateDataSummary();
       setSyncStatus(statusText, statusTone);
+      applied = true;
       return true;
     };
 
-    // 1. 読み取り専用公開API（public-catalog Edge Function）から最新データをリアルタイム取得
-    const publicApiUrl = (state.settings.publicCatalogUrl || window.YAEYAMA_ENV_CONFIG?.publicCatalogUrl || '').trim();
-    if (publicApiUrl && typeof SERVICES.fetchPublicCatalogFromEndpoint === 'function') {
-      setSyncStatus('最新データ取得中...', 'busy');
-      const live = await SERVICES.fetchPublicCatalogFromEndpoint(publicApiUrl);
-      if (live && applyCatalogPayload(live.species, live, '公開図鑑（最新DB同期済）', 'ok')) {
-        return;
-      }
-    }
-
-    // 2. 公開設定に読み取り専用 Supabase 接続情報がある場合のみ直接取得
-    const envCfg = window.YAEYAMA_ENV_CONFIG || {};
-    if (envCfg.supabaseUrl && envCfg.supabaseAnonKey) {
-      try {
-        const directSettings = {
-          supabaseUrl: envCfg.supabaseUrl,
-          supabaseAnonKey: envCfg.supabaseAnonKey
-        };
-        const [remote, remoteMeta] = await Promise.all([
-          SERVICES.pullAllFromSupabase(directSettings),
-          typeof SERVICES.pullAppSettingsFromSupabase === 'function'
-            ? SERVICES.pullAppSettingsFromSupabase(directSettings)
-            : Promise.resolve(null)
-        ]);
-        if (Array.isArray(remote) && applyCatalogPayload(remote, remoteMeta || {}, '公開図鑑（最新DB同期済）', 'ok')) {
+    try {
+      // 1. 読み取り専用公開API（public-catalog Edge Function）から最新データをリアルタイム取得
+      const publicApiUrl = (state.settings.publicCatalogUrl || window.YAEYAMA_ENV_CONFIG?.publicCatalogUrl || '').trim();
+      if (publicApiUrl && typeof SERVICES.fetchPublicCatalogFromEndpoint === 'function') {
+        setSyncStatus('最新データ取得中...', 'busy');
+        const live = await SERVICES.fetchPublicCatalogFromEndpoint(publicApiUrl);
+        if (live && applyCatalogPayload(live.species, live, '公開図鑑（最新DB同期済）', 'ok')) {
           return;
         }
-      } catch {
-        // 下の静的 catalog.json へフォールバック
       }
-    }
 
-    // 3. フォールバック：GitHub Pages 上の公開カタログ data/catalog.json を読み込む
-    try {
-      const res = await fetch('./data/catalog.json', { cache: 'no-cache' });
-      if (!res.ok) {
-        setSyncStatus('公開図鑑（閲覧モード）', 'idle');
-        return;
+      // 2. 公開設定に読み取り専用 Supabase 接続情報がある場合のみ直接取得
+      const envCfg = window.YAEYAMA_ENV_CONFIG || {};
+      if (envCfg.supabaseUrl && envCfg.supabaseAnonKey) {
+        try {
+          const directSettings = {
+            supabaseUrl: envCfg.supabaseUrl,
+            supabaseAnonKey: envCfg.supabaseAnonKey
+          };
+          const [remote, remoteMeta] = await Promise.all([
+            SERVICES.pullAllFromSupabase(directSettings),
+            typeof SERVICES.pullAppSettingsFromSupabase === 'function'
+              ? SERVICES.pullAppSettingsFromSupabase(directSettings)
+              : Promise.resolve(null)
+          ]);
+          if (Array.isArray(remote) && applyCatalogPayload(remote, remoteMeta || {}, '公開図鑑（最新DB同期済）', 'ok')) {
+            return;
+          }
+        } catch {
+          // 下の静的 catalog.json へフォールバック
+        }
       }
-      const parsed = await res.json();
-      const list = Array.isArray(parsed) ? parsed : parsed?.species;
-      if (!applyCatalogPayload(list, parsed && typeof parsed === 'object' ? parsed : {}, '公開図鑑（閲覧モード）', 'idle')) {
-        setSyncStatus('公開図鑑（閲覧モード）', 'idle');
+
+      // 3. フォールバック：GitHub Pages 上の公開カタログ data/catalog.json を読み込む
+      try {
+        const res = await fetch('./data/catalog.json', { cache: 'no-cache' });
+        if (!res.ok) {
+          setSyncStatus('公開図鑑（閲覧モード）', 'idle');
+          return;
+        }
+        const parsed = await res.json();
+        const list = Array.isArray(parsed) ? parsed : parsed?.species;
+        if (!applyCatalogPayload(list, parsed && typeof parsed === 'object' ? parsed : {}, '公開図鑑（閲覧モード）', 'idle')) {
+          setSyncStatus('公開図鑑（閲覧モード）', 'idle');
+        }
+      } catch {
+        // オフライン時は端末キャッシュをそのまま表示（サンプルデータは自動混入しない）
+        setSyncStatus('公開図鑑（オフライン）', 'idle');
       }
-    } catch {
-      // オフライン・単体HTML時は端末キャッシュまたは初期データへフォールバック
-      setSyncStatus('公開図鑑（オフライン）', 'idle');
+    } finally {
+      if (state.initialLoading) {
+        state.initialLoading = false;
+        if (!applied) renderAll();
+      }
     }
   }
 
   async function syncFromSupabaseOnBoot() {
     if (!state.adminMode || !state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
+      if (state.initialLoading) {
+        state.initialLoading = false;
+        renderAll();
+      }
       setSyncStatus('ローカル保存', 'idle');
       return;
     }
     setSyncStatus('DB確認中...', 'busy');
+    let rendered = false;
     try {
       const [remote, remoteSettings] = await Promise.all([
         SERVICES.pullAllFromSupabase(state.settings),
@@ -9206,6 +9423,7 @@
       }
 
       if (remote.length > 0) {
+        state.initialLoading = false;
         const localCommonBySlug = new Map(
           state.species.map((s) => [s.id, typeof s.commonCategory === 'string' ? s.commonCategory : ''])
         );
@@ -9231,16 +9449,24 @@
         safeStorageSet(KEYS.species, JSON.stringify(state.species));
         renderAll();
         updateDataSummary();
+        rendered = true;
         setSyncStatus('DB自動同期済', 'ok');
       } else {
-        // DBが空の場合は初期データを自動同期
-        await SERVICES.syncPushToSupabase(state.species, state.settings);
-        await pushAppSettingsToCloudNow({ categories: true, thumbnails: true, silent: true });
-        if (settingsApplied) renderAll();
-        setSyncStatus('DB自動同期済', 'ok');
+        // DBが空のときはサンプルデータを自動投入せず、現在のローカル状態のみ維持
+        state.initialLoading = false;
+        if (settingsApplied) {
+          renderAll();
+          rendered = true;
+        }
+        setSyncStatus('DB接続済（登録0件）', 'ok');
       }
     } catch {
       setSyncStatus('DB未同期（端末保存）', 'warn');
+    } finally {
+      if (state.initialLoading) {
+        state.initialLoading = false;
+        if (!rendered) renderAll();
+      }
     }
   }
 

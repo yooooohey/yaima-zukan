@@ -2197,8 +2197,15 @@ img {
     display: none;
   }
   .mobile-bottom-nav {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
     position: fixed;
     left: 0;
     right: 0;
@@ -2208,13 +2215,18 @@ img {
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border-top: 1px solid var(--border-hairline);
-    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     box-shadow: 0 -4px 18px rgba(16, 36, 40, 0.08);
   }
+  .mobile-bottom-nav::-webkit-scrollbar {
+    display: none;
+  }
   .mobile-nav-btn {
+    flex: 0 0 auto;
+    min-width: 68px;
     border: none;
     background: transparent;
-    padding: 4px 2px;
+    padding: 5px 8px;
     border-radius: 10px;
     color: var(--text-muted);
     display: flex;
@@ -5268,14 +5280,15 @@ body {
     max-width: 41%;
   }
 
-  /* Editor & Bulk Edit modals: 2-row sticky header on mobile so title is never cut to 4 chars */
+  /* Editor, Bulk Edit & Category Manager modals: 2-row sticky header on mobile so title is never cut to 4 chars */
   .editor-modal-header {
     flex-wrap: wrap;
     row-gap: 8px;
   }
 
   .editor-modal-header #editor-modal-title,
-  .editor-modal-header #bulk-edit-title {
+  .editor-modal-header #bulk-edit-title,
+  .editor-modal-header #common-cat-manager-title {
     flex: 1 1 calc(100% - 46px);
     order: 1;
     font-size: 0.94rem;
@@ -5286,7 +5299,8 @@ body {
   }
 
   .editor-modal-header #close-editor-btn,
-  .editor-modal-header #close-bulk-edit-btn {
+  .editor-modal-header #close-bulk-edit-btn,
+  .editor-modal-header #close-common-cat-manager-btn {
     order: 2;
   }
 
@@ -5298,6 +5312,13 @@ body {
     flex: 1 1 calc(50% - 4px);
     padding: 7px 10px;
     font-size: 0.8rem;
+  }
+
+  .editor-modal-header #ccm-done-btn {
+    order: 3;
+    flex: 1 1 100%;
+    padding: 7px 12px;
+    font-size: 0.82rem;
   }
 
   /* Detail modal mobile tuning */
