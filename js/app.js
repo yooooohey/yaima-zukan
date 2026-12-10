@@ -101,6 +101,8 @@
       habitatPlaces: [],
       categories: [],
       commonCategories: [],
+      statusFlags: [],
+      rarities: [],
       tag: 'all',
       bio: {
         kingdom: 'all',
@@ -243,6 +245,120 @@
     return [];
   }
 
+  const STATUS_BADGE_META = [
+    {
+      id: 'endangered',
+      label: '絶滅危惧種',
+      cls: 'is-endangered',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4"/><circle cx="12" cy="16" r="0.8" fill="currentColor"/></svg>'
+    },
+    {
+      id: 'monument',
+      label: '天然記念物',
+      cls: 'is-monument',
+      svg: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 17h14l1.5-9.5-4.7 3.3L12 5l-3.8 5.8L3.5 7.5 5 17zm0 2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1H5v1z"/></svg>'
+    },
+    {
+      id: 'dangerous',
+      label: '危険種',
+      cls: 'is-dangerous',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><circle cx="12" cy="17" r="0.8" fill="currentColor"/></svg>'
+    }
+  ];
+  const STATUS_BADGE_MAP = new Map(STATUS_BADGE_META.map((m) => [m.id, m]));
+  const VALID_STATUS_IDS = STATUS_BADGE_META.map((m) => m.id);
+
+  const RARITY_LEVELS =
+    Array.isArray(TAXONOMY.rarityLevels) && TAXONOMY.rarityLevels.length === 5
+      ? TAXONOMY.rarityLevels
+      : [
+          { level: 1, label: 'よく見かける', stars: '★☆☆☆☆' },
+          { level: 2, label: '見かけやすい', stars: '★★☆☆☆' },
+          { level: 3, label: 'やや珍しい', stars: '★★★☆☆' },
+          { level: 4, label: '珍しい', stars: '★★★★☆' },
+          { level: 5, label: '超レア', stars: '★★★★★' }
+        ];
+
+  function getRarityMeta(level) {
+    const n = normalizeRarity(level);
+    return n > 0 ? RARITY_LEVELS.find((r) => r.level === n) || null : null;
+  }
+
+  function normalizeRarity(raw) {
+    const n = Number(raw || 0);
+    if (!Number.isFinite(n)) return 0;
+    const rounded = Math.round(n);
+    return rounded >= 1 && rounded <= 5 ? rounded : 0;
+  }
+
+  function inferStatusFlagsFromSpecies(sp) {
+    const flags = [];
+    const tagsText = Array.isArray(sp?.tags) ? sp.tags.join(' ') : '';
+    const cautionText = String(sp?.caution || '');
+    const combined = `${tagsText} ${cautionText}`;
+    if (!combined.trim()) return flags;
+    if (/絶滅危惧|レッドリスト|絶滅のおそれ|絶滅の恐れ|危急種|準絶滅危惧/i.test(combined)) {
+      flags.push('endangered');
+    }
+    if (/天然記念物/i.test(combined)) {
+      flags.push('monument');
+    }
+    if (/危険|猛毒|有毒|毒棘|毒針|刺毒|咬傷|毒を持|毒があ|毒腺|シガテラ|食中毒|刺され|噛まれ/i.test(combined)) {
+      flags.push('dangerous');
+    }
+    return flags;
+  }
+
+  function normalizeStatusFlags(raw, fallbackSp) {
+    if (Array.isArray(raw)) {
+      return VALID_STATUS_IDS.filter((id) => raw.includes(id));
+    }
+    return inferStatusFlagsFromSpecies(fallbackSp);
+  }
+
+  function renderCardStatusBadgesHtml(sp) {
+    const flags = Array.isArray(sp?.statusFlags) ? sp.statusFlags : [];
+    if (flags.length === 0) return '';
+    const iconsHtml = flags
+      .map((id) => {
+        const meta = STATUS_BADGE_MAP.get(id);
+        if (!meta) return '';
+        return `<span class="card-status-icon ${meta.cls}" title="${escapeHtml(meta.label)}" aria-label="${escapeHtml(meta.label)}">${meta.svg}</span>`;
+      })
+      .filter(Boolean)
+      .join('');
+    return iconsHtml ? `<div class="card-status-badges" aria-label="保護・注意ステータス">${iconsHtml}</div>` : '';
+  }
+
+  function renderCardRarityBadgeHtml(sp) {
+    const r = normalizeRarity(sp?.rarity);
+    if (!r) return '';
+    const meta = getRarityMeta(r);
+    const stars = '★'.repeat(r);
+    const label = meta ? `レア度 ${r}/5（${meta.label}）` : `レア度 ${r}/5`;
+    return `<span class="card-rarity-badge is-rarity-${r}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${stars}</span>`;
+  }
+
+  function renderDetailStatusAndRarityBadgesHtml(sp) {
+    const parts = [];
+    const flags = Array.isArray(sp?.statusFlags) ? sp.statusFlags : [];
+    flags.forEach((id) => {
+      const meta = STATUS_BADGE_MAP.get(id);
+      if (!meta) return;
+      parts.push(
+        `<button type="button" class="badge badge-status badge-status-${meta.id}" data-jump-status="${meta.id}" title="「${escapeHtml(meta.label)}」で一覧を絞り込む">${meta.svg}<span>${escapeHtml(meta.label)}</span></button>`
+      );
+    });
+    const r = normalizeRarity(sp?.rarity);
+    if (r > 0) {
+      const meta = getRarityMeta(r);
+      parts.push(
+        `<button type="button" class="badge badge-rarity" data-jump-rarity="${r}" title="レア度${r}（${escapeHtml(meta?.label || '')}）で一覧を絞り込む"><span class="badge-rarity-stars">${escapeHtml(meta?.stars || '★'.repeat(r))}</span><span>${escapeHtml(meta?.label || `レア度${r}`)}</span></button>`
+      );
+    }
+    return parts.join('');
+  }
+
   function normalizeSpeciesItem(sp) {
     const media = Array.isArray(sp.media)
       ? sp.media.map((m, idx) => ({
@@ -276,11 +392,15 @@
     const commonCategory =
       rawCommonCategory || (sp.commonCategory === undefined ? getDefaultCommonCategory(sp) : '');
     const habitatPlaces = normalizeHabitatPlacesList(sp.habitatPlaces, sp.habitat || '', sp.realm || 'marine');
+    const statusFlags = normalizeStatusFlags(sp.statusFlags, sp);
+    const rarity = normalizeRarity(sp.rarity);
 
     return {
       ...sp,
       commonCategory,
       habitatPlaces,
+      statusFlags,
+      rarity,
       taxonomy: {
         kingdom: tax.kingdom || '',
         phylum: tax.phylum || '',
@@ -716,7 +836,7 @@
     state.lang = I18N ? I18N.normalizeLang(savedLang) : 'ja';
 
     const savedSort = safeStorageGet(KEYS.sortBy, 'category');
-    state.sortBy = ['category', 'likes-desc', 'name-asc', 'name-desc', 'default'].includes(savedSort) ? savedSort : 'category';
+    state.sortBy = ['category', 'rarity-desc', 'likes-desc', 'name-asc', 'name-desc', 'default'].includes(savedSort) ? savedSort : 'category';
 
     // 開発者モード（開発者アカウントログイン or 設定JSON読み込み済み or PIN認証済みの端末で有効）
     state.deviceVerified = safeStorageGet(KEYS.deviceVerified, 'false') === 'true';
@@ -1294,6 +1414,20 @@
     return commons.includes((sp.commonCategory || '').trim());
   }
 
+  function matchesActiveStatusFlags(sp) {
+    const wanted = Array.isArray(state.filters.statusFlags) ? state.filters.statusFlags : [];
+    if (wanted.length === 0) return true;
+    const spFlags = Array.isArray(sp.statusFlags) ? sp.statusFlags : [];
+    return wanted.some((f) => spFlags.includes(f));
+  }
+
+  function matchesActiveRarities(sp) {
+    const wanted = Array.isArray(state.filters.rarities) ? state.filters.rarities : [];
+    if (wanted.length === 0) return true;
+    const r = normalizeRarity(sp.rarity);
+    return wanted.includes(r);
+  }
+
   function getAllTags(kinds = 'all') {
     const counts = new Map();
     state.species.forEach((item) => {
@@ -1373,6 +1507,13 @@
       return collator.compare(a.name || '', b.name || '');
     };
 
+    if (mode === 'rarity-desc') {
+      return [...list].sort((a, b) => {
+        const diff = normalizeRarity(b.rarity) - normalizeRarity(a.rarity);
+        if (diff !== 0) return diff;
+        return compareNames(a, b);
+      });
+    }
     if (mode === 'likes-desc') {
       return [...list].sort((a, b) => {
         const diff = getSpeciesLikeCount(b.id) - getSpeciesLikeCount(a.id);
@@ -1456,7 +1597,7 @@
 
   function getSpeciesDividerGroup(sp) {
     const mode = state.sortBy || 'category';
-    if (mode === 'default' || mode === 'likes-desc') return null;
+    if (mode === 'default' || mode === 'likes-desc' || mode === 'rarity-desc') return null;
 
     if (mode === 'category') {
       const cc = (sp.commonCategory || '').trim();
@@ -1524,6 +1665,8 @@
       if (!matchesActiveHabitatPlaces(sp)) return false;
       if (!matchesActiveCategories(sp)) return false;
       if (!matchesActiveCommonCategories(sp)) return false;
+      if (!matchesActiveStatusFlags(sp)) return false;
+      if (!matchesActiveRarities(sp)) return false;
       if (state.filters.tag !== 'all' && !(sp.tags || []).includes(state.filters.tag)) return false;
 
       // 6段階生物学的グループ絞り込み
@@ -1539,6 +1682,11 @@
           .map((f) => `${f.country} ${f.language} ${f.name}`)
           .join(' ');
         const taxJoined = TAXONOMY.bioRanks.map((r) => sp.taxonomy?.[r.key] || '').join(' ');
+        const statusJoined = (sp.statusFlags || [])
+          .map((id) => STATUS_BADGE_MAP.get(id)?.label || '')
+          .join(' ');
+        const rarityMeta = getRarityMeta(sp.rarity);
+        const rarityJoined = rarityMeta ? `レア度${rarityMeta.level} ★${rarityMeta.level} ${rarityMeta.label}` : '';
         const haystack = [
           sp.name,
           sp.reading,
@@ -1553,6 +1701,9 @@
           sp.etymology,
           sp.habitat,
           sp.ecology,
+          sp.caution,
+          statusJoined,
+          rarityJoined,
           (sp.tags || []).join(' ')
         ]
           .join(' ')
@@ -1808,9 +1959,78 @@
     });
   }
 
+  function renderStatusBadgeFilterChips() {
+    const container = document.getElementById('status-badge-chips');
+    if (!container) return;
+    const selected = Array.isArray(state.filters.statusFlags) ? state.filters.statusFlags : [];
+    const pool = state.species.filter(
+      (sp) =>
+        matchesActiveFavoriteFolder(sp) &&
+        matchesActiveKinds(sp) &&
+        matchesActiveHabitatPlaces(sp) &&
+        matchesActiveCategories(sp) &&
+        matchesActiveCommonCategories(sp) &&
+        matchesActiveRarities(sp)
+    );
+    container.innerHTML = STATUS_BADGE_META.map((meta) => {
+      const isActive = selected.includes(meta.id);
+      const cnt = pool.filter((sp) => Array.isArray(sp.statusFlags) && sp.statusFlags.includes(meta.id)).length;
+      return `<button type="button" class="chip is-status-${meta.id} ${isActive ? 'active' : ''}" data-status-filter="${meta.id}" aria-pressed="${isActive}"><span class="status-chip-icon ${meta.cls}">${meta.svg}</span><span>${escapeHtml(meta.label)}</span> <span class="chip-sub">${cnt}</span></button>`;
+    }).join('');
+    container.querySelectorAll('[data-status-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.statusFilter;
+        if (!id) return;
+        const cur = Array.isArray(state.filters.statusFlags) ? [...state.filters.statusFlags] : [];
+        const idx = cur.indexOf(id);
+        if (idx >= 0) cur.splice(idx, 1);
+        else cur.push(id);
+        state.filters.statusFlags = cur;
+        renderAll();
+      });
+    });
+  }
+
+  function renderRarityFilterChips() {
+    const container = document.getElementById('rarity-chips');
+    if (!container) return;
+    const selected = Array.isArray(state.filters.rarities) ? state.filters.rarities : [];
+    const pool = state.species.filter(
+      (sp) =>
+        matchesActiveFavoriteFolder(sp) &&
+        matchesActiveKinds(sp) &&
+        matchesActiveHabitatPlaces(sp) &&
+        matchesActiveCategories(sp) &&
+        matchesActiveCommonCategories(sp) &&
+        matchesActiveStatusFlags(sp)
+    );
+    container.innerHTML = [...RARITY_LEVELS]
+      .reverse()
+      .map((meta) => {
+        const isActive = selected.includes(meta.level);
+        const cnt = pool.filter((sp) => normalizeRarity(sp.rarity) === meta.level).length;
+        return `<button type="button" class="chip is-rarity-chip ${isActive ? 'active' : ''}" data-rarity-filter="${meta.level}" aria-pressed="${isActive}"><span class="rarity-chip-stars">${'★'.repeat(meta.level)}</span><span>${escapeHtml(meta.label)}</span> <span class="chip-sub">${cnt}</span></button>`;
+      })
+      .join('');
+    container.querySelectorAll('[data-rarity-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lvl = Number.parseInt(btn.dataset.rarityFilter || '0', 10);
+        if (!lvl) return;
+        const cur = Array.isArray(state.filters.rarities) ? [...state.filters.rarities] : [];
+        const idx = cur.indexOf(lvl);
+        if (idx >= 0) cur.splice(idx, 1);
+        else cur.push(lvl);
+        state.filters.rarities = cur;
+        renderAll();
+      });
+    });
+  }
+
   function renderFilterChips() {
     renderKindTabs();
     renderFavoriteFolderChips();
+    renderStatusBadgeFilterChips();
+    renderRarityFilterChips();
 
     const kindContainer = document.getElementById('search-kind-chips');
     const habitatGroup = document.getElementById('habitat-place-group');
@@ -2170,6 +2390,17 @@
       chips.push({ label: `分類: ${cat}`, removable: true, type: 'category', value: cat });
     });
 
+    (state.filters.statusFlags || []).forEach((st) => {
+      const meta = STATUS_BADGE_MAP.get(st);
+      chips.push({ label: meta ? meta.label : st, removable: true, type: 'statusFlag', value: st, extraCls: 'is-status-chip' });
+    });
+
+    (state.filters.rarities || []).forEach((r) => {
+      const meta = getRarityMeta(r);
+      const lbl = meta ? `★${r} ${meta.label}` : `レア度${r}`;
+      chips.push({ label: lbl, removable: true, type: 'rarity', value: String(r), extraCls: 'is-rarity-chip' });
+    });
+
     (TAXONOMY.bioRanks || []).forEach((r) => {
       const val = state.filters.bio?.[r.key];
       if (val && val !== 'all') {
@@ -2213,6 +2444,11 @@
           state.filters.habitatPlaces = (state.filters.habitatPlaces || []).filter((h) => h !== val);
         } else if (type === 'category') {
           state.filters.categories = (state.filters.categories || []).filter((c) => c !== val);
+        } else if (type === 'statusFlag') {
+          state.filters.statusFlags = (state.filters.statusFlags || []).filter((s) => s !== val);
+        } else if (type === 'rarity') {
+          const num = Number.parseInt(val, 10);
+          state.filters.rarities = (state.filters.rarities || []).filter((r) => r !== num);
         } else if (type === 'bio' && val) {
           state.filters.bio[val] = 'all';
         } else if (type === 'tag') {
@@ -2239,6 +2475,8 @@
       state.filters.habitatPlaces.length > 0 ||
       state.filters.categories.length > 0 ||
       state.filters.commonCategories.length > 0 ||
+      (state.filters.statusFlags || []).length > 0 ||
+      (state.filters.rarities || []).length > 0 ||
       state.filters.tag !== 'all' ||
       activeBioFilterCount() > 0;
 
@@ -2295,6 +2533,8 @@
         favIdSet && favIdSet.has(sp.id)
           ? `<span class="card-fav-badge" aria-label="お気に入り登録済" title="お気に入り登録済"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg></span>`
           : '';
+      const statusBadgesHtml = renderCardStatusBadgesHtml(sp);
+      const rarityBadgeHtml = renderCardRarityBadgeHtml(sp);
       const likeCount = getSpeciesLikeCount(sp.id);
       const isLiked = isLoggedIn && isSpeciesLikedByMe(sp.id);
       const likeBtnHtml =
@@ -2308,6 +2548,8 @@
           ${favBadge}
           <div class="card-media">
             <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(localized.displayName)}" loading="lazy" />
+            ${statusBadgesHtml}
+            ${rarityBadgeHtml}
             ${likeBtnHtml}
           </div>
           <div class="card-body">
@@ -2318,7 +2560,7 @@
     };
 
     const activeSort = state.sortBy || 'category';
-    if (activeSort === 'default' || activeSort === 'likes-desc') {
+    if (activeSort === 'default' || activeSort === 'likes-desc' || activeSort === 'rarity-desc') {
       grid.innerHTML = list.map(renderCardHtml).join('');
     } else {
       const sections = [];
@@ -2449,6 +2691,8 @@
       habitatPlaces: [],
       categories: [],
       commonCategories: [],
+      statusFlags: [],
+      rarities: [],
       tag: 'all',
       bio: { kingdom: 'all', phylum: 'all', class: 'all', order: 'all', family: 'all', genus: 'all' }
     };
@@ -2728,6 +2972,7 @@
                 <button type="button" class="badge badge-coral" style="border:0;cursor:pointer;" data-jump-common-cat="${escapeHtml(sp.commonCategory)}">
                   <span>${escapeHtml(commonLabel)}</span>
                 </button>` : ''}
+              ${renderDetailStatusAndRarityBadgesHtml(sp)}
             </div>
             <div class="detail-title-block">
               <div class="detail-name-row">
@@ -3026,6 +3271,34 @@
         closeDetailModal();
         renderAll();
         showToast(`形「${btn.dataset.jumpCommonCat}」で絞り込みました`);
+      });
+    });
+
+    // Status badge (絶滅危惧種・天然記念物・危険種) jump
+    body.querySelectorAll('[data-jump-status]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.jumpStatus;
+        if (!id) return;
+        state.filters.kinds = [];
+        state.filters.statusFlags = [id];
+        closeDetailModal();
+        renderAll();
+        const meta = STATUS_BADGE_MAP.get(id);
+        showToast(`「${meta ? meta.label : id}」で絞り込みました`);
+      });
+    });
+
+    // Rarity jump
+    body.querySelectorAll('[data-jump-rarity]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lvl = Number.parseInt(btn.dataset.jumpRarity || '0', 10);
+        if (!lvl) return;
+        state.filters.kinds = [];
+        state.filters.rarities = [lvl];
+        closeDetailModal();
+        renderAll();
+        const meta = getRarityMeta(lvl);
+        showToast(`レア度 ★${lvl}${meta ? `（${meta.label}）` : ''} で絞り込みました`);
       });
     });
 
@@ -3643,6 +3916,45 @@
     });
   }
 
+  function setEditorRarity(val) {
+    const lvl = normalizeRarity(val);
+    const hidden = document.getElementById('edit-rarity');
+    const lbl = document.getElementById('edit-rarity-label');
+    const clearBtn = document.getElementById('edit-rarity-clear-btn');
+    if (hidden) hidden.value = String(lvl);
+    document.querySelectorAll('#edit-rarity-picker [data-rarity-val]').forEach((btn) => {
+      const n = Number.parseInt(btn.dataset.rarityVal || '0', 10);
+      const active = lvl > 0 && n <= lvl;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(lvl === n));
+    });
+    if (lbl) {
+      const meta = getRarityMeta(lvl);
+      lbl.textContent = meta ? `${meta.stars}（${meta.label}）` : '未設定';
+    }
+    if (clearBtn) {
+      clearBtn.classList.toggle('hidden', lvl <= 0);
+    }
+  }
+
+  function setEditorStatusFlags(flags = []) {
+    const set = new Set(Array.isArray(flags) ? flags : []);
+    const elE = document.getElementById('edit-status-endangered');
+    const elM = document.getElementById('edit-status-monument');
+    const elD = document.getElementById('edit-status-dangerous');
+    if (elE) elE.checked = set.has('endangered');
+    if (elM) elM.checked = set.has('monument');
+    if (elD) elD.checked = set.has('dangerous');
+  }
+
+  function readEditorStatusFlags() {
+    const out = [];
+    if (document.getElementById('edit-status-endangered')?.checked) out.push('endangered');
+    if (document.getElementById('edit-status-monument')?.checked) out.push('monument');
+    if (document.getElementById('edit-status-dangerous')?.checked) out.push('dangerous');
+    return out;
+  }
+
   function openEditorModal(speciesToEdit = null, options = {}) {
     const form = document.getElementById('species-editor-form');
     form.reset();
@@ -3669,6 +3981,8 @@
       document.getElementById('edit-reading').value = speciesToEdit.reading || '';
       document.getElementById('edit-local-name').value = speciesToEdit.localName || '';
       document.getElementById('edit-size').value = speciesToEdit.size || '';
+      setEditorRarity(speciesToEdit.rarity || 0);
+      setEditorStatusFlags(speciesToEdit.statusFlags || []);
       const majorVal = speciesToEdit.realm === 'marine' ? 'marine' : (speciesToEdit.category || '昆虫');
       document.getElementById('edit-realm').value = majorVal;
       populateEditorCategories(majorVal, majorVal === 'marine' ? speciesToEdit.category : '');
@@ -3696,6 +4010,8 @@
     } else {
       title.textContent = options.title || '新しい生き物を登録';
       document.getElementById('edit-id').value = '';
+      setEditorRarity(state.filters.rarities?.[0] || 0);
+      setEditorStatusFlags(state.filters.statusFlags || []);
       const activeKind = getPrimarySelectedKind();
       document.getElementById('edit-realm').value = activeKind;
       populateEditorCategories(activeKind, activeKind === 'marine' ? (state.filters.categories[0] || undefined) : '');
@@ -4443,6 +4759,8 @@
       habitat: document.getElementById('edit-habitat').value.trim(),
       ecology: document.getElementById('edit-ecology').value.trim(),
       caution: document.getElementById('edit-caution').value.trim(),
+      statusFlags: readEditorStatusFlags(),
+      rarity: normalizeRarity(document.getElementById('edit-rarity')?.value || 0),
       media,
       tags: Array.from(new Set(tags)),
       comments: existing ? existing.comments || [] : []
@@ -8420,6 +8738,15 @@
     state.bulkEdit.removeTags.clear();
     renderBulkEditTagHelpers(targets);
 
+    const bulkRaritySel = document.getElementById('bulk-edit-rarity');
+    if (bulkRaritySel) bulkRaritySel.value = '';
+    VALID_STATUS_IDS.forEach((id) => {
+      const addEl = document.getElementById(`bulk-edit-add-status-${id}`);
+      const remEl = document.getElementById(`bulk-edit-rem-status-${id}`);
+      if (addEl) addEl.checked = false;
+      if (remEl) remEl.checked = false;
+    });
+
     const submitBtn = document.getElementById('apply-bulk-edit-btn');
     if (submitBtn) submitBtn.textContent = `${targets.length}種に一括反映`;
 
@@ -8476,15 +8803,23 @@
       ])
     );
     const removeSet = new Set(state.bulkEdit.removeTags);
+    const bulkRarityRaw = document.getElementById('bulk-edit-rarity')?.value ?? '';
+    const hasRarityChange = bulkRarityRaw !== '';
+    const bulkRarityVal = hasRarityChange ? normalizeRarity(bulkRarityRaw) : 0;
+    const addStatusFlags = VALID_STATUS_IDS.filter((id) => document.getElementById(`bulk-edit-add-status-${id}`)?.checked);
+    const remStatusSet = new Set(VALID_STATUS_IDS.filter((id) => document.getElementById(`bulk-edit-rem-status-${id}`)?.checked));
 
     if (
       !hasClassChange &&
       addHabitats.length === 0 &&
       removeHabSet.size === 0 &&
       addTags.length === 0 &&
-      removeSet.size === 0
+      removeSet.size === 0 &&
+      !hasRarityChange &&
+      addStatusFlags.length === 0 &&
+      remStatusSet.size === 0
     ) {
-      showToast('変更する種類・生息場所・形・タグのいずれかを指定してください');
+      showToast('変更する項目を1つ以上指定してください');
       return;
     }
 
@@ -8569,6 +8904,17 @@
           if (!nextTags.includes(t)) nextTags.push(t);
         });
         sp.tags = nextTags;
+      }
+
+      if (hasRarityChange) {
+        sp.rarity = bulkRarityVal;
+      }
+
+      if (remStatusSet.size > 0 || addStatusFlags.length > 0) {
+        const curFlags = Array.isArray(sp.statusFlags) ? sp.statusFlags : [];
+        const nextSet = new Set(curFlags.filter((f) => !remStatusSet.has(f)));
+        addStatusFlags.forEach((f) => nextSet.add(f));
+        sp.statusFlags = VALID_STATUS_IDS.filter((id) => nextSet.has(id));
       }
     });
 
@@ -8805,11 +9151,23 @@
 
     document.getElementById('sort-select')?.addEventListener('change', (e) => {
       const next = e.target.value;
-      if (['category', 'likes-desc', 'name-asc', 'name-desc', 'default'].includes(next)) {
+      if (['category', 'rarity-desc', 'likes-desc', 'name-asc', 'name-desc', 'default'].includes(next)) {
         state.sortBy = next;
         safeStorageSet(KEYS.sortBy, state.sortBy);
         renderSpeciesGrid();
       }
+    });
+
+    // Editor 5-stage rarity star picker
+    document.querySelectorAll('#edit-rarity-picker [data-rarity-val]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const clicked = Number.parseInt(btn.dataset.rarityVal || '0', 10);
+        const current = normalizeRarity(document.getElementById('edit-rarity')?.value || 0);
+        setEditorRarity(current === clicked ? 0 : clicked);
+      });
+    });
+    document.getElementById('edit-rarity-clear-btn')?.addEventListener('click', () => {
+      setEditorRarity(0);
     });
 
     // Detail modal

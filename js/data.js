@@ -5,7 +5,7 @@
 
 window.YAEYAMA_CONFIG = {
   appName: '八重山生き物図鑑',
-  version: '7.3',
+  version: '7.4',
   fixedPassword: '8800', // 変更不可・端末の初回起動時のみ要求
   developerEmails: ['yooooohey@gmail.com'],
   defaultTheme: 'light',
@@ -17,6 +17,18 @@ window.YAEYAMA_CONFIG = {
 };
 
 window.YAEYAMA_TAXONOMY = {
+  statusBadges: [
+    { id: 'endangered', label: '絶滅危惧種', shortLabel: '絶滅危惧' },
+    { id: 'monument', label: '天然記念物', shortLabel: '天然記念物' },
+    { id: 'dangerous', label: '危険種', shortLabel: '危険種' }
+  ],
+  rarityLevels: [
+    { level: 1, label: 'よく見かける', stars: '★☆☆☆☆' },
+    { level: 2, label: '見かけやすい', stars: '★★☆☆☆' },
+    { level: 3, label: 'やや珍しい', stars: '★★★☆☆' },
+    { level: 4, label: '珍しい', stars: '★★★★☆' },
+    { level: 5, label: '超レア', stars: '★★★★★' }
+  ],
   realms: [
     { id: 'all', label: 'すべて' },
     { id: 'marine', label: '水生生物' },

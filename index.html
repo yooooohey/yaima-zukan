@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">開発者ログイン</h2>
-        <span class="version-badge" data-app-version>v7.3</span>
+        <span class="version-badge" data-app-version>v7.4</span>
       </div>
       <p class="lock-subtitle">開発者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v7.3</span>
+              <span class="version-badge" data-app-version>v7.4</span>
               <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -197,6 +197,22 @@
             </button>
           </div>
 
+          <!-- 4. 保護・注意バッジ (絶滅危惧種 / 天然記念物 / 危険種) -->
+          <div class="filter-group" id="status-badge-filter-group">
+            <div class="filter-label-row">
+              <span class="filter-label">保護・注意バッジ</span>
+            </div>
+            <div id="status-badge-chips" class="chip-strip"></div>
+          </div>
+
+          <!-- 5. レア度 (5段階: ★1〜★5) -->
+          <div class="filter-group" id="rarity-filter-group">
+            <div class="filter-label-row">
+              <span class="filter-label">レア度</span>
+            </div>
+            <div id="rarity-chips" class="chip-strip"></div>
+          </div>
+
           <!-- 6-Stage Biological Taxonomy Filter -->
           <div class="filter-group">
             <div class="bio-filter-header">
@@ -286,7 +302,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v7.3</span>
+        <span class="version-badge" data-app-version>v7.4</span>
         <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -758,6 +774,42 @@
         <div class="field-stack">
           <label class="field-label" for="edit-size">サイズ</label>
           <input type="text" id="edit-size" class="input" placeholder="例: 全長 10〜15cm" />
+        </div>
+
+        <!-- レア度（5段階） -->
+        <div class="field-stack">
+          <span class="field-label">レア度（5段階）</span>
+          <input type="hidden" id="edit-rarity" value="0" />
+          <div class="rarity-picker-row">
+            <div id="edit-rarity-picker" class="rarity-star-picker" role="group" aria-label="レア度を5段階で選択">
+              <button type="button" class="rarity-star-btn" data-rarity-val="1" aria-label="レア度1 よく見かける" aria-pressed="false">★</button>
+              <button type="button" class="rarity-star-btn" data-rarity-val="2" aria-label="レア度2 見かけやすい" aria-pressed="false">★</button>
+              <button type="button" class="rarity-star-btn" data-rarity-val="3" aria-label="レア度3 やや珍しい" aria-pressed="false">★</button>
+              <button type="button" class="rarity-star-btn" data-rarity-val="4" aria-label="レア度4 珍しい" aria-pressed="false">★</button>
+              <button type="button" class="rarity-star-btn" data-rarity-val="5" aria-label="レア度5 超レア" aria-pressed="false">★</button>
+            </div>
+            <span id="edit-rarity-label" class="rarity-picker-label">未設定</span>
+            <button type="button" id="edit-rarity-clear-btn" class="btn btn-sm hidden">クリア</button>
+          </div>
+        </div>
+
+        <!-- 保護・注意アイコンバッジ（複数選択可） -->
+        <div class="field-stack">
+          <span class="field-label">保護・注意バッジ（一覧カードにアイコン表示）</span>
+          <div class="status-flag-checks" role="group" aria-label="保護・注意バッジ">
+            <label class="status-flag-pill is-endangered">
+              <input type="checkbox" id="edit-status-endangered" value="endangered" />
+              <span>絶滅危惧種</span>
+            </label>
+            <label class="status-flag-pill is-monument">
+              <input type="checkbox" id="edit-status-monument" value="monument" />
+              <span>天然記念物</span>
+            </label>
+            <label class="status-flag-pill is-dangerous">
+              <input type="checkbox" id="edit-status-dangerous" value="dangerous" />
+              <span>危険種</span>
+            </label>
+          </div>
         </div>
 
         <!-- 6-Stage Biological Taxonomy Inputs -->
@@ -1232,6 +1284,39 @@
           <div class="field-stack" id="bulk-edit-remove-tags-wrap">
             <label class="field-label">選択中の生き物から削除するタグ（タップで選択）</label>
             <div id="bulk-edit-remove-tag-chips" class="bulk-edit-tag-chips" aria-label="削除するタグの選択"></div>
+          </div>
+        </section>
+
+        <!-- 4. レア度・保護/注意バッジの一括編集 -->
+        <section class="bulk-edit-section">
+          <div class="bulk-edit-section-title">レア度・保護/注意バッジの一括編集</div>
+          <div class="field-stack">
+            <label class="field-label" for="bulk-edit-rarity">レア度（5段階）</label>
+            <select id="bulk-edit-rarity" class="select">
+              <option value="">— 変更しない —</option>
+              <option value="0">未設定に戻す</option>
+              <option value="1">★☆☆☆☆（1: よく見かける）</option>
+              <option value="2">★★☆☆☆（2: 見かけやすい）</option>
+              <option value="3">★★★☆☆（3: やや珍しい）</option>
+              <option value="4">★★★★☆（4: 珍しい）</option>
+              <option value="5">★★★★★（5: 超レア）</option>
+            </select>
+          </div>
+          <div class="field-stack">
+            <span class="field-label">追加する保護・注意バッジ</span>
+            <div class="status-flag-checks">
+              <label class="status-flag-pill is-endangered"><input type="checkbox" id="bulk-edit-add-status-endangered" value="endangered" /><span>絶滅危惧種</span></label>
+              <label class="status-flag-pill is-monument"><input type="checkbox" id="bulk-edit-add-status-monument" value="monument" /><span>天然記念物</span></label>
+              <label class="status-flag-pill is-dangerous"><input type="checkbox" id="bulk-edit-add-status-dangerous" value="dangerous" /><span>危険種</span></label>
+            </div>
+          </div>
+          <div class="field-stack">
+            <span class="field-label">外す保護・注意バッジ</span>
+            <div class="status-flag-checks">
+              <label class="status-flag-pill is-endangered"><input type="checkbox" id="bulk-edit-rem-status-endangered" value="endangered" /><span>絶滅危惧種</span></label>
+              <label class="status-flag-pill is-monument"><input type="checkbox" id="bulk-edit-rem-status-monument" value="monument" /><span>天然記念物</span></label>
+              <label class="status-flag-pill is-dangerous"><input type="checkbox" id="bulk-edit-rem-status-dangerous" value="dangerous" /><span>危険種</span></label>
+            </div>
           </div>
         </section>
       </form>

@@ -59,6 +59,8 @@ interface RawSpeciesRow {
   habitat?: string;
   ecology?: string;
   caution?: string;
+  status_flags?: string[];
+  rarity?: number;
   tags?: string[];
   species_media?: RawMediaRow[];
   species_comments?: RawCommentRow[];
@@ -116,6 +118,8 @@ function mapSpeciesRow(r: RawSpeciesRow) {
     habitat: r.habitat || '',
     ecology: r.ecology || '',
     caution: r.caution || '',
+    statusFlags: Array.isArray(r.status_flags) && r.status_flags.length > 0 ? r.status_flags : undefined,
+    rarity: typeof r.rarity === 'number' && Number.isFinite(r.rarity) ? Math.max(0, Math.min(5, Math.round(r.rarity))) : 0,
     media,
     tags: Array.isArray(r.tags) ? r.tags : [],
     comments

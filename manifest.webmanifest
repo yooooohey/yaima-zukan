@@ -2,7 +2,7 @@
   "name": "八重山生き物図鑑",
   "short_name": "八重山図鑑",
   "description": "沖縄県八重山諸島の海洋生物・陸生生物を分類・観察・記録できるPWA図鑑アプリ",
-  "version": "7.3",
+  "version": "7.4",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

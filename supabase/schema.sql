@@ -38,14 +38,18 @@ create table if not exists public.species (
   habitat text default '',
   ecology text default '',
   caution text default '',
+  status_flags text[] not null default '{}',
+  rarity smallint not null default 0 check (rarity >= 0 and rarity <= 5),
   tags text[] not null default '{}',
 
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
--- 既存DB向け：生息場所（複数登録可）カラム追加
+-- 既存DB向け：生息場所（複数登録可）・保護/注意バッジ・5段階レア度カラム追加
 alter table public.species add column if not exists habitat_places text[] not null default '{}';
+alter table public.species add column if not exists status_flags text[] not null default '{}';
+alter table public.species add column if not exists rarity smallint not null default 0;
 
 -- 2. 写真・動画メディアテーブル（複数添付 & サムネイル選択 & Google Drive -> Supabase移行対応）
 create table if not exists public.species_media (
@@ -76,6 +80,8 @@ create table if not exists public.species_comments (
 create index if not exists idx_species_realm_category on public.species (realm, category);
 create index if not exists idx_species_common_category on public.species (common_category);
 create index if not exists idx_species_habitat_places_gin on public.species using gin (habitat_places);
+create index if not exists idx_species_status_flags_gin on public.species using gin (status_flags);
+create index if not exists idx_species_rarity on public.species (rarity);
 create index if not exists idx_species_marine_zone on public.species (marine_zone);
 create index if not exists idx_species_tax_kingdom on public.species (tax_kingdom);
 create index if not exists idx_species_tax_phylum on public.species (tax_phylum);

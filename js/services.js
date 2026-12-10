@@ -527,6 +527,8 @@ window.YAEYAMA_SERVICES = (function () {
   function speciesToRow(sp, opts = {}) {
     const includeCommonCategory = typeof opts === 'boolean' ? opts : opts.includeCommonCategory !== false;
     const includeHabitatPlaces = typeof opts === 'boolean' ? true : opts.includeHabitatPlaces !== false;
+    const includeStatusFlags = typeof opts === 'boolean' ? true : opts.includeStatusFlags !== false;
+    const includeRarity = typeof opts === 'boolean' ? true : opts.includeRarity !== false;
     const row = {
       slug: sp.id,
       name: sp.name,
@@ -557,6 +559,13 @@ window.YAEYAMA_SERVICES = (function () {
     if (includeHabitatPlaces) {
       row.habitat_places = Array.isArray(sp.habitatPlaces) ? sp.habitatPlaces : [];
     }
+    if (includeStatusFlags) {
+      row.status_flags = Array.isArray(sp.statusFlags) ? sp.statusFlags : [];
+    }
+    if (includeRarity) {
+      const rVal = Number(sp.rarity || 0);
+      row.rarity = Number.isFinite(rVal) ? Math.max(0, Math.min(5, Math.round(rVal))) : 0;
+    }
     return row;
   }
 
@@ -565,7 +574,12 @@ window.YAEYAMA_SERVICES = (function () {
 
   function getSupabaseColFlags(base) {
     if (!supabaseColumnSupport.has(base)) {
-      supabaseColumnSupport.set(base, { commonCategory: true, habitatPlaces: true });
+      supabaseColumnSupport.set(base, {
+        commonCategory: true,
+        habitatPlaces: true,
+        statusFlags: true,
+        rarity: true
+      });
     }
     return supabaseColumnSupport.get(base);
   }
@@ -578,6 +592,8 @@ window.YAEYAMA_SERVICES = (function () {
     const missing = [];
     if (!flags.habitatPlaces) missing.push('habitat_places');
     if (!flags.commonCategory) missing.push('common_category');
+    if (!flags.statusFlags) missing.push('status_flags');
+    if (!flags.rarity) missing.push('rarity');
     return missing;
   }
 
@@ -599,14 +615,16 @@ window.YAEYAMA_SERVICES = (function () {
           chunk.map((sp) =>
             speciesToRow(sp, {
               includeCommonCategory: flags.commonCategory,
-              includeHabitatPlaces: flags.habitatPlaces
+              includeHabitatPlaces: flags.habitatPlaces,
+              includeStatusFlags: flags.statusFlags,
+              includeRarity: flags.rarity
             })
           )
         )
       });
 
     let res = await postRows();
-    for (let attempt = 0; attempt < 2 && !res.ok && res.status === 400; attempt++) {
+    for (let attempt = 0; attempt < 4 && !res.ok && res.status === 400; attempt++) {
       const errText = await res.clone().text().catch(() => '');
       let changed = false;
       if (flags.habitatPlaces && errText.includes('habitat_places')) {
@@ -615,6 +633,14 @@ window.YAEYAMA_SERVICES = (function () {
       }
       if (flags.commonCategory && errText.includes('common_category')) {
         flags.commonCategory = false;
+        changed = true;
+      }
+      if (flags.statusFlags && errText.includes('status_flags')) {
+        flags.statusFlags = false;
+        changed = true;
+      }
+      if (flags.rarity && errText.includes('rarity')) {
+        flags.rarity = false;
         changed = true;
       }
       if (!changed) break;
@@ -915,6 +941,8 @@ window.YAEYAMA_SERVICES = (function () {
       habitat: r.habitat || '',
       ecology: r.ecology || '',
       caution: r.caution || '',
+      statusFlags: Array.isArray(r.status_flags) && r.status_flags.length > 0 ? r.status_flags : undefined,
+      rarity: typeof r.rarity === 'number' && Number.isFinite(r.rarity) ? Math.max(0, Math.min(5, Math.round(r.rarity))) : 0,
       media,
       tags: Array.isArray(r.tags) ? r.tags : [],
       comments

@@ -6364,3 +6364,358 @@ body {
   }
 }
 
+/* ==========================================================================
+   Species Status Icon Badges (絶滅危惧種 / 天然記念物 / 危険種) & 5-Stage Rarity
+   ========================================================================== */
+.card-status-badges {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.species-card.is-bulk-selectable .card-status-badges {
+  left: 36px;
+}
+
+.card-status-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  flex-shrink: 0;
+}
+
+.card-status-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.card-status-icon.is-endangered {
+  background: linear-gradient(135deg, #e11d48, #b91c1c);
+}
+
+.card-status-icon.is-monument {
+  background: linear-gradient(135deg, #f59e0b, #b45309);
+}
+
+.card-status-icon.is-dangerous {
+  background: linear-gradient(135deg, #f97316, #ea580c);
+}
+
+.card-rarity-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 28, 0.78);
+  color: #fbbf24;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
+.card-rarity-badge.is-rarity-4 {
+  background: rgba(120, 53, 15, 0.88);
+  color: #fde047;
+}
+
+.card-rarity-badge.is-rarity-5 {
+  background: linear-gradient(135deg, rgba(161, 98, 7, 0.94), rgba(180, 83, 9, 0.94));
+  color: #fef08a;
+  border: 1px solid rgba(254, 240, 138, 0.55);
+}
+
+.species-grid[data-grid-cols="4"] .card-status-icon,
+.species-grid[data-grid-cols="5"] .card-status-icon,
+.species-grid[data-grid-cols="6"] .card-status-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.species-grid[data-grid-cols="4"] .card-status-icon svg,
+.species-grid[data-grid-cols="5"] .card-status-icon svg,
+.species-grid[data-grid-cols="6"] .card-status-icon svg {
+  width: 11px;
+  height: 11px;
+}
+
+.species-grid[data-grid-cols="4"] .card-status-badges,
+.species-grid[data-grid-cols="5"] .card-status-badges,
+.species-grid[data-grid-cols="6"] .card-status-badges {
+  top: 4px;
+  left: 4px;
+  gap: 2px;
+}
+
+.species-grid[data-grid-cols="4"] .card-rarity-badge,
+.species-grid[data-grid-cols="5"] .card-rarity-badge,
+.species-grid[data-grid-cols="6"] .card-rarity-badge {
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  font-size: 0.6rem;
+}
+
+/* Detail Modal Status & Rarity Badges */
+.badge-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.badge-status svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.badge-status-endangered {
+  background: rgba(225, 29, 72, 0.14);
+  color: #be123c;
+}
+
+.badge-status-monument {
+  background: rgba(217, 119, 6, 0.16);
+  color: #b45309;
+}
+
+.badge-status-dangerous {
+  background: rgba(234, 88, 12, 0.16);
+  color: #c2410c;
+}
+
+.badge-rarity {
+  background: rgba(245, 158, 11, 0.16);
+  color: #92400e;
+  border: 0;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.badge-rarity-stars {
+  color: #d97706;
+  letter-spacing: 0.03em;
+}
+
+[data-theme="dark"] .badge-status-endangered {
+  background: rgba(244, 63, 94, 0.22);
+  color: #fda4af;
+}
+
+[data-theme="dark"] .badge-status-monument {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+}
+
+[data-theme="dark"] .badge-status-dangerous {
+  background: rgba(249, 115, 22, 0.22);
+  color: #fdba74;
+}
+
+[data-theme="dark"] .badge-rarity {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fde68a;
+}
+
+[data-theme="dark"] .badge-rarity-stars {
+  color: #fbbf24;
+}
+
+/* Search Chips for Status & Rarity */
+.status-chip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.status-chip-icon svg {
+  width: 11px;
+  height: 11px;
+}
+
+.status-chip-icon.is-endangered { background: #dc2626; }
+.status-chip-icon.is-monument { background: #d97706; }
+.status-chip-icon.is-dangerous { background: #ea580c; }
+
+.chip.is-status-endangered.active {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+.chip.is-status-monument.active {
+  background: #d97706;
+  border-color: #d97706;
+  color: #fff;
+}
+
+.chip.is-status-dangerous.active {
+  background: #ea580c;
+  border-color: #ea580c;
+  color: #fff;
+}
+
+.chip.is-status-endangered.active .status-chip-icon,
+.chip.is-status-monument.active .status-chip-icon,
+.chip.is-status-dangerous.active .status-chip-icon {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.chip.is-rarity-chip .rarity-chip-stars {
+  color: #d97706;
+  letter-spacing: -0.02em;
+}
+
+.chip.is-rarity-chip.active {
+  background: #b45309;
+  border-color: #b45309;
+  color: #fff;
+}
+
+.chip.is-rarity-chip.active .rarity-chip-stars {
+  color: #fef08a;
+}
+
+.active-filter-chip.is-status-chip {
+  border-color: rgba(220, 38, 38, 0.4);
+  background: rgba(220, 38, 38, 0.1);
+  color: #b91c1c;
+}
+
+[data-theme="dark"] .active-filter-chip.is-status-chip {
+  background: rgba(244, 63, 94, 0.2);
+  color: #fda4af;
+}
+
+.active-filter-chip.is-rarity-chip {
+  border-color: rgba(217, 119, 6, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: #92400e;
+}
+
+[data-theme="dark"] .active-filter-chip.is-rarity-chip {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fde68a;
+}
+
+/* Editor & Bulk Edit: Status Checkboxes & 5-Star Rarity Picker */
+.status-flag-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.status-flag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-hairline);
+  background: var(--bg-surface);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.status-flag-pill input[type="checkbox"] {
+  accent-color: var(--accent-marine);
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+
+.status-flag-pill:has(input:checked).is-endangered {
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.1);
+}
+
+.status-flag-pill:has(input:checked).is-monument {
+  border-color: #d97706;
+  background: rgba(217, 119, 6, 0.12);
+}
+
+.status-flag-pill:has(input:checked).is-dangerous {
+  border-color: #ea580c;
+  background: rgba(234, 88, 12, 0.12);
+}
+
+.rarity-picker-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rarity-star-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.rarity-star-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 110ms ease, color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.rarity-star-btn:hover {
+  transform: scale(1.08);
+  border-color: #f59e0b;
+}
+
+.rarity-star-btn.is-active {
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.rarity-picker-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+
