@@ -5376,6 +5376,55 @@ window.YAEYAMA_SERVICES = (function () {
     }
   }
 
+  function loadLocalLikesMap() {
+    try {
+      const raw = localStorage.getItem(`${getLocalAuthStoragePrefix()}local_species_likes_v1`);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveLocalLikesMap(map) {
+    try {
+      localStorage.setItem(`${getLocalAuthStoragePrefix()}local_species_likes_v1`, JSON.stringify(map || {}));
+    } catch {}
+  }
+
+  function computeLocalLikesSummary(userId = '') {
+    const map = loadLocalLikesMap();
+    const likeCounts = {};
+    Object.values(map).forEach((ids) => {
+      if (!Array.isArray(ids)) return;
+      const uniq = new Set(ids.map((s) => String(s || '').trim()).filter(Boolean));
+      uniq.forEach((sid) => {
+        likeCounts[sid] = (likeCounts[sid] || 0) + 1;
+      });
+    });
+    const myLikedIds =
+      userId && Array.isArray(map[userId])
+        ? Array.from(new Set(map[userId].map((s) => String(s || '').trim()).filter(Boolean)))
+        : [];
+    return { likeCounts, myLikedIds };
+  }
+
+  function cacheLikeCountsSnapshot(likeCounts) {
+    if (!likeCounts || typeof likeCounts !== 'object') return;
+    try {
+      localStorage.setItem(`${getLocalAuthStoragePrefix()}cached_like_counts_v1`, JSON.stringify(likeCounts));
+    } catch {}
+  }
+
+  function getCachedLikeCounts() {
+    try {
+      const raw = localStorage.getItem(`${getLocalAuthStoragePrefix()}cached_like_counts_v1`);
+      const cached = raw ? JSON.parse(raw) : null;
+      if (cached && typeof cached === 'object') return cached;
+    } catch {}
+    return computeLocalLikesSummary('').likeCounts;
+  }
+
   function isDeveloperEmail(email) {
     const list = Array.isArray(window.YAEYAMA_CONFIG?.developerEmails)
       ? window.YAEYAMA_CONFIG.developerEmails
@@ -5422,12 +5471,17 @@ window.YAEYAMA_SERVICES = (function () {
         const user = normalizeAuthUser(remote.data.user);
         const folders = sanitizeFavoriteFoldersList(remote.data.folders || []);
         saveLocalFoldersForUser(user.id, folders);
+        const likeCounts = remote.data.likeCounts && typeof remote.data.likeCounts === 'object' ? remote.data.likeCounts : {};
+        const myLikedIds = Array.isArray(remote.data.myLikedIds) ? remote.data.myLikedIds : [];
+        cacheLikeCountsSnapshot(likeCounts);
         return {
           ok: true,
           mode: 'cloud',
           token: remote.data.token,
           user,
-          folders
+          folders,
+          likeCounts,
+          myLikedIds
         };
       }
       return { ok: false, error: remote.data?.error || '新規登録に失敗しました' };
@@ -5460,12 +5514,15 @@ window.YAEYAMA_SERVICES = (function () {
         sortOrder: 0
       }
     ]);
+    const localLikes = computeLocalLikesSummary(id);
     return {
       ok: true,
       mode: 'local',
       token: `local:${id}`,
       user: normalizeAuthUser({ id, username: cleanName, email: cleanEmail }),
-      folders: defaultFolders
+      folders: defaultFolders,
+      likeCounts: localLikes.likeCounts,
+      myLikedIds: localLikes.myLikedIds
     };
   }
 
@@ -5487,12 +5544,17 @@ window.YAEYAMA_SERVICES = (function () {
         const user = normalizeAuthUser(remote.data.user);
         const folders = sanitizeFavoriteFoldersList(remote.data.folders || []);
         saveLocalFoldersForUser(user.id, folders);
+        const likeCounts = remote.data.likeCounts && typeof remote.data.likeCounts === 'object' ? remote.data.likeCounts : {};
+        const myLikedIds = Array.isArray(remote.data.myLikedIds) ? remote.data.myLikedIds : [];
+        cacheLikeCountsSnapshot(likeCounts);
         return {
           ok: true,
           mode: 'cloud',
           token: remote.data.token,
           user,
-          folders
+          folders,
+          likeCounts,
+          myLikedIds
         };
       }
       if (remote.status === 401) {
@@ -5503,12 +5565,15 @@ window.YAEYAMA_SERVICES = (function () {
             String(u.email || '').toLowerCase() === cleanId.toLowerCase()
         );
         if (localMatch && (await verifyPasswordClient(cleanPw, localMatch.passwordHash))) {
+          const localLikes = computeLocalLikesSummary(localMatch.id);
           return {
             ok: true,
             mode: 'local',
             token: `local:${localMatch.id}`,
             user: normalizeAuthUser(localMatch),
-            folders: loadLocalFoldersForUser(localMatch.id)
+            folders: loadLocalFoldersForUser(localMatch.id),
+            likeCounts: localLikes.likeCounts,
+            myLikedIds: localLikes.myLikedIds
           };
         }
       }
@@ -5524,12 +5589,15 @@ window.YAEYAMA_SERVICES = (function () {
     if (!matched || !(await verifyPasswordClient(cleanPw, matched.passwordHash))) {
       return { ok: false, error: '名前またはパスワードが正しくありません' };
     }
+    const localLikes = computeLocalLikesSummary(matched.id);
     return {
       ok: true,
       mode: 'local',
       token: `local:${matched.id}`,
       user: normalizeAuthUser(matched),
-      folders: loadLocalFoldersForUser(matched.id)
+      folders: loadLocalFoldersForUser(matched.id),
+      likeCounts: localLikes.likeCounts,
+      myLikedIds: localLikes.myLikedIds
     };
   }
 
@@ -5542,11 +5610,14 @@ window.YAEYAMA_SERVICES = (function () {
       const users = loadLocalUsersDb();
       const matched = users.find((u) => u.id === uid);
       if (!matched) return { ok: false, invalid: true };
+      const localLikes = computeLocalLikesSummary(matched.id);
       return {
         ok: true,
         mode: 'local',
         user: normalizeAuthUser(matched),
-        folders: loadLocalFoldersForUser(matched.id)
+        folders: loadLocalFoldersForUser(matched.id),
+        likeCounts: localLikes.likeCounts,
+        myLikedIds: localLikes.myLikedIds
       };
     }
 
@@ -5559,11 +5630,16 @@ window.YAEYAMA_SERVICES = (function () {
       const user = normalizeAuthUser(remote.data.user);
       const folders = sanitizeFavoriteFoldersList(remote.data.folders || []);
       saveLocalFoldersForUser(user.id, folders);
+      const likeCounts = remote.data.likeCounts && typeof remote.data.likeCounts === 'object' ? remote.data.likeCounts : {};
+      const myLikedIds = Array.isArray(remote.data.myLikedIds) ? remote.data.myLikedIds : [];
+      cacheLikeCountsSnapshot(likeCounts);
       return {
         ok: true,
         mode: 'cloud',
         user,
-        folders
+        folders,
+        likeCounts,
+        myLikedIds
       };
     }
     return { ok: false, invalid: remote.status === 401 };
@@ -5596,6 +5672,88 @@ window.YAEYAMA_SERVICES = (function () {
       return { ok: true, mode: 'cloud', folders: synced };
     }
     return { ok: false, mode: 'local', folders: cleanFolders };
+  }
+
+  async function userFetchLikesSummary(token = '', settings = {}) {
+    const cleanToken = String(token || '').trim();
+    const localUid = cleanToken.startsWith('local:') ? cleanToken.slice('local:'.length) : '';
+    if (!cleanToken.startsWith('local:')) {
+      const endpoint = getUserAuthEndpoint(settings);
+      const remote = await callUserAuthRemote(endpoint, { action: 'likes_summary' }, cleanToken);
+      if (!remote.unavailable && remote.ok && remote.data?.likeCounts) {
+        cacheLikeCountsSnapshot(remote.data.likeCounts);
+        return {
+          ok: true,
+          mode: 'cloud',
+          likeCounts: remote.data.likeCounts,
+          myLikedIds: Array.isArray(remote.data.myLikedIds) ? remote.data.myLikedIds : []
+        };
+      }
+    }
+    const local = computeLocalLikesSummary(localUid);
+    return {
+      ok: true,
+      mode: 'local',
+      likeCounts: local.likeCounts,
+      myLikedIds: local.myLikedIds
+    };
+  }
+
+  async function userToggleSpeciesLike(userId, token, speciesId, settings = {}) {
+    const sid = String(speciesId || '').trim();
+    if (!userId || !sid) return { ok: false, error: '不正なリクエストです' };
+
+    const cleanToken = String(token || '').trim();
+    if (cleanToken && !cleanToken.startsWith('local:')) {
+      const endpoint = getUserAuthEndpoint(settings);
+      const remote = await callUserAuthRemote(
+        endpoint,
+        { action: 'toggle_like', speciesId: sid },
+        cleanToken
+      );
+      if (!remote.unavailable) {
+        if (remote.ok) {
+          const likeCounts = remote.data.likeCounts && typeof remote.data.likeCounts === 'object' ? remote.data.likeCounts : {};
+          const myLikedIds = Array.isArray(remote.data.myLikedIds) ? remote.data.myLikedIds : [];
+          cacheLikeCountsSnapshot(likeCounts);
+          return {
+            ok: true,
+            mode: 'cloud',
+            speciesId: sid,
+            liked: Boolean(remote.data.liked),
+            count: Number(remote.data.count || likeCounts[sid] || 0),
+            likeCounts,
+            myLikedIds
+          };
+        }
+        return { ok: false, error: remote.data?.error || 'いいねの更新に失敗しました' };
+      }
+    }
+
+    const map = loadLocalLikesMap();
+    const cur = Array.isArray(map[userId]) ? map[userId].map((s) => String(s || '').trim()).filter(Boolean) : [];
+    const set = new Set(cur);
+    let liked = false;
+    if (set.has(sid)) {
+      set.delete(sid);
+      liked = false;
+    } else {
+      set.add(sid);
+      liked = true;
+    }
+    map[userId] = Array.from(set);
+    saveLocalLikesMap(map);
+    const summary = computeLocalLikesSummary(userId);
+    cacheLikeCountsSnapshot(summary.likeCounts);
+    return {
+      ok: true,
+      mode: 'local',
+      speciesId: sid,
+      liked,
+      count: summary.likeCounts[sid] || 0,
+      likeCounts: summary.likeCounts,
+      myLikedIds: summary.myLikedIds
+    };
   }
 
   return {
@@ -5646,6 +5804,9 @@ window.YAEYAMA_SERVICES = (function () {
     userLogin,
     userCheckSession,
     userLogout,
-    userSyncFavoriteFolders
+    userSyncFavoriteFolders,
+    getCachedLikeCounts,
+    userFetchLikesSummary,
+    userToggleSpeciesLike
   };
 })();

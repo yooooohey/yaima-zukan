@@ -56,7 +56,7 @@
     theme: CONFIG.defaultTheme, // Initial default: 'light'
     fontSize: CONFIG.defaultFontSize || 'medium', // 'small' | 'medium' | 'large'
     lang: 'ja', // 'ja' | 'en' | 'fr' | 'es' | 'de' | 'ru' | 'zh' | 'ko'
-    sortBy: 'category', // 'category' | 'name-asc' | 'name-desc' | 'default'
+    sortBy: 'category', // 'category' | 'likes-desc' | 'name-asc' | 'name-desc' | 'default'
     gridCols: null, // Dynamic grid columns (mobile: 1-4 via pinch, desktop: 2-6)
     justPinchedUntil: 0,
     justSwipedUntil: 0,
@@ -71,7 +71,13 @@
       mode: 'local',
       folders: [],
       pendingFavSpeciesId: null,
+      pendingLikeSpeciesId: null,
       activeAssignSpeciesId: null
+    },
+    likes: {
+      counts: {},
+      myLikedIds: new Set(),
+      busyIds: new Set()
     },
     settings: {
       ttsEngine: CONFIG.defaultTtsEngine, // Default: 'google-cloud-tts'
@@ -710,7 +716,7 @@
     state.lang = I18N ? I18N.normalizeLang(savedLang) : 'ja';
 
     const savedSort = safeStorageGet(KEYS.sortBy, 'category');
-    state.sortBy = ['category', 'name-asc', 'name-desc', 'default'].includes(savedSort) ? savedSort : 'category';
+    state.sortBy = ['category', 'likes-desc', 'name-asc', 'name-desc', 'default'].includes(savedSort) ? savedSort : 'category';
 
     // 開発者モード（開発者アカウントログイン or 設定JSON読み込み済み or PIN認証済みの端末で有効）
     state.deviceVerified = safeStorageGet(KEYS.deviceVerified, 'false') === 'true';
@@ -1367,6 +1373,13 @@
       return collator.compare(a.name || '', b.name || '');
     };
 
+    if (mode === 'likes-desc') {
+      return [...list].sort((a, b) => {
+        const diff = getSpeciesLikeCount(b.id) - getSpeciesLikeCount(a.id);
+        if (diff !== 0) return diff;
+        return compareNames(a, b);
+      });
+    }
     if (mode === 'name-asc') {
       return [...list].sort(compareNames);
     }
@@ -1443,7 +1456,7 @@
 
   function getSpeciesDividerGroup(sp) {
     const mode = state.sortBy || 'category';
-    if (mode === 'default') return null;
+    if (mode === 'default' || mode === 'likes-desc') return null;
 
     if (mode === 'category') {
       const cc = (sp.commonCategory || '').trim();
@@ -2264,6 +2277,7 @@
 
     const bulkSelectActive = Boolean(state.adminMode && state.bulkEdit.selectMode);
     const favIdSet = state.userAuth.user ? getAllFavoritedSpeciesIdSet() : null;
+    const isLoggedIn = Boolean(state.userAuth.user);
 
     const renderCardHtml = (sp) => {
       const thumb = getThumbnailMedia(sp);
@@ -2281,6 +2295,12 @@
         favIdSet && favIdSet.has(sp.id)
           ? `<span class="card-fav-badge" aria-label="お気に入り登録済" title="お気に入り登録済"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg></span>`
           : '';
+      const likeCount = getSpeciesLikeCount(sp.id);
+      const isLiked = isLoggedIn && isSpeciesLikedByMe(sp.id);
+      const likeBtnHtml =
+        !bulkSelectActive && (isLoggedIn || likeCount > 0)
+          ? `<button type="button" class="card-like-btn ${isLiked ? 'is-liked' : ''} ${!isLoggedIn ? 'is-guest-count' : ''}" data-like-species="${escapeHtml(sp.id)}" aria-pressed="${isLiked}" aria-label="${escapeHtml(localized.displayName)}にいいね${likeCount > 0 ? `（${likeCount}件）` : ''}" title="${isLoggedIn ? (isLiked ? 'いいねを解除' : 'いいね') : 'ログインしていいねする'}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>${likeCount > 0 ? `<span class="card-like-num">${likeCount}</span>` : ''}</button>`
+          : '';
 
       return `
         <article class="species-card species-card-minimal ${selectCls}" tabindex="0" role="${bulkSelectActive ? 'checkbox' : 'button'}" ${bulkSelectActive ? `aria-checked="${isSelected}"` : ''} data-species-id="${escapeHtml(sp.id)}" aria-label="${escapeHtml(localized.displayName)}">
@@ -2288,6 +2308,7 @@
           ${favBadge}
           <div class="card-media">
             <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(localized.displayName)}" loading="lazy" />
+            ${likeBtnHtml}
           </div>
           <div class="card-body">
             <h2 class="${nameCls}">${escapeHtml(localized.displayName)}</h2>
@@ -2296,7 +2317,8 @@
       `;
     };
 
-    if ((state.sortBy || 'category') === 'default') {
+    const activeSort = state.sortBy || 'category';
+    if (activeSort === 'default' || activeSort === 'likes-desc') {
       grid.innerHTML = list.map(renderCardHtml).join('');
     } else {
       const sections = [];
@@ -2373,8 +2395,18 @@
       }
     }
 
+    grid.querySelectorAll('[data-like-species]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const sid = btn.dataset.likeSpecies;
+        if (sid) toggleSpeciesLike(sid);
+      });
+    });
+
     grid.querySelectorAll('[data-species-id]').forEach((card) => {
-      const handleCardAction = () => {
+      const handleCardAction = (e) => {
+        if (e && e.target && e.target.closest && e.target.closest('[data-like-species]')) return;
         if (Date.now() < state.justPinchedUntil) return;
         const id = card.dataset.speciesId;
         if (bulkSelectActive) {
@@ -2393,8 +2425,9 @@
       card.addEventListener('click', handleCardAction);
       card.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
+          if (e.target && e.target.closest && e.target.closest('[data-like-species]')) return;
           e.preventDefault();
-          handleCardAction();
+          handleCardAction(e);
         }
       });
     });
@@ -2488,6 +2521,7 @@
     const thumbIdx = (sp.media || []).findIndex((m) => m.type === 'image' && m.isThumbnail);
     state.activeMediaIndex = thumbIdx >= 0 ? thumbIdx : 0;
     renderDetailModal(sp);
+    updateDetailLikeButton(sp);
     updateDetailFavButton(sp);
     const modalEl = document.getElementById('detail-modal');
     const bodyEl = document.getElementById('detail-modal-body');
@@ -8771,7 +8805,7 @@
 
     document.getElementById('sort-select')?.addEventListener('change', (e) => {
       const next = e.target.value;
-      if (['category', 'name-asc', 'name-desc', 'default'].includes(next)) {
+      if (['category', 'likes-desc', 'name-asc', 'name-desc', 'default'].includes(next)) {
         state.sortBy = next;
         safeStorageSet(KEYS.sortBy, state.sortBy);
         renderSpeciesGrid();
@@ -9721,9 +9755,171 @@
         user: state.userAuth.user,
         token: state.userAuth.token,
         mode: state.userAuth.mode || 'local',
-        folders: state.userAuth.folders || []
+        folders: state.userAuth.folders || [],
+        myLikedIds: Array.from(state.likes.myLikedIds || [])
       })
     );
+  }
+
+  function getSpeciesLikeCount(speciesId) {
+    const n = Number(state.likes.counts?.[speciesId] || 0);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function isSpeciesLikedByMe(speciesId) {
+    return Boolean(state.userAuth.user && state.likes.myLikedIds.has(speciesId));
+  }
+
+  function applyLikesSummary({ likeCounts, myLikedIds } = {}) {
+    if (likeCounts && typeof likeCounts === 'object') {
+      const clean = {};
+      Object.entries(likeCounts).forEach(([k, v]) => {
+        const num = Number(v || 0);
+        if (k && Number.isFinite(num) && num > 0) clean[k] = num;
+      });
+      state.likes.counts = clean;
+    }
+    if (Array.isArray(myLikedIds)) {
+      state.likes.myLikedIds = new Set(myLikedIds.map((s) => String(s || '').trim()).filter(Boolean));
+    }
+  }
+
+  function loadCachedLikesOnBoot() {
+    if (typeof SERVICES.getCachedLikeCounts === 'function') {
+      const cached = SERVICES.getCachedLikeCounts();
+      if (cached && typeof cached === 'object') {
+        applyLikesSummary({ likeCounts: cached });
+      }
+    }
+  }
+
+  async function refreshLikesSummaryOnBoot() {
+    if (typeof SERVICES.userFetchLikesSummary !== 'function') return;
+    try {
+      const res = await SERVICES.userFetchLikesSummary(state.userAuth.token || '', state.settings);
+      if (res?.ok) {
+        applyLikesSummary({
+          likeCounts: res.likeCounts,
+          myLikedIds: state.userAuth.user ? res.myLikedIds : []
+        });
+        if (state.userAuth.user) saveUserSessionToDevice();
+        if (state.activeSpeciesId) {
+          const sp = state.species.find((s) => s.id === state.activeSpeciesId);
+          if (sp) updateDetailLikeButton(sp);
+        }
+        renderSpeciesGrid();
+      }
+    } catch {}
+  }
+
+  function updateDetailLikeButton(sp) {
+    const btn = document.getElementById('detail-like-btn');
+    const lbl = document.getElementById('detail-like-btn-label');
+    const cntEl = document.getElementById('detail-like-count');
+    if (!btn || !sp) return;
+    const liked = isSpeciesLikedByMe(sp.id);
+    const count = getSpeciesLikeCount(sp.id);
+    btn.classList.toggle('is-liked', liked);
+    btn.setAttribute('aria-pressed', String(liked));
+    if (lbl) {
+      lbl.textContent = liked ? 'いいね済' : 'いいね';
+    }
+    if (cntEl) {
+      cntEl.textContent = String(count);
+      cntEl.classList.toggle('hidden', count <= 0);
+    }
+    btn.title = state.userAuth.user
+      ? liked
+        ? `いいね済（${count}件・タップで解除）`
+        : count > 0
+          ? `いいねする（現在${count}件）`
+          : 'いいねする'
+      : 'ログインしていいねする';
+  }
+
+  function syncCardLikeButtons(speciesId) {
+    const isLoggedIn = Boolean(state.userAuth.user);
+    const liked = isSpeciesLikedByMe(speciesId);
+    const count = getSpeciesLikeCount(speciesId);
+    const escapedId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(speciesId)
+      : speciesId.replace(/"/g, '\\"');
+    document.querySelectorAll(`[data-like-species="${escapedId}"]`).forEach((btn) => {
+      btn.classList.toggle('is-liked', liked);
+      btn.classList.toggle('is-guest-count', !isLoggedIn);
+      btn.setAttribute('aria-pressed', String(liked));
+      btn.title = isLoggedIn ? (liked ? 'いいねを解除' : 'いいね') : 'ログインしていいねする';
+      let numEl = btn.querySelector('.card-like-num');
+      if (count > 0) {
+        if (!numEl) {
+          numEl = document.createElement('span');
+          numEl.className = 'card-like-num';
+          btn.appendChild(numEl);
+        }
+        numEl.textContent = String(count);
+      } else if (numEl) {
+        numEl.remove();
+      }
+    });
+  }
+
+  async function toggleSpeciesLike(speciesId) {
+    const sid = String(speciesId || '').trim();
+    if (!sid) return;
+    if (!state.userAuth.user) {
+      state.userAuth.pendingLikeSpeciesId = sid;
+      openUserAuthModal('register', 'いいねを押すには、ログインまたは新規登録（メール必須）をしてください。');
+      return;
+    }
+    if (state.likes.busyIds.has(sid)) return;
+    state.likes.busyIds.add(sid);
+
+    const prevLiked = state.likes.myLikedIds.has(sid);
+    const prevCount = getSpeciesLikeCount(sid);
+    const nextLiked = !prevLiked;
+    const nextCount = Math.max(0, prevCount + (nextLiked ? 1 : -1));
+
+    // 楽観的更新で即座に反応
+    if (nextLiked) state.likes.myLikedIds.add(sid);
+    else state.likes.myLikedIds.delete(sid);
+    if (nextCount > 0) state.likes.counts[sid] = nextCount;
+    else delete state.likes.counts[sid];
+
+    const activeSp = state.activeSpeciesId === sid ? state.species.find((s) => s.id === sid) : null;
+    if (activeSp) updateDetailLikeButton(activeSp);
+    syncCardLikeButtons(sid);
+    saveUserSessionToDevice();
+
+    try {
+      const res = await SERVICES.userToggleSpeciesLike(
+        state.userAuth.user.id,
+        state.userAuth.token,
+        sid,
+        state.settings
+      );
+      if (res?.ok) {
+        applyLikesSummary({ likeCounts: res.likeCounts, myLikedIds: res.myLikedIds });
+        saveUserSessionToDevice();
+        if (activeSp) updateDetailLikeButton(activeSp);
+        if (state.sortBy === 'likes-desc') {
+          renderSpeciesGrid();
+        } else {
+          syncCardLikeButtons(sid);
+        }
+      } else {
+        // エラー時はロールバック
+        if (prevLiked) state.likes.myLikedIds.add(sid);
+        else state.likes.myLikedIds.delete(sid);
+        if (prevCount > 0) state.likes.counts[sid] = prevCount;
+        else delete state.likes.counts[sid];
+        if (activeSp) updateDetailLikeButton(activeSp);
+        syncCardLikeButtons(sid);
+        saveUserSessionToDevice();
+        showToast(res?.error || 'いいねの更新に失敗しました');
+      }
+    } finally {
+      state.likes.busyIds.delete(sid);
+    }
   }
 
   function loadSavedUserSession() {
@@ -9740,6 +9936,9 @@
         state.userAuth.token = parsed.token;
         state.userAuth.mode = parsed.mode || 'local';
         state.userAuth.folders = Array.isArray(parsed.folders) ? parsed.folders : [];
+        if (Array.isArray(parsed.myLikedIds)) {
+          state.likes.myLikedIds = new Set(parsed.myLikedIds.map((s) => String(s || '').trim()).filter(Boolean));
+        }
         applyDeveloperAccountMode(user, { explicitLogin: false });
       }
     } catch {}
@@ -9750,6 +9949,7 @@
     state.userAuth.token = '';
     state.userAuth.mode = 'local';
     state.userAuth.folders = [];
+    state.likes.myLikedIds = new Set();
     state.filters.favoriteFolderId = '';
     try {
       localStorage.removeItem(KEYS.userSession);
@@ -9770,6 +9970,9 @@
         state.userAuth.mode = res.mode || state.userAuth.mode;
         if (Array.isArray(res.folders)) {
           state.userAuth.folders = res.folders;
+        }
+        if (res.likeCounts || Array.isArray(res.myLikedIds)) {
+          applyLikesSummary({ likeCounts: res.likeCounts, myLikedIds: res.myLikedIds });
         }
         applyDeveloperAccountMode(state.userAuth.user, { explicitLogin: false });
         saveUserSessionToDevice();
@@ -9846,7 +10049,10 @@
 
     if (state.activeSpeciesId) {
       const activeSp = state.species.find((s) => s.id === state.activeSpeciesId);
-      if (activeSp) updateDetailFavButton(activeSp);
+      if (activeSp) {
+        updateDetailLikeButton(activeSp);
+        updateDetailFavButton(activeSp);
+      }
     }
   }
 
@@ -9967,6 +10173,7 @@
   function closeUserAuthModal() {
     document.getElementById('user-auth-modal')?.classList.add('hidden');
     state.userAuth.pendingFavSpeciesId = null;
+    state.userAuth.pendingLikeSpeciesId = null;
     restoreBodyOverflowIfNoModal();
   }
 
@@ -10202,6 +10409,11 @@
       openFavoritesModal();
     });
 
+    document.getElementById('detail-like-btn')?.addEventListener('click', () => {
+      if (!state.activeSpeciesId) return;
+      toggleSpeciesLike(state.activeSpeciesId);
+    });
+
     document.getElementById('detail-fav-btn')?.addEventListener('click', () => {
       if (!state.activeSpeciesId) return;
       openFavAssignModal(state.activeSpeciesId);
@@ -10241,9 +10453,13 @@
         state.userAuth.token = res.token;
         state.userAuth.mode = res.mode || 'local';
         state.userAuth.folders = Array.isArray(res.folders) ? res.folders : [];
+        if (res.likeCounts || Array.isArray(res.myLikedIds)) {
+          applyLikesSummary({ likeCounts: res.likeCounts, myLikedIds: res.myLikedIds });
+        }
         const devActivated = applyDeveloperAccountMode(authUser, { explicitLogin: true });
         saveUserSessionToDevice();
-        const pendingId = state.userAuth.pendingFavSpeciesId;
+        const pendingFavId = state.userAuth.pendingFavSpeciesId;
+        const pendingLikeId = state.userAuth.pendingLikeSpeciesId;
         closeUserAuthModal();
         applyAdminModeUI();
         applyUserAuthUI();
@@ -10256,8 +10472,11 @@
             ? `${authUser.username} でログインしました（開発者モードON・次回から自動ログイン）`
             : `${authUser.username} でログインしました（次回から自動ログイン）`
         );
-        if (pendingId) {
-          openFavAssignModal(pendingId);
+        if (pendingLikeId && !isSpeciesLikedByMe(pendingLikeId)) {
+          await toggleSpeciesLike(pendingLikeId);
+        }
+        if (pendingFavId) {
+          openFavAssignModal(pendingFavId);
         }
       } finally {
         if (submitBtn) {
@@ -10304,9 +10523,13 @@
         state.userAuth.token = res.token;
         state.userAuth.mode = res.mode || 'local';
         state.userAuth.folders = Array.isArray(res.folders) ? res.folders : [];
+        if (res.likeCounts || Array.isArray(res.myLikedIds)) {
+          applyLikesSummary({ likeCounts: res.likeCounts, myLikedIds: res.myLikedIds });
+        }
         const devActivated = applyDeveloperAccountMode(authUser, { explicitLogin: true });
         saveUserSessionToDevice();
-        const pendingId = state.userAuth.pendingFavSpeciesId;
+        const pendingFavId = state.userAuth.pendingFavSpeciesId;
+        const pendingLikeId = state.userAuth.pendingLikeSpeciesId;
         closeUserAuthModal();
         applyAdminModeUI();
         applyUserAuthUI();
@@ -10316,11 +10539,14 @@
         renderAll();
         showToast(
           devActivated
-            ? `${authUser.username} を登録しました（開発者モードON）！お気に入りフォルダと編集機能が使えます`
-            : `${authUser.username} を登録しました！お気に入りフォルダが使えます`
+            ? `${authUser.username} を登録しました（開発者モードON）！お気に入り・いいね・編集が使えます`
+            : `${authUser.username} を登録しました！お気に入りフォルダといいねが使えます`
         );
-        if (pendingId) {
-          openFavAssignModal(pendingId);
+        if (pendingLikeId && !isSpeciesLikedByMe(pendingLikeId)) {
+          await toggleSpeciesLike(pendingLikeId);
+        }
+        if (pendingFavId) {
+          openFavAssignModal(pendingFavId);
         }
       } finally {
         if (submitBtn) {
@@ -10384,6 +10610,7 @@
 
   function init() {
     loadState();
+    loadCachedLikesOnBoot();
     loadSavedUserSession();
     syncKindSelectOptions();
     renderVersionBadges();
@@ -10424,6 +10651,7 @@
     initPWA();
     hideLockScreen();
     restoreUserSessionOnBoot();
+    refreshLikesSummaryOnBoot();
 
     // 開発者端末（設定JSON読込済み）はDB同期、一般訪問者およびJSON未読込の新規端末は公開カタログを表示
     if (state.adminMode && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {

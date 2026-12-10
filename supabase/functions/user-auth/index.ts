@@ -155,6 +155,35 @@ async function fetchUserFolders(supabaseUrl: string, serviceKey: string, userId:
   return Array.isArray(rows) ? rows.map(mapFolderRow) : [];
 }
 
+async function fetchLikesSummary(supabaseUrl: string, serviceKey: string, userId = '') {
+  const likeCounts: Record<string, number> = {};
+  const mySet = new Set<string>();
+  const pageSize = 1000;
+  for (let page = 0; page < 20; page++) {
+    const offset = page * pageSize;
+    const res = await sbFetch(
+      supabaseUrl,
+      serviceKey,
+      `species_likes?select=species_id,user_id&limit=${pageSize}&offset=${offset}`
+    );
+    if (!res.ok) {
+      return { likeCounts, myLikedIds: Array.from(mySet) };
+    }
+    const rows = await res.json();
+    if (!Array.isArray(rows) || rows.length === 0) break;
+    for (const r of rows) {
+      const sid = String(r?.species_id || '').trim();
+      if (!sid) continue;
+      likeCounts[sid] = (likeCounts[sid] || 0) + 1;
+      if (userId && String(r?.user_id || '') === userId) {
+        mySet.add(sid);
+      }
+    }
+    if (rows.length < pageSize) break;
+  }
+  return { likeCounts, myLikedIds: Array.from(mySet) };
+}
+
 async function createSession(supabaseUrl: string, serviceKey: string, userId: string) {
   const token = generateSessionToken();
   const tokenHash = await sha256Hex(token);
@@ -290,7 +319,10 @@ serve(async (req) => {
       }).catch(() => {});
 
       const token = await createSession(supabaseUrl, serviceKey, user.id);
-      const folders = await fetchUserFolders(supabaseUrl, serviceKey, user.id);
+      const [folders, likes] = await Promise.all([
+        fetchUserFolders(supabaseUrl, serviceKey, user.id),
+        fetchLikesSummary(supabaseUrl, serviceKey, user.id)
+      ]);
       return jsonRes({
         ok: true,
         token,
@@ -300,7 +332,9 @@ serve(async (req) => {
           email: user.email,
           isDeveloper: isDeveloperEmail(user.email)
         },
-        folders
+        folders,
+        likeCounts: likes.likeCounts,
+        myLikedIds: likes.myLikedIds
       });
     }
 
@@ -333,7 +367,10 @@ serve(async (req) => {
       }
 
       const token = await createSession(supabaseUrl, serviceKey, user.id);
-      const folders = await fetchUserFolders(supabaseUrl, serviceKey, user.id);
+      const [folders, likes] = await Promise.all([
+        fetchUserFolders(supabaseUrl, serviceKey, user.id),
+        fetchLikesSummary(supabaseUrl, serviceKey, user.id)
+      ]);
       return jsonRes({
         ok: true,
         token,
@@ -343,7 +380,9 @@ serve(async (req) => {
           email: user.email,
           isDeveloper: isDeveloperEmail(user.email)
         },
-        folders
+        folders,
+        likeCounts: likes.likeCounts,
+        myLikedIds: likes.myLikedIds
       });
     }
 
@@ -353,7 +392,10 @@ serve(async (req) => {
       if (!user) {
         return jsonRes({ ok: false, error: 'セッションが無効または期限切れです' }, 401);
       }
-      const folders = await fetchUserFolders(supabaseUrl, serviceKey, user.id);
+      const [folders, likes] = await Promise.all([
+        fetchUserFolders(supabaseUrl, serviceKey, user.id),
+        fetchLikesSummary(supabaseUrl, serviceKey, user.id)
+      ]);
       return jsonRes({
         ok: true,
         user: {
@@ -362,7 +404,9 @@ serve(async (req) => {
           email: user.email,
           isDeveloper: isDeveloperEmail(user.email)
         },
-        folders
+        folders,
+        likeCounts: likes.likeCounts,
+        myLikedIds: likes.myLikedIds
       });
     }
 
@@ -418,6 +462,73 @@ serve(async (req) => {
       }
       const folders = await fetchUserFolders(supabaseUrl, serviceKey, user.id);
       return jsonRes({ ok: true, folders });
+    }
+
+    if (action === 'likes_summary') {
+      const token = getBearerToken(req) || String(body?.token || '').trim();
+      const user = token ? await resolveSessionUser(supabaseUrl, serviceKey, token) : null;
+      const likes = await fetchLikesSummary(supabaseUrl, serviceKey, user?.id || '');
+      return jsonRes({
+        ok: true,
+        likeCounts: likes.likeCounts,
+        myLikedIds: likes.myLikedIds
+      });
+    }
+
+    if (action === 'toggle_like') {
+      const token = getBearerToken(req) || String(body?.token || '').trim();
+      const user = await resolveSessionUser(supabaseUrl, serviceKey, token);
+      if (!user) {
+        return jsonRes({ ok: false, error: 'いいねを押すにはログインが必要です' }, 401);
+      }
+      const speciesId = String(body?.speciesId || '').trim().slice(0, 200);
+      if (!speciesId) {
+        return jsonRes({ ok: false, error: '対象の生き物IDが不正です' }, 400);
+      }
+
+      const existRes = await sbFetch(
+        supabaseUrl,
+        serviceKey,
+        `species_likes?species_id=eq.${encodeURIComponent(speciesId)}&user_id=eq.${encodeURIComponent(user.id)}&select=species_id`
+      );
+      if (!existRes.ok) {
+        const errText = await existRes.text();
+        if (errText.includes('does not exist') || existRes.status === 404) {
+          return jsonRes({ ok: false, error: 'species_likes テーブルが未作成です（schema.sql を実行してください）' }, 503);
+        }
+        return jsonRes({ ok: false, error: 'いいね状態の確認に失敗しました' }, 500);
+      }
+      const existing = await existRes.json();
+      let liked = false;
+      if (Array.isArray(existing) && existing.length > 0) {
+        await sbFetch(
+          supabaseUrl,
+          serviceKey,
+          `species_likes?species_id=eq.${encodeURIComponent(speciesId)}&user_id=eq.${encodeURIComponent(user.id)}`,
+          { method: 'DELETE' }
+        );
+        liked = false;
+      } else {
+        const insRes = await sbFetch(supabaseUrl, serviceKey, 'species_likes', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=ignore-duplicates' },
+          body: JSON.stringify({ species_id: speciesId, user_id: user.id })
+        });
+        if (!insRes.ok) {
+          return jsonRes({ ok: false, error: 'いいねの保存に失敗しました' }, 500);
+        }
+        liked = true;
+      }
+
+      const likes = await fetchLikesSummary(supabaseUrl, serviceKey, user.id);
+      return jsonRes({
+        ok: true,
+        speciesId,
+        liked,
+        count: likes.likeCounts[speciesId] || 0,
+        likeCounts: likes.likeCounts,
+        myLikedIds: likes.myLikedIds
+      });
     }
 
     return jsonRes({ ok: false, error: '不明なアクションです' }, 400);

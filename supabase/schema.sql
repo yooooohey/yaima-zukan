@@ -186,11 +186,22 @@ create trigger trg_user_fav_folders_updated_at
   before update on public.user_favorite_folders
   for each row execute function public.set_updated_at();
 
+create table if not exists public.species_likes (
+  species_id text not null,
+  user_id uuid not null references public.app_users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (species_id, user_id)
+);
+
+create index if not exists idx_species_likes_species on public.species_likes (species_id);
+create index if not exists idx_species_likes_user on public.species_likes (user_id);
+
 alter table public.app_users enable row level security;
 alter table public.app_user_sessions enable row level security;
 alter table public.user_favorite_folders enable row level security;
+alter table public.species_likes enable row level security;
 
-revoke all on table public.app_users, public.app_user_sessions, public.user_favorite_folders from anon, authenticated;
+revoke all on table public.app_users, public.app_user_sessions, public.user_favorite_folders, public.species_likes from anon, authenticated;
 
 notify pgrst, 'reload schema';
 

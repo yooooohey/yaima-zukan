@@ -1219,19 +1219,19 @@ window.YAEYAMA_I18N = (function () {
   };
 
   const SORT_LABELS = {
-    ja: { category: '分類順', nameAsc: '五十音順（あ→ん）', nameDesc: '五十音逆順（ん→あ）', default: '登録順', aria: '一覧の並び替え' },
-    en: { category: 'By Category', nameAsc: 'Alphabetical (A → Z)', nameDesc: 'Alphabetical (Z → A)', default: 'Default Order', aria: 'Sort list' },
-    fr: { category: 'Par catégorie', nameAsc: 'Alphabétique (A → Z)', nameDesc: 'Alphabétique (Z → A)', default: 'Ordre initial', aria: 'Trier la liste' },
-    es: { category: 'Por categoría', nameAsc: 'Alfabético (A → Z)', nameDesc: 'Alfabético (Z → A)', default: 'Orden inicial', aria: 'Ordenar lista' },
-    de: { category: 'Nach Kategorie', nameAsc: 'Alphabetisch (A → Z)', nameDesc: 'Alphabetisch (Z → A)', default: 'Standardreihenfolge', aria: 'Liste sortieren' },
-    it: { category: 'Per categoria', nameAsc: 'Alfabetico (A → Z)', nameDesc: 'Alfabetico (Z → A)', default: 'Ordine iniziale', aria: 'Ordina elenco' },
-    ru: { category: 'По категории', nameAsc: 'По алфавиту (А → Я)', nameDesc: 'По алфавиту (Я → А)', default: 'По умолчанию', aria: 'Сортировка' },
-    pt: { category: 'Por categoria', nameAsc: 'Alfabética (A → Z)', nameDesc: 'Alfabética (Z → A)', default: 'Ordem inicial', aria: 'Ordenar lista' },
-    tr: { category: 'Kategoriye göre', nameAsc: 'Alfabetik (A → Z)', nameDesc: 'Alfabetik (Z → A)', default: 'Varsayılan sıra', aria: 'Listeyi sırala' },
-    ar: { category: 'حسب التصنيف', nameAsc: 'أبجدي (أ → ي)', nameDesc: 'أبجدي عكسي (ي → أ)', default: 'الترتيب الافتراضي', aria: 'ترتيب القائمة' },
-    hi: { category: 'श्रेणी अनुसार', nameAsc: 'वर्णमाला क्रम (अ → ह)', nameDesc: 'उल्टा क्रम (ह → अ)', default: 'डिफ़ॉल्ट क्रम', aria: 'सूची क्रमबद्ध करें' },
-    zh: { category: '按分类排序', nameAsc: '拼音顺序 (A → Z)', nameDesc: '拼音倒序 (Z → A)', default: '默认顺序', aria: '排序方式' },
-    ko: { category: '분류순', nameAsc: '가나다순 (가→힣)', nameDesc: '가나다 역순 (힣→가)', default: '등록순', aria: '목록 정렬' }
+    ja: { category: '分類順', likesDesc: 'いいね順', nameAsc: '五十音順（あ→ん）', nameDesc: '五十音逆順（ん→あ）', default: '登録順', aria: '一覧の並び替え' },
+    en: { category: 'By Category', likesDesc: 'Most Liked', nameAsc: 'Alphabetical (A → Z)', nameDesc: 'Alphabetical (Z → A)', default: 'Default Order', aria: 'Sort list' },
+    fr: { category: 'Par catégorie', likesDesc: 'Les plus aimés', nameAsc: 'Alphabétique (A → Z)', nameDesc: 'Alphabétique (Z → A)', default: 'Ordre initial', aria: 'Trier la liste' },
+    es: { category: 'Por categoría', likesDesc: 'Más gustados', nameAsc: 'Alfabético (A → Z)', nameDesc: 'Alfabético (Z → A)', default: 'Orden inicial', aria: 'Ordenar lista' },
+    de: { category: 'Nach Kategorie', likesDesc: 'Meiste Likes', nameAsc: 'Alphabetisch (A → Z)', nameDesc: 'Alphabetisch (Z → A)', default: 'Standardreihenfolge', aria: 'Liste sortieren' },
+    it: { category: 'Per categoria', likesDesc: 'Più apprezzati', nameAsc: 'Alfabetico (A → Z)', nameDesc: 'Alfabetico (Z → A)', default: 'Ordine iniziale', aria: 'Ordina elenco' },
+    ru: { category: 'По категории', likesDesc: 'По лайкам', nameAsc: 'По алфавиту (А → Я)', nameDesc: 'По алфавиту (Я → А)', default: 'По умолчанию', aria: 'Сортировка' },
+    pt: { category: 'Por categoria', likesDesc: 'Mais curtidos', nameAsc: 'Alfabética (A → Z)', nameDesc: 'Alfabética (Z → A)', default: 'Ordem inicial', aria: 'Ordenar lista' },
+    tr: { category: 'Kategoriye göre', likesDesc: 'En çok beğenilen', nameAsc: 'Alfabetik (A → Z)', nameDesc: 'Alfabetik (Z → A)', default: 'Varsayılan sıra', aria: 'Listeyi sırala' },
+    ar: { category: 'حسب التصنيف', likesDesc: 'الأكثر إعجاباً', nameAsc: 'أبجدي (أ → ي)', nameDesc: 'أبجدي عكسي (ي → أ)', default: 'الترتيب الافتراضي', aria: 'ترتيب القائمة' },
+    hi: { category: 'श्रेणी अनुसार', likesDesc: 'सर्वाधिक पसंद', nameAsc: 'वर्णमाला क्रम (अ → ह)', nameDesc: 'उल्टा क्रम (ह → अ)', default: 'डिफ़ॉल्ट क्रम', aria: 'सूची क्रमबद्ध करें' },
+    zh: { category: '按分类排序', likesDesc: '按点赞数', nameAsc: '拼音顺序 (A → Z)', nameDesc: '拼音倒序 (Z → A)', default: '默认顺序', aria: '排序方式' },
+    ko: { category: '분류순', likesDesc: '좋아요순', nameAsc: '가나다순 (가→힣)', nameDesc: '가나다 역순 (힣→가)', default: '등록순', aria: '목록 정렬' }
   };
 
   function getSortLocale(lang) {
@@ -1246,6 +1246,7 @@ window.YAEYAMA_I18N = (function () {
       aria: labels.aria,
       options: [
         { value: 'category', label: labels.category },
+        { value: 'likes-desc', label: labels.likesDesc || 'Most Liked' },
         { value: 'name-asc', label: labels.nameAsc },
         { value: 'name-desc', label: labels.nameDesc },
         { value: 'default', label: labels.default }

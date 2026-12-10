@@ -5951,6 +5951,38 @@ body {
   fill: currentColor;
 }
 
+.detail-like-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.detail-like-btn.is-liked {
+  border-color: color-mix(in srgb, var(--accent-marine) 55%, var(--border-hairline));
+  background: var(--accent-marine-soft);
+  color: var(--accent-marine-text);
+}
+
+.detail-like-btn.is-liked svg {
+  fill: var(--accent-marine);
+  stroke: var(--accent-marine);
+  animation: likePop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.detail-like-count {
+  font-size: 0.74rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+@keyframes likePop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+
 .detail-fav-btn {
   display: inline-flex;
   align-items: center;
@@ -5992,6 +6024,82 @@ body {
 
 .species-card.is-bulk-selectable .card-fav-badge {
   right: 36px;
+}
+
+.card-like-btn {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 24px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition: transform 120ms ease, background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.card-like-btn:hover {
+  background: rgba(255, 255, 255, 0.98);
+  color: var(--accent-marine);
+  transform: scale(1.04);
+}
+
+.card-like-btn.is-liked {
+  background: var(--accent-marine);
+  border-color: var(--accent-marine);
+  color: #fff;
+}
+
+.card-like-btn.is-liked svg {
+  fill: #fff;
+  stroke: #fff;
+}
+
+.card-like-btn.is-guest-count {
+  opacity: 0.92;
+}
+
+[data-theme="dark"] .card-like-btn {
+  background: rgba(18, 28, 32, 0.86);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--text-secondary);
+}
+
+[data-theme="dark"] .card-like-btn.is-liked {
+  background: var(--accent-marine);
+  border-color: var(--accent-marine);
+  color: #fff;
+}
+
+.species-grid[data-grid-cols="4"] .card-like-btn,
+.species-grid[data-grid-cols="5"] .card-like-btn,
+.species-grid[data-grid-cols="6"] .card-like-btn {
+  min-height: 20px;
+  padding: 2px 5px;
+  font-size: 0.64rem;
+  right: 4px;
+  bottom: 4px;
+}
+
+.species-grid[data-grid-cols="4"] .card-like-btn svg,
+.species-grid[data-grid-cols="5"] .card-like-btn svg,
+.species-grid[data-grid-cols="6"] .card-like-btn svg {
+  width: 11px;
+  height: 11px;
 }
 
 /* Auth Modal */
@@ -6250,6 +6358,7 @@ body {
   .header-account-name {
     display: none !important;
   }
+  .detail-like-btn-label,
   .detail-fav-btn-label {
     display: none;
   }
