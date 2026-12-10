@@ -824,17 +824,14 @@
   function updateDriveShortcutLinks(folderId) {
     const url = SERVICES.getDriveFolderUrl(folderId || state.settings.driveFolderId);
     const settingsLink = document.getElementById('open-drive-folder-link');
-    const editorLink = document.getElementById('edit-drive-folder-link');
-    [settingsLink, editorLink].forEach((el) => {
-      if (!el) return;
-      if (url && state.adminMode) {
-        el.href = url;
-        el.classList.remove('hidden');
-      } else {
-        el.href = '#';
-        el.classList.add('hidden');
-      }
-    });
+    if (!settingsLink) return;
+    if (url && state.adminMode) {
+      settingsLink.href = url;
+      settingsLink.classList.remove('hidden');
+    } else {
+      settingsLink.href = '#';
+      settingsLink.classList.add('hidden');
+    }
   }
 
   function buildMediaItemFromUrl(rawUrl, preferredType = 'video') {
