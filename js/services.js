@@ -3157,16 +3157,276 @@ window.YAEYAMA_SERVICES = (function () {
       }
     }
 
-    const source = inat ? 'iNaturalist' : wiki ? 'Wikipedia' : '';
+    const source = inat ? (inat.source || 'iNaturalist') : wiki ? 'Wikipedia' : '';
     return { realm, majorKind, aquaticCategory, marineCommonCategory, terrestrialGroup, source };
+  }
+
+  const LATIN_TAXON_JA_MAP = {
+    Animalia: '動物界',
+    Plantae: '植物界',
+    Fungi: '菌界',
+    Chromista: 'クロミスタ界',
+    Protozoa: '原生動物界',
+    Chordata: '脊索動物門',
+    Arthropoda: '節足動物門',
+    Mollusca: '軟体動物門',
+    Cnidaria: '刺胞動物門',
+    Echinodermata: '棘皮動物門',
+    Porifera: '海綿動物門',
+    Annelida: '環形動物門',
+    Platyhelminthes: '扁形動物門',
+    Bryozoa: '苔虫動物門',
+    Tracheophyta: '維管束植物門',
+    Chlorophyta: '緑藻植物門',
+    Rhodophyta: '紅藻植物門',
+    Ochrophyta: '不等毛植物門',
+    Basidiomycota: '担子菌門',
+    Ascomycota: '子嚢菌門',
+    Actinopterygii: '条鰭綱',
+    Actinopteri: '条鰭綱',
+    Teleostei: '条鰭綱',
+    Elasmobranchii: '軟骨魚綱',
+    Chondrichthyes: '軟骨魚綱',
+    Aves: '鳥綱',
+    Mammalia: '哺乳綱',
+    Reptilia: '爬虫綱',
+    Amphibia: '両生綱',
+    Insecta: '昆虫綱',
+    Arachnida: 'クモ綱',
+    Malacostraca: '軟甲綱',
+    Gastropoda: '腹足綱',
+    Bivalvia: '二枚貝綱',
+    Cephalopoda: '頭足綱',
+    Polyplacophora: '多板綱',
+    Anthozoa: '花虫綱',
+    Hydrozoa: 'ヒドロ虫綱',
+    Scyphozoa: '鉢虫綱',
+    Cubozoa: '箱虫綱',
+    Asteroidea: 'ヒトデ綱',
+    Echinoidea: 'ウニ綱',
+    Holothuroidea: 'ナマコ綱',
+    Ophiuroidea: 'クモヒトデ綱',
+    Crinoidea: 'ウミユリ綱',
+    Ascidiacea: 'ホヤ綱',
+    Demospongiae: '尋常海綿綱',
+    Polychaeta: '多毛綱',
+    Magnoliopsida: 'モクレン綱',
+    Liliopsida: 'ユリ綱',
+    Polypodiopsida: 'シダ綱',
+    Agaricomycetes: 'ハラタケ綱'
+  };
+
+  function buildNormalizedTaxonBundle(sourceName, rawSci, rawTax = {}, extra = {}) {
+    const taxonomy = { kingdom: '', phylum: '', class: '', order: '', family: '', genus: '' };
+    const latinTaxonomy = { kingdom: '', phylum: '', class: '', order: '', family: '', genus: '' };
+    const ancestorNames = [];
+    ['kingdom', 'phylum', 'class', 'order', 'family', 'genus'].forEach((rank) => {
+      const latin = String(rawTax[rank] || '').trim();
+      if (!latin) return;
+      latinTaxonomy[rank] = latin;
+      const ja = LATIN_TAXON_JA_MAP[latin] || '';
+      taxonomy[rank] = ja || latin;
+      ancestorNames.push(latin);
+      if (ja) ancestorNames.push(ja);
+    });
+    const sci = String(rawSci || '').trim();
+    if (sci) ancestorNames.push(sci);
+    return {
+      source: sourceName,
+      scientificName: sci,
+      taxonomy,
+      latinTaxonomy,
+      ancestorNames,
+      isMarine: extra.isMarine === true,
+      foreignNames: Array.isArray(extra.foreignNames) ? extra.foreignNames : []
+    };
+  }
+
+  async function fetchGbifTaxonDetails(scientificName, fallbackName) {
+    const targetSci = await resolveScientificNameForBioDb(scientificName, fallbackName);
+    if (!targetSci) return null;
+    try {
+      const res = await fetch(
+        `https://api.gbif.org/v1/species/match?name=${encodeURIComponent(targetSci)}`,
+        { mode: 'cors', credentials: 'omit' }
+      );
+      if (!res.ok) return null;
+      const d = await res.json();
+      if (!d || d.matchType === 'NONE') return null;
+      return buildNormalizedTaxonBundle('GBIF', d.canonicalName || d.species || d.scientificName || targetSci, {
+        kingdom: d.kingdom,
+        phylum: d.phylum,
+        class: d.class,
+        order: d.order,
+        family: d.family,
+        genus: d.genus
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchObisTaxonDetails(scientificName, fallbackName) {
+    const targetSci = await resolveScientificNameForBioDb(scientificName, fallbackName);
+    if (!targetSci) return null;
+    try {
+      const res = await fetch(
+        `https://api.obis.org/v3/taxon/${encodeURIComponent(targetSci)}`,
+        { mode: 'cors', credentials: 'omit' }
+      );
+      if (!res.ok) return null;
+      const d = await res.json();
+      const results = Array.isArray(d?.results) ? d.results : [];
+      const picked =
+        results.find((r) => String(r.taxonomicStatus || '').toLowerCase() === 'accepted') || results[0];
+      if (!picked) return null;
+      return buildNormalizedTaxonBundle(
+        'OBIS',
+        picked.acceptedNameUsage || picked.scientificName || targetSci,
+        {
+          kingdom: picked.kingdom,
+          phylum: picked.phylum,
+          class: picked.class,
+          order: picked.order,
+          family: picked.family,
+          genus: picked.genus
+        },
+        { isMarine: Boolean(picked.is_marine) }
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchWormsTaxonDetails(scientificName, fallbackName) {
+    const targetSci = await resolveScientificNameForBioDb(scientificName, fallbackName);
+    if (!targetSci) return null;
+    try {
+      const res = await fetch(
+        `https://www.marinespecies.org/rest/AphiaRecordsByName/${encodeURIComponent(targetSci)}?like=true&marine_only=false`,
+        { mode: 'cors', credentials: 'omit' }
+      );
+      if (!res.ok || res.status === 204) return null;
+      const records = await res.json();
+      if (!Array.isArray(records) || records.length === 0) return null;
+      const picked =
+        records.find(
+          (r) =>
+            String(r.status || '').toLowerCase() === 'accepted' &&
+            String(r.scientificname || '').toLowerCase() === targetSci.toLowerCase()
+        ) ||
+        records.find((r) => String(r.status || '').toLowerCase() === 'accepted') ||
+        records[0];
+      if (!picked) return null;
+      return buildNormalizedTaxonBundle(
+        'WoRMS',
+        picked.valid_name || picked.scientificname || targetSci,
+        {
+          kingdom: picked.kingdom,
+          phylum: picked.phylum,
+          class: picked.class,
+          order: picked.order,
+          family: picked.family,
+          genus: picked.genus
+        },
+        { isMarine: Boolean(picked.isMarine) }
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  const COL_ISO3_TO_META = {
+    eng: { code: 'en', country: 'アメリカ・イギリス', language: '英語', langCode: 'en-US' },
+    fra: { code: 'fr', country: 'フランス', language: 'フランス語', langCode: 'fr-FR' },
+    fre: { code: 'fr', country: 'フランス', language: 'フランス語', langCode: 'fr-FR' },
+    ita: { code: 'it', country: 'イタリア', language: 'イタリア語', langCode: 'it-IT' },
+    deu: { code: 'de', country: 'ドイツ', language: 'ドイツ語', langCode: 'de-DE' },
+    ger: { code: 'de', country: 'ドイツ', language: 'ドイツ語', langCode: 'de-DE' },
+    rus: { code: 'ru', country: 'ロシア', language: 'ロシア語', langCode: 'ru-RU' },
+    zho: { code: 'zh', country: '中国・台湾', language: '中国語', langCode: 'zh-CN' },
+    chi: { code: 'zh', country: '中国・台湾', language: '中国語', langCode: 'zh-CN' },
+    kor: { code: 'ko', country: '韓国', language: '韓国語', langCode: 'ko-KR' },
+    por: { code: 'pt', country: 'ポルトガル・ブラジル', language: 'ポルトガル語', langCode: 'pt-PT' }
+  };
+
+  async function fetchColTaxonDetails(scientificName, fallbackName) {
+    const targetSci = await resolveScientificNameForBioDb(scientificName, fallbackName);
+    const searchQ = targetSci || String(scientificName || fallbackName || '').trim();
+    if (!searchQ) return null;
+    try {
+      const srchRes = await fetch(
+        `https://api.checklistbank.org/dataset/3LR/nameusage/search?q=${encodeURIComponent(searchQ)}&limit=5`,
+        { mode: 'cors', credentials: 'omit' }
+      );
+      if (!srchRes.ok) return null;
+      const srchData = await srchRes.json();
+      const list = Array.isArray(srchData?.result) ? srchData.result : [];
+      const picked =
+        list.find((r) => r?.usage?.status === 'accepted' && r?.usage?.name?.rank === 'species') ||
+        list.find((r) => r?.usage?.status === 'accepted') ||
+        list[0];
+      if (!picked) return null;
+
+      const acceptedObj = picked.usage?.accepted || picked.usage;
+      const colId = String(acceptedObj?.id || picked.id || '').trim();
+      const resolvedSci = String(
+        acceptedObj?.name?.scientificName || picked.usage?.name?.scientificName || targetSci
+      ).trim();
+
+      const rawTax = {};
+      const foreignNames = [];
+      const seenLang = new Set();
+
+      if (colId) {
+        try {
+          const infoRes = await fetch(
+            `https://api.checklistbank.org/dataset/3LR/taxon/${encodeURIComponent(colId)}/info`,
+            { mode: 'cors', credentials: 'omit' }
+          );
+          if (infoRes.ok) {
+            const info = await infoRes.json();
+            (Array.isArray(info?.classification) ? info.classification : []).forEach((node) => {
+              const rank = String(node?.rank || '').toLowerCase();
+              const nm = String(node?.name || '').trim();
+              if (nm && ['kingdom', 'phylum', 'class', 'order', 'family', 'genus'].includes(rank) && !rawTax[rank]) {
+                rawTax[rank] = nm;
+              }
+            });
+            (Array.isArray(info?.vernacularNames) ? info.vernacularNames : []).forEach((v) => {
+              const langKey = String(v?.language || '').toLowerCase().trim();
+              const meta = COL_ISO3_TO_META[langKey];
+              if (!meta || seenLang.has(meta.code)) return;
+              const cleaned = cleanWikiForeignTitle(v?.name || '', resolvedSci);
+              if (!cleaned) return;
+              seenLang.add(meta.code);
+              foreignNames.push({
+                country: meta.country,
+                language: meta.language,
+                langCode: meta.langCode,
+                name: cleaned
+              });
+            });
+          }
+        } catch {}
+      }
+
+      return buildNormalizedTaxonBundle('Catalogue of Life', resolvedSci, rawTax, { foreignNames });
+    } catch {
+      return null;
+    }
   }
 
   async function enrichSpeciesFromSources(species, options = {}, settings = {}) {
     const sources = {
       inaturalist: options.sources?.inaturalist !== false,
       wikipedia: options.sources?.wikipedia !== false,
-      commons: options.sources?.commons !== false,
-      google: options.sources?.google !== false
+      gbif: options.sources?.gbif !== false,
+      obis: options.sources?.obis !== false,
+      worms: options.sources?.worms !== false,
+      col: options.sources?.col !== false,
+      google: options.sources?.google !== false,
+      commons: options.sources?.commons !== false
     };
     const fields = {
       majorKind: options.fields?.majorKind !== false,
@@ -3263,14 +3523,54 @@ window.YAEYAMA_SERVICES = (function () {
     const wiki = wikiRes.status === 'fulfilled' ? wikiRes.value : null;
     const commonsPhotos = commonsRes.status === 'fulfilled' && Array.isArray(commonsRes.value) ? commonsRes.value : [];
 
+    // 必要に応じて GBIF / OBIS / WoRMS / Catalogue of Life の分類・学名・外国語名情報を並列照会
+    const effectiveSciForExt = sci || inat?.scientificName || '';
+    const needExtraTaxon =
+      (needsSci && !inat?.scientificName) ||
+      (needsTaxonomy &&
+        ['kingdom', 'phylum', 'class', 'order', 'family', 'genus'].some(
+          (k) => !String(species.taxonomy?.[k] || '').trim() && !inat?.taxonomy?.[k]
+        )) ||
+      ((needsMajorKind || needsCategoryGroup || needsCommonCategory) && !inat) ||
+      needsForeign;
+
+    const [gbifTaxRes, obisTaxRes, wormsTaxRes, colTaxRes] = needExtraTaxon
+      ? await Promise.allSettled([
+          sources.gbif ? fetchGbifTaxonDetails(effectiveSciForExt, jp) : Promise.resolve(null),
+          sources.obis ? fetchObisTaxonDetails(effectiveSciForExt, jp) : Promise.resolve(null),
+          sources.worms ? fetchWormsTaxonDetails(effectiveSciForExt, jp) : Promise.resolve(null),
+          sources.col ? fetchColTaxonDetails(effectiveSciForExt, jp) : Promise.resolve(null)
+        ])
+      : [
+          { status: 'fulfilled', value: null },
+          { status: 'fulfilled', value: null },
+          { status: 'fulfilled', value: null },
+          { status: 'fulfilled', value: null }
+        ];
+
+    const gbifTax = gbifTaxRes.status === 'fulfilled' ? gbifTaxRes.value : null;
+    const obisTax = obisTaxRes.status === 'fulfilled' ? obisTaxRes.value : null;
+    const wormsTax = wormsTaxRes.status === 'fulfilled' ? wormsTaxRes.value : null;
+    const colTax = colTaxRes.status === 'fulfilled' ? colTaxRes.value : null;
+    const extraTaxonBundles = [gbifTax, obisTax, wormsTax, colTax].filter(Boolean);
+
     const patch = {};
     const filledFields = [];
     const sourcesUsed = new Set();
 
     // 0. 種類 / 分類 / 形（空欄項目のみ推論して補完）
     if (needsMajorKind || needsCategoryGroup || needsCommonCategory) {
-      const inferred = inferClassificationsFromSources(species, inat, wiki, taxMaster);
-      const classSrc = inferred.source || (inat ? 'iNaturalist' : wiki ? 'Wikipedia' : '');
+      const primaryTaxonForInfer = inat || extraTaxonBundles[0] || null;
+      const inferred = inferClassificationsFromSources(species, primaryTaxonForInfer, wiki, taxMaster);
+      const classSrc =
+        inferred.source ||
+        primaryTaxonForInfer?.source ||
+        (wiki ? 'Wikipedia' : '');
+
+      // OBIS / WoRMS が明示的に海洋種と判定している場合の補完
+      if (needsMajorKind && !inferred.realm && (obisTax?.isMarine || wormsTax?.isMarine)) {
+        inferred.realm = 'marine';
+      }
 
       // 種類
       if (needsMajorKind && inferred.realm) {
@@ -3311,11 +3611,14 @@ window.YAEYAMA_SERVICES = (function () {
       }
     }
 
-    // 1. 学名
-    if (needsSci && inat?.scientificName) {
-      patch.scientificName = inat.scientificName;
-      filledFields.push('学名');
-      sourcesUsed.add('iNaturalist');
+    // 1. 学名（iNaturalist -> GBIF -> OBIS -> WoRMS -> Catalogue of Life）
+    if (needsSci) {
+      const sciProvider = [inat, gbifTax, obisTax, wormsTax, colTax].find((src) => src?.scientificName);
+      if (sciProvider?.scientificName) {
+        patch.scientificName = sciProvider.scientificName;
+        filledFields.push('学名');
+        sourcesUsed.add(sciProvider.source || 'iNaturalist');
+      }
     }
 
     // 2. 読み仮名
@@ -3325,24 +3628,29 @@ window.YAEYAMA_SERVICES = (function () {
       sourcesUsed.add('Wikipedia');
     }
 
-    // 3. 生物学的グループ（6階級：空欄の階級のみ補完）
-    if (needsTaxonomy && inat?.taxonomy) {
+    // 3. 生物学的グループ（6階級：空欄の階級のみ iNaturalist -> GBIF -> OBIS -> WoRMS -> COL の順で補完）
+    if (needsTaxonomy) {
       const nextTax = { ...(species.taxonomy || {}) };
       let addedTax = 0;
+      const taxSources = [inat, gbifTax, obisTax, wormsTax, colTax].filter((src) => src?.taxonomy);
       ['kingdom', 'phylum', 'class', 'order', 'family', 'genus'].forEach((k) => {
-        if (!String(nextTax[k] || '').trim() && inat.taxonomy[k]) {
-          nextTax[k] = inat.taxonomy[k];
-          addedTax += 1;
+        if (String(nextTax[k] || '').trim()) return;
+        for (const src of taxSources) {
+          if (src.taxonomy[k]) {
+            nextTax[k] = src.taxonomy[k];
+            addedTax += 1;
+            sourcesUsed.add(src.source || 'iNaturalist');
+            break;
+          }
         }
       });
       if (addedTax > 0) {
         patch.taxonomy = nextTax;
         filledFields.push(`生物学的グループ(+${addedTax})`);
-        sourcesUsed.add('iNaturalist');
       }
     }
 
-    // 4. 外国語名（英語・フランス語・イタリア語・ドイツ語・ロシア語・中国語・韓国語・ポルトガル語をiNaturalist優先で取得し、未取得分のみWikipediaで補完）
+    // 4. 外国語名（英語・フランス語・イタリア語・ドイツ語・ロシア語・中国語・韓国語・ポルトガル語を iNaturalist -> Wikipedia -> Catalogue of Life の順で補完）
     if (needsForeign) {
       const mergedForeign = Array.isArray(species.foreignNames) ? structuredClone(species.foreignNames) : [];
       const targetCodeSet = new Set(TARGET_FOREIGN_LANGS.map((m) => m.code));
@@ -3370,9 +3678,13 @@ window.YAEYAMA_SERVICES = (function () {
           );
         }
       }
-      // ② iNaturalist に未登録だった言語のみ Wikipedia から補完
+      // ② 未登録だった言語を Wikipedia から補完
       if (Array.isArray(wiki?.foreignNames)) {
         wiki.foreignNames.forEach((f) => tryAddForeign(f, 'Wikipedia'));
+      }
+      // ③ 未登録だった言語を Catalogue of Life から補完
+      if (Array.isArray(colTax?.foreignNames)) {
+        colTax.foreignNames.forEach((f) => tryAddForeign(f, 'Catalogue of Life'));
       }
       if (addedForeign > 0) {
         patch.foreignNames = mergedForeign;
@@ -3410,28 +3722,57 @@ window.YAEYAMA_SERVICES = (function () {
       sourcesUsed.add('Wikipedia');
     }
 
-    // 6. 写真（CC0 / CC BY のみ：iNaturalist -> Wikipedia -> Commons -> Google の優先順で未登録時のみ取得・保存）
+    // 6. 写真（CC0 / CC BY のみ：iNaturalist -> Wikipedia -> GBIF -> OBIS -> WoRMS -> Catalogue of Life -> Google -> Commons の優先順で未登録時のみ取得・保存）
     if (needsPhoto) {
-      let bestPhoto =
-        (inat?.photos && inat.photos[0]) ||
-        (commonsPhotos.length > 0 ? commonsPhotos[0] : null);
+      const photoSci = sci || patch.scientificName || '';
+      let bestPhoto = (sources.inaturalist && inat?.photos && inat.photos[0]) || null;
 
-      if (!bestPhoto && (sources.inaturalist || sources.wikipedia || sources.commons)) {
+      if (!bestPhoto && sources.inaturalist) {
         try {
-          const bio = await searchBioDatabasePhotos({
-            scientificName: sci || patch.scientificName || '',
-            name: jp
-          });
-          if (bio?.items && bio.items.length > 0) {
-            bestPhoto = bio.items[0];
-          }
+          const inatPhotos = await fetchINaturalistPhotos(photoSci, jp);
+          if (inatPhotos.length > 0) bestPhoto = inatPhotos[0];
+        } catch {}
+      }
+
+      if (!bestPhoto && sources.wikipedia) {
+        try {
+          const wikiPhotos = await fetchWikipediaPhotos(photoSci, jp);
+          if (wikiPhotos.length > 0) bestPhoto = wikiPhotos[0];
+        } catch {}
+      }
+
+      if (!bestPhoto && sources.gbif) {
+        try {
+          const gbifRes = await fetchGbifPhotos(photoSci, jp, { limit: 8 });
+          if (gbifRes?.items?.length > 0) bestPhoto = gbifRes.items[0];
+        } catch {}
+      }
+
+      if (!bestPhoto && sources.obis) {
+        try {
+          const obisRes = await fetchObisPhotos(photoSci, jp);
+          if (obisRes?.items?.length > 0) bestPhoto = obisRes.items[0];
+        } catch {}
+      }
+
+      if (!bestPhoto && sources.worms) {
+        try {
+          const wormsRes = await fetchWormsPhotos(photoSci, jp);
+          if (wormsRes?.items?.length > 0) bestPhoto = wormsRes.items[0];
+        } catch {}
+      }
+
+      if (!bestPhoto && sources.col) {
+        try {
+          const colRes = await fetchColPhotos(photoSci, jp);
+          if (colRes?.items?.length > 0) bestPhoto = colRes.items[0];
         } catch {}
       }
 
       if (!bestPhoto && sources.google && settings.imageSearchUrl) {
         try {
-          const gRes = await searchImages(sci || jp, settings, {
-            scientificName: sci || patch.scientificName || '',
+          const gRes = await searchImages(photoSci || jp, settings, {
+            scientificName: photoSci,
             name: jp,
             source: 'google'
           });
@@ -3441,9 +3782,20 @@ window.YAEYAMA_SERVICES = (function () {
         } catch {}
       }
 
+      if (!bestPhoto && sources.commons) {
+        if (commonsPhotos.length > 0) {
+          bestPhoto = commonsPhotos[0];
+        } else {
+          try {
+            const cPhotos = await fetchWikimediaCommonsPhotos(photoSci, jp);
+            if (cPhotos.length > 0) bestPhoto = cPhotos[0];
+          } catch {}
+        }
+      }
+
       if (bestPhoto && bestPhoto.imageUrl) {
         try {
-          const mediaItem = await importImageUrlToMedia(bestPhoto.imageUrl, jp || sci, settings);
+          const mediaItem = await importImageUrlToMedia(bestPhoto.imageUrl, jp || photoSci, settings);
           delete mediaItem.uploadWarning;
           mediaItem.isThumbnail = true;
           mediaItem.caption = formatPhotoCreditMemo(bestPhoto);
