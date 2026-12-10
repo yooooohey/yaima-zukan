@@ -138,6 +138,60 @@ create policy "app_settings_public_all" on public.app_settings for all using (tr
 -- PostgREST (anon / authenticated) へのテーブル権限付与とスキーマキャッシュ即時リロード
 grant usage on schema public to anon, authenticated;
 grant all on table public.species, public.species_media, public.species_comments, public.app_settings to anon, authenticated;
+
+-- 5. ユーザーアカウント・自動ログインセッション・お気に入りフォルダテーブル
+--    （パスワードハッシュ・メールアドレス・セッショントークン保護のため、
+--     直接 PostgREST 公開はせず user-auth Edge Function 経由でのみ操作）
+create table if not exists public.app_users (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  email text not null,
+  password_hash text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create unique index if not exists idx_app_users_username_lower on public.app_users (lower(username));
+create unique index if not exists idx_app_users_email_lower on public.app_users (lower(email));
+
+drop trigger if exists trg_app_users_updated_at on public.app_users;
+create trigger trg_app_users_updated_at
+  before update on public.app_users
+  for each row execute function public.set_updated_at();
+
+create table if not exists public.app_user_sessions (
+  token_hash text primary key,
+  user_id uuid not null references public.app_users(id) on delete cascade,
+  expires_at timestamptz not null default (now() + interval '180 days'),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_app_user_sessions_user_id on public.app_user_sessions (user_id);
+create index if not exists idx_app_user_sessions_expires on public.app_user_sessions (expires_at);
+
+create table if not exists public.user_favorite_folders (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.app_users(id) on delete cascade,
+  name text not null,
+  species_ids text[] not null default '{}',
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_user_fav_folders_user_order on public.user_favorite_folders (user_id, sort_order);
+
+drop trigger if exists trg_user_fav_folders_updated_at on public.user_favorite_folders;
+create trigger trg_user_fav_folders_updated_at
+  before update on public.user_favorite_folders
+  for each row execute function public.set_updated_at();
+
+alter table public.app_users enable row level security;
+alter table public.app_user_sessions enable row level security;
+alter table public.user_favorite_folders enable row level security;
+
+revoke all on table public.app_users, public.app_user_sessions, public.user_favorite_folders from anon, authenticated;
+
 notify pgrst, 'reload schema';
 
 -- 将来の Supabase Storage 移行用バケット定義（必要に応じて有効化）

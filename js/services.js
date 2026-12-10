@@ -5214,6 +5214,368 @@ window.YAEYAMA_SERVICES = (function () {
     return result;
   }
 
+  // =========================================================================
+  // 7. ユーザーアカウント認証（名前＋パスワード／登録時メール必須・自動ログイン・お気に入りフォルダ同期）
+  // =========================================================================
+  function getUserAuthEndpoint(settings = {}) {
+    const explicit = String(settings?.userAuthUrl || window.YAEYAMA_ENV_CONFIG?.userAuthUrl || '').trim();
+    if (explicit && /^https?:\/\//i.test(explicit)) return explicit;
+    if (settings?.supabaseUrl && /^https?:\/\//i.test(settings.supabaseUrl)) {
+      return `${settings.supabaseUrl.replace(/\/+$/, '')}/functions/v1/user-auth`;
+    }
+    return '';
+  }
+
+  function getLocalAuthStoragePrefix() {
+    return (window.YAEYAMA_CONFIG && window.YAEYAMA_CONFIG.storagePrefix) || 'yaeyama_zukan_v1_';
+  }
+
+  function bytesToHexStr(bytes) {
+    return Array.from(bytes)
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  function hexStrToBytes(hex) {
+    const clean = String(hex || '').trim();
+    const out = new Uint8Array(Math.floor(clean.length / 2));
+    for (let i = 0; i < out.length; i++) {
+      out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+    }
+    return out;
+  }
+
+  async function hashPasswordClient(password, existingSaltHex = '') {
+    const cleanPw = String(password || '');
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const salt = existingSaltHex ? hexStrToBytes(existingSaltHex) : crypto.getRandomValues(new Uint8Array(16));
+      const key = await crypto.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(cleanPw),
+        'PBKDF2',
+        false,
+        ['deriveBits']
+      );
+      const bits = await crypto.subtle.deriveBits(
+        { name: 'PBKDF2', salt, iterations: 60000, hash: 'SHA-256' },
+        key,
+        256
+      );
+      return `pbkdf2_sha256$60000$${bytesToHexStr(salt)}$${bytesToHexStr(new Uint8Array(bits))}`;
+    }
+    const salt = existingSaltHex || Math.random().toString(16).slice(2, 18);
+    let h = 2166136261;
+    const str = `${salt}:${cleanPw}`;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return `fnv1a$${salt}$${(h >>> 0).toString(16)}`;
+  }
+
+  async function verifyPasswordClient(password, storedHash) {
+    const raw = String(storedHash || '');
+    if (raw.startsWith('pbkdf2_sha256$')) {
+      const parts = raw.split('$');
+      if (parts.length !== 4) return false;
+      const derived = await hashPasswordClient(password, parts[2]);
+      return derived === raw;
+    }
+    if (raw.startsWith('fnv1a$')) {
+      const parts = raw.split('$');
+      if (parts.length !== 3) return false;
+      const derived = await hashPasswordClient(password, parts[1]);
+      return derived === raw;
+    }
+    return false;
+  }
+
+  function loadLocalUsersDb() {
+    try {
+      const raw = localStorage.getItem(`${getLocalAuthStoragePrefix()}local_users_db`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLocalUsersDb(users) {
+    try {
+      localStorage.setItem(`${getLocalAuthStoragePrefix()}local_users_db`, JSON.stringify(users));
+    } catch {}
+  }
+
+  function sanitizeFavoriteFoldersList(list) {
+    if (!Array.isArray(list)) return [];
+    const seenIds = new Set();
+    return list
+      .map((f, idx) => {
+        if (!f || typeof f !== 'object') return null;
+        let id = String(f.id || '').trim();
+        if (!id || seenIds.has(id)) {
+          id =
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+              ? crypto.randomUUID()
+              : `fav-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
+        }
+        seenIds.add(id);
+        const name = String(f.name || 'お気に入り').trim().slice(0, 50) || 'お気に入り';
+        const speciesIds = Array.isArray(f.speciesIds)
+          ? Array.from(new Set(f.speciesIds.map((s) => String(s || '').trim()).filter(Boolean)))
+          : [];
+        return { id, name, speciesIds, sortOrder: idx };
+      })
+      .filter(Boolean);
+  }
+
+  function loadLocalFoldersForUser(userId) {
+    try {
+      const raw = localStorage.getItem(`${getLocalAuthStoragePrefix()}local_fav_folders_${userId}`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return sanitizeFavoriteFoldersList(parsed);
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLocalFoldersForUser(userId, folders) {
+    const clean = sanitizeFavoriteFoldersList(folders);
+    try {
+      localStorage.setItem(`${getLocalAuthStoragePrefix()}local_fav_folders_${userId}`, JSON.stringify(clean));
+    } catch {}
+    return clean;
+  }
+
+  async function callUserAuthRemote(endpoint, payload, token = '', timeoutMs = 8000) {
+    if (!endpoint || window.location.protocol === 'file:') {
+      return { unavailable: true };
+    }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        mode: 'cors',
+        credentials: 'omit',
+        headers,
+        body: JSON.stringify(payload),
+        signal: controller?.signal
+      });
+      if (res.status === 404 || res.status === 503) {
+        return { unavailable: true, status: res.status };
+      }
+      const data = await res.json().catch(() => ({}));
+      return { unavailable: false, ok: res.ok && Boolean(data?.ok), status: res.status, data };
+    } catch {
+      return { unavailable: true };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function userRegister({ username, email, password }, settings = {}) {
+    const cleanName = String(username || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanPw = String(password || '');
+
+    if (cleanName.length < 1 || cleanName.length > 40) {
+      return { ok: false, error: '名前は1〜40文字で入力してください' };
+    }
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: '有効なメールアドレスを入力してください（初期登録では必須です）' };
+    }
+    if (cleanPw.length < 4 || cleanPw.length > 100) {
+      return { ok: false, error: 'パスワードは4文字以上で入力してください' };
+    }
+
+    const endpoint = getUserAuthEndpoint(settings);
+    const remote = await callUserAuthRemote(endpoint, {
+      action: 'register',
+      username: cleanName,
+      email: cleanEmail,
+      password: cleanPw
+    });
+    if (!remote.unavailable) {
+      if (remote.ok && remote.data?.user && remote.data?.token) {
+        const folders = sanitizeFavoriteFoldersList(remote.data.folders || []);
+        saveLocalFoldersForUser(remote.data.user.id, folders);
+        return {
+          ok: true,
+          mode: 'cloud',
+          token: remote.data.token,
+          user: remote.data.user,
+          folders
+        };
+      }
+      return { ok: false, error: remote.data?.error || '新規登録に失敗しました' };
+    }
+
+    const users = loadLocalUsersDb();
+    if (users.some((u) => String(u.username || '').toLowerCase() === cleanName.toLowerCase())) {
+      return { ok: false, error: 'この名前はすでに登録されています。別の名前かログインをお試しください。' };
+    }
+    if (users.some((u) => String(u.email || '').toLowerCase() === cleanEmail.toLowerCase())) {
+      return { ok: false, error: 'このメールアドレスはすでに登録されています。ログインをお試しください。' };
+    }
+    const id =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `local-u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const passwordHash = await hashPasswordClient(cleanPw);
+    const newUser = { id, username: cleanName, email: cleanEmail, passwordHash, createdAt: new Date().toISOString() };
+    users.push(newUser);
+    saveLocalUsersDb(users);
+
+    const defaultFolders = saveLocalFoldersForUser(id, [
+      {
+        id:
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `fav-${Date.now()}`,
+        name: 'お気に入り',
+        speciesIds: [],
+        sortOrder: 0
+      }
+    ]);
+    return {
+      ok: true,
+      mode: 'local',
+      token: `local:${id}`,
+      user: { id, username: cleanName, email: cleanEmail },
+      folders: defaultFolders
+    };
+  }
+
+  async function userLogin({ username, password }, settings = {}) {
+    const cleanId = String(username || '').trim();
+    const cleanPw = String(password || '');
+    if (!cleanId || !cleanPw) {
+      return { ok: false, error: '名前とパスワードを入力してください' };
+    }
+
+    const endpoint = getUserAuthEndpoint(settings);
+    const remote = await callUserAuthRemote(endpoint, {
+      action: 'login',
+      username: cleanId,
+      password: cleanPw
+    });
+    if (!remote.unavailable) {
+      if (remote.ok && remote.data?.user && remote.data?.token) {
+        const folders = sanitizeFavoriteFoldersList(remote.data.folders || []);
+        saveLocalFoldersForUser(remote.data.user.id, folders);
+        return {
+          ok: true,
+          mode: 'cloud',
+          token: remote.data.token,
+          user: remote.data.user,
+          folders
+        };
+      }
+      if (remote.status === 401) {
+        const localUsers = loadLocalUsersDb();
+        const localMatch = localUsers.find(
+          (u) =>
+            String(u.username || '').toLowerCase() === cleanId.toLowerCase() ||
+            String(u.email || '').toLowerCase() === cleanId.toLowerCase()
+        );
+        if (localMatch && (await verifyPasswordClient(cleanPw, localMatch.passwordHash))) {
+          return {
+            ok: true,
+            mode: 'local',
+            token: `local:${localMatch.id}`,
+            user: { id: localMatch.id, username: localMatch.username, email: localMatch.email },
+            folders: loadLocalFoldersForUser(localMatch.id)
+          };
+        }
+      }
+      return { ok: false, error: remote.data?.error || '名前またはパスワードが正しくありません' };
+    }
+
+    const users = loadLocalUsersDb();
+    const matched = users.find(
+      (u) =>
+        String(u.username || '').toLowerCase() === cleanId.toLowerCase() ||
+        String(u.email || '').toLowerCase() === cleanId.toLowerCase()
+    );
+    if (!matched || !(await verifyPasswordClient(cleanPw, matched.passwordHash))) {
+      return { ok: false, error: '名前またはパスワードが正しくありません' };
+    }
+    return {
+      ok: true,
+      mode: 'local',
+      token: `local:${matched.id}`,
+      user: { id: matched.id, username: matched.username, email: matched.email },
+      folders: loadLocalFoldersForUser(matched.id)
+    };
+  }
+
+  async function userCheckSession(token, settings = {}) {
+    const cleanToken = String(token || '').trim();
+    if (!cleanToken) return { ok: false, invalid: true };
+
+    if (cleanToken.startsWith('local:')) {
+      const uid = cleanToken.slice('local:'.length);
+      const users = loadLocalUsersDb();
+      const matched = users.find((u) => u.id === uid);
+      if (!matched) return { ok: false, invalid: true };
+      return {
+        ok: true,
+        mode: 'local',
+        user: { id: matched.id, username: matched.username, email: matched.email },
+        folders: loadLocalFoldersForUser(matched.id)
+      };
+    }
+
+    const endpoint = getUserAuthEndpoint(settings);
+    const remote = await callUserAuthRemote(endpoint, { action: 'session' }, cleanToken);
+    if (remote.unavailable) {
+      return { ok: false, offline: true };
+    }
+    if (remote.ok && remote.data?.user) {
+      const folders = sanitizeFavoriteFoldersList(remote.data.folders || []);
+      saveLocalFoldersForUser(remote.data.user.id, folders);
+      return {
+        ok: true,
+        mode: 'cloud',
+        user: remote.data.user,
+        folders
+      };
+    }
+    return { ok: false, invalid: remote.status === 401 };
+  }
+
+  async function userLogout(token, settings = {}) {
+    const cleanToken = String(token || '').trim();
+    if (!cleanToken || cleanToken.startsWith('local:')) {
+      return { ok: true };
+    }
+    const endpoint = getUserAuthEndpoint(settings);
+    await callUserAuthRemote(endpoint, { action: 'logout' }, cleanToken).catch(() => {});
+    return { ok: true };
+  }
+
+  async function userSyncFavoriteFolders(userId, token, folders, settings = {}) {
+    const cleanFolders = saveLocalFoldersForUser(userId, folders);
+    const cleanToken = String(token || '').trim();
+    if (!cleanToken || cleanToken.startsWith('local:')) {
+      return { ok: true, mode: 'local', folders: cleanFolders };
+    }
+    const endpoint = getUserAuthEndpoint(settings);
+    const remote = await callUserAuthRemote(
+      endpoint,
+      { action: 'sync_folders', folders: cleanFolders },
+      cleanToken
+    );
+    if (!remote.unavailable && remote.ok && Array.isArray(remote.data?.folders)) {
+      const synced = saveLocalFoldersForUser(userId, remote.data.folders);
+      return { ok: true, mode: 'cloud', folders: synced };
+    }
+    return { ok: false, mode: 'local', folders: cleanFolders };
+  }
+
   return {
     TARGET_FOREIGN_LANGS,
     extractINaturalistForeignNames,
@@ -5256,6 +5618,11 @@ window.YAEYAMA_SERVICES = (function () {
     fetchGoogleSheetCsv,
     parseSpeciesFromDelimited,
     speciesListToCsv,
-    buildCsvTemplate
+    buildCsvTemplate,
+    userRegister,
+    userLogin,
+    userCheckSession,
+    userLogout,
+    userSyncFavoriteFolders
   };
 })();

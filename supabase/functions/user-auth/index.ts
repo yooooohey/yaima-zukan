@@ -1,0 +1,406 @@
+// Supabase Edge Function: user-auth
+// 名前＋パスワードログイン・初期登録（メールアドレス必須）・端末自動ログインセッション・お気に入りフォルダ同期
+//
+// サーバー側で Supabase が自動注入する SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY のみを使用し、
+// フロントエンドへ秘密鍵や他ユーザーの個人情報（メール・パスワードハッシュ等）は一切返しません。
+
+import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS'
+};
+
+const SESSION_DAYS = 180;
+const PBKDF2_ITERATIONS = 100000;
+
+function jsonRes(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      ...CORS_HEADERS,
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store'
+    }
+  });
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const clean = hex.trim();
+  const out = new Uint8Array(Math.floor(clean.length / 2));
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function timingSafeEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const data = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return bytesToHex(new Uint8Array(digest));
+}
+
+async function hashPassword(password: string): Promise<string> {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return `pbkdf2_sha256$${PBKDF2_ITERATIONS}$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(bits))}`;
+}
+
+async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const parts = String(stored || '').split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2_sha256') return false;
+  const iterations = Number(parts[1]);
+  const saltHex = parts[2];
+  const expectedHex = parts[3];
+  if (!iterations || !saltHex || !expectedHex) return false;
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: hexToBytes(saltHex), iterations, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return timingSafeEqualHex(bytesToHex(new Uint8Array(bits)), expectedHex);
+}
+
+function generateSessionToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
+}
+
+function getBearerToken(req: Request): string {
+  const auth = req.headers.get('authorization') || '';
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  return m ? m[1].trim() : '';
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function mapFolderRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id || ''),
+    name: String(row.name || 'お気に入り'),
+    speciesIds: Array.isArray(row.species_ids)
+      ? Array.from(new Set(row.species_ids.map((s) => String(s || '').trim()).filter(Boolean)))
+      : [],
+    sortOrder: Number(row.sort_order ?? 0)
+  };
+}
+
+async function sbFetch(
+  supabaseUrl: string,
+  serviceKey: string,
+  path: string,
+  init: RequestInit = {}
+) {
+  const headers: Record<string, string> = {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+    'Content-Type': 'application/json',
+    ...((init.headers as Record<string, string>) || {})
+  };
+  return fetch(`${supabaseUrl}/rest/v1/${path}`, { ...init, headers });
+}
+
+async function fetchUserFolders(supabaseUrl: string, serviceKey: string, userId: string) {
+  const res = await sbFetch(
+    supabaseUrl,
+    serviceKey,
+    `user_favorite_folders?user_id=eq.${encodeURIComponent(userId)}&order=sort_order.asc,created_at.asc`
+  );
+  if (!res.ok) return [];
+  const rows = await res.json();
+  return Array.isArray(rows) ? rows.map(mapFolderRow) : [];
+}
+
+async function createSession(supabaseUrl: string, serviceKey: string, userId: string) {
+  const token = generateSessionToken();
+  const tokenHash = await sha256Hex(token);
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const res = await sbFetch(supabaseUrl, serviceKey, 'app_user_sessions', {
+    method: 'POST',
+    body: JSON.stringify({ token_hash: tokenHash, user_id: userId, expires_at: expiresAt })
+  });
+  if (!res.ok) throw new Error('セッションの作成に失敗しました');
+  return token;
+}
+
+async function resolveSessionUser(supabaseUrl: string, serviceKey: string, token: string) {
+  if (!token) return null;
+  const tokenHash = await sha256Hex(token);
+  const res = await sbFetch(
+    supabaseUrl,
+    serviceKey,
+    `app_user_sessions?token_hash=eq.${encodeURIComponent(tokenHash)}&select=token_hash,user_id,expires_at`
+  );
+  if (!res.ok) return null;
+  const rows = await res.json();
+  const session = Array.isArray(rows) ? rows[0] : null;
+  if (!session || !session.user_id) return null;
+  if (session.expires_at && new Date(session.expires_at).getTime() < Date.now()) {
+    await sbFetch(supabaseUrl, serviceKey, `app_user_sessions?token_hash=eq.${encodeURIComponent(tokenHash)}`, {
+      method: 'DELETE'
+    });
+    return null;
+  }
+
+  // スライディング有効期限延長（その端末で自動ログインを継続）
+  const nextExp = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  sbFetch(supabaseUrl, serviceKey, `app_user_sessions?token_hash=eq.${encodeURIComponent(tokenHash)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ expires_at: nextExp })
+  }).catch(() => {});
+
+  const userRes = await sbFetch(
+    supabaseUrl,
+    serviceKey,
+    `app_users?id=eq.${encodeURIComponent(session.user_id)}&select=id,username,email,created_at`
+  );
+  if (!userRes.ok) return null;
+  const users = await userRes.json();
+  return Array.isArray(users) && users[0] ? users[0] : null;
+}
+
+serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: CORS_HEADERS });
+  }
+  if (req.method !== 'POST') {
+    return jsonRes({ ok: false, error: 'Method Not Allowed' }, 405);
+  }
+
+  try {
+    const supabaseUrl = (Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    if (!supabaseUrl || !serviceKey) {
+      return jsonRes({ ok: false, error: 'サーバー環境変数が未設定です' }, 500);
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const action = String(body?.action || '').trim();
+
+    if (action === 'register') {
+      const username = String(body?.username || '').trim();
+      const email = String(body?.email || '').trim().toLowerCase();
+      const password = String(body?.password || '');
+
+      if (username.length < 1 || username.length > 40) {
+        return jsonRes({ ok: false, error: '名前は1〜40文字で入力してください' }, 400);
+      }
+      if (!email || !isValidEmail(email)) {
+        return jsonRes({ ok: false, error: '有効なメールアドレスを入力してください（初期登録では必須です）' }, 400);
+      }
+      if (password.length < 4 || password.length > 100) {
+        return jsonRes({ ok: false, error: 'パスワードは4文字以上で入力してください' }, 400);
+      }
+
+      // 名前・メール重複確認（大文字小文字区別なし）
+      const checkRes = await sbFetch(
+        supabaseUrl,
+        serviceKey,
+        `app_users?select=id,username,email&or=(username.ilike.${encodeURIComponent(username)},email.ilike.${encodeURIComponent(email)})`
+      );
+      if (!checkRes.ok) {
+        const errText = await checkRes.text();
+        if (errText.includes('does not exist') || checkRes.status === 404) {
+          return jsonRes({ ok: false, error: 'app_users テーブルが未作成です（schema.sql を実行してください）' }, 503);
+        }
+        return jsonRes({ ok: false, error: 'ユーザー確認に失敗しました' }, 500);
+      }
+      const existing = await checkRes.json();
+      if (Array.isArray(existing) && existing.length > 0) {
+        const dupName = existing.some((u) => String(u.username || '').toLowerCase() === username.toLowerCase());
+        return jsonRes(
+          {
+            ok: false,
+            error: dupName
+              ? 'この名前はすでに登録されています。別の名前かログインをお試しください。'
+              : 'このメールアドレスはすでに登録されています。ログインをお試しください。'
+          },
+          409
+        );
+      }
+
+      const passwordHash = await hashPassword(password);
+      const createRes = await sbFetch(supabaseUrl, serviceKey, 'app_users?select=id,username,email', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({ username, email, password_hash: passwordHash })
+      });
+      if (!createRes.ok) {
+        return jsonRes({ ok: false, error: 'アカウント登録に失敗しました' }, 500);
+      }
+      const createdArr = await createRes.json();
+      const user = Array.isArray(createdArr) ? createdArr[0] : null;
+      if (!user?.id) {
+        return jsonRes({ ok: false, error: 'アカウント作成結果を取得できませんでした' }, 500);
+      }
+
+      // 初期お気に入りフォルダを1つ作成
+      await sbFetch(supabaseUrl, serviceKey, 'user_favorite_folders', {
+        method: 'POST',
+        body: JSON.stringify({
+          user_id: user.id,
+          name: 'お気に入り',
+          species_ids: [],
+          sort_order: 0
+        })
+      }).catch(() => {});
+
+      const token = await createSession(supabaseUrl, serviceKey, user.id);
+      const folders = await fetchUserFolders(supabaseUrl, serviceKey, user.id);
+      return jsonRes({
+        ok: true,
+        token,
+        user: { id: user.id, username: user.username, email: user.email },
+        folders
+      });
+    }
+
+    if (action === 'login') {
+      const identifier = String(body?.username || '').trim();
+      const password = String(body?.password || '');
+      if (!identifier || !password) {
+        return jsonRes({ ok: false, error: '名前とパスワードを入力してください' }, 400);
+      }
+
+      const lookupRes = await sbFetch(
+        supabaseUrl,
+        serviceKey,
+        `app_users?select=id,username,email,password_hash&or=(username.ilike.${encodeURIComponent(identifier)},email.ilike.${encodeURIComponent(identifier)})`
+      );
+      if (!lookupRes.ok) {
+        return jsonRes({ ok: false, error: 'ログイン照会に失敗しました' }, 500);
+      }
+      const rows = await lookupRes.json();
+      const user = Array.isArray(rows)
+        ? rows.find(
+            (u) =>
+              String(u.username || '').toLowerCase() === identifier.toLowerCase() ||
+              String(u.email || '').toLowerCase() === identifier.toLowerCase()
+          )
+        : null;
+
+      if (!user || !(await verifyPassword(password, user.password_hash))) {
+        return jsonRes({ ok: false, error: '名前またはパスワードが正しくありません' }, 401);
+      }
+
+      const token = await createSession(supabaseUrl, serviceKey, user.id);
+      const folders = await fetchUserFolders(supabaseUrl, serviceKey, user.id);
+      return jsonRes({
+        ok: true,
+        token,
+        user: { id: user.id, username: user.username, email: user.email },
+        folders
+      });
+    }
+
+    if (action === 'session') {
+      const token = getBearerToken(req) || String(body?.token || '').trim();
+      const user = await resolveSessionUser(supabaseUrl, serviceKey, token);
+      if (!user) {
+        return jsonRes({ ok: false, error: 'セッションが無効または期限切れです' }, 401);
+      }
+      const folders = await fetchUserFolders(supabaseUrl, serviceKey, user.id);
+      return jsonRes({
+        ok: true,
+        user: { id: user.id, username: user.username, email: user.email },
+        folders
+      });
+    }
+
+    if (action === 'logout') {
+      const token = getBearerToken(req) || String(body?.token || '').trim();
+      if (token) {
+        const tokenHash = await sha256Hex(token);
+        await sbFetch(supabaseUrl, serviceKey, `app_user_sessions?token_hash=eq.${encodeURIComponent(tokenHash)}`, {
+          method: 'DELETE'
+        }).catch(() => {});
+      }
+      return jsonRes({ ok: true });
+    }
+
+    if (action === 'sync_folders') {
+      const token = getBearerToken(req) || String(body?.token || '').trim();
+      const user = await resolveSessionUser(supabaseUrl, serviceKey, token);
+      if (!user) {
+        return jsonRes({ ok: false, error: 'ログインが必要です' }, 401);
+      }
+      const incoming = Array.isArray(body?.folders) ? body.folders : [];
+      const sanitized = incoming
+        .map((f: Record<string, unknown>, idx: number) => ({
+          id:
+            typeof f?.id === 'string' &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(f.id)
+              ? f.id
+              : crypto.randomUUID(),
+          user_id: user.id,
+          name: String(f?.name || 'お気に入り').trim().slice(0, 50) || 'お気に入り',
+          species_ids: Array.isArray(f?.speciesIds)
+            ? Array.from(new Set(f.speciesIds.map((s) => String(s || '').trim()).filter(Boolean)))
+            : [],
+          sort_order: idx
+        }))
+        .slice(0, 50);
+
+      // ユーザーのフォルダ一覧をクリーンに同期
+      await sbFetch(
+        supabaseUrl,
+        serviceKey,
+        `user_favorite_folders?user_id=eq.${encodeURIComponent(user.id)}`,
+        { method: 'DELETE' }
+      );
+      if (sanitized.length > 0) {
+        const insRes = await sbFetch(supabaseUrl, serviceKey, 'user_favorite_folders', {
+          method: 'POST',
+          body: JSON.stringify(sanitized)
+        });
+        if (!insRes.ok) {
+          return jsonRes({ ok: false, error: 'お気に入りフォルダの保存に失敗しました' }, 500);
+        }
+      }
+      const folders = await fetchUserFolders(supabaseUrl, serviceKey, user.id);
+      return jsonRes({ ok: true, folders });
+    }
+
+    return jsonRes({ ok: false, error: '不明なアクションです' }, 400);
+  } catch (err) {
+    return jsonRes({ ok: false, error: String(err instanceof Error ? err.message : err) }, 500);
+  }
+});

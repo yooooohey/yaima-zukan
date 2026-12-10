@@ -5919,3 +5919,322 @@ body {
 .ccm-mini-btn.is-assign:hover {
   background: var(--accent-marine-soft);
 }
+
+/* ==========================================================================
+   v7.1: User Login / Registration & Favorite Folders
+   ========================================================================== */
+.header-account-btn.is-logged-in {
+  border-color: color-mix(in srgb, var(--accent-marine) 45%, var(--border-hairline));
+  background: var(--accent-marine-soft);
+  color: var(--accent-marine-text);
+  width: auto;
+  padding: 0 10px;
+  gap: 5px;
+}
+
+.header-account-name {
+  font-size: 0.76rem;
+  font-weight: 700;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-fav-btn.is-active {
+  border-color: color-mix(in srgb, var(--accent-coral) 55%, var(--border-hairline));
+  background: var(--accent-coral-soft);
+  color: var(--accent-coral);
+}
+
+.header-fav-btn.is-active svg {
+  fill: currentColor;
+}
+
+.detail-fav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.detail-fav-btn.is-favorited {
+  border-color: color-mix(in srgb, var(--accent-coral) 55%, var(--border-hairline));
+  background: var(--accent-coral-soft);
+  color: var(--accent-coral-text);
+}
+
+.detail-fav-btn.is-favorited svg {
+  fill: var(--accent-coral);
+  stroke: var(--accent-coral);
+}
+
+.card-fav-badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 3;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--accent-coral);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+  pointer-events: none;
+}
+
+[data-theme="dark"] .card-fav-badge {
+  background: rgba(18, 28, 32, 0.88);
+}
+
+.species-card.is-bulk-selectable .card-fav-badge {
+  right: 36px;
+}
+
+/* Auth Modal */
+.auth-modal-panel {
+  max-width: 440px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  padding: 4px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  margin-bottom: 14px;
+}
+
+.auth-tab {
+  border: none;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.auth-tab.active {
+  background: var(--bg-surface);
+  color: var(--accent-marine-text);
+  box-shadow: var(--shadow-sm);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auth-error-msg {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .auth-error-msg {
+  background: rgba(185, 28, 28, 0.18);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+}
+
+.auth-note {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+/* Favorites Manager Modal */
+.fav-modal-panel {
+  max-width: 540px;
+}
+
+.fav-account-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  border: 1px solid var(--border-hairline);
+  margin-bottom: 12px;
+}
+
+.fav-account-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fav-account-user {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.fav-account-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.fav-create-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.fav-create-form .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.fav-folder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fav-folder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.fav-folder-row.is-active {
+  border-color: var(--accent-coral);
+  background: var(--accent-coral-soft);
+}
+
+.fav-folder-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-primary);
+}
+
+.fav-folder-name {
+  font-size: 0.88rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fav-folder-count {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.fav-folder-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* Favorite Folder Assign Modal */
+.fav-assign-panel {
+  max-width: 440px;
+}
+
+.fav-assign-species-name {
+  margin: 0 0 10px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.fav-assign-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.fav-assign-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+
+.fav-assign-row.is-checked {
+  border-color: var(--accent-coral);
+  background: var(--accent-coral-soft);
+}
+
+.fav-assign-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fav-assign-left input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent-coral);
+  flex-shrink: 0;
+}
+
+.active-filter-chip.is-fav-chip {
+  border-color: color-mix(in srgb, var(--accent-coral) 45%, var(--border-hairline));
+  background: var(--accent-coral-soft);
+  color: var(--accent-coral-text);
+}
+
+@media (max-width: 640px) {
+  .header-account-btn.is-logged-in {
+    width: 36px;
+    padding: 0;
+  }
+  .header-account-name {
+    display: none !important;
+  }
+  .detail-fav-btn-label {
+    display: none;
+  }
+}
+

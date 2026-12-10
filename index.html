@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v7.0 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v7.1 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v7.0</span>
+        <span class="version-badge" data-app-version>v7.1</span>
       </div>
       <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v7.0</span>
+              <span class="version-badge" data-app-version>v7.1</span>
               <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -85,6 +85,19 @@
         </div>
 
         <div class="header-actions">
+          <button type="button" id="favorites-btn" class="icon-btn header-fav-btn hidden" title="お気に入りフォルダ" aria-label="お気に入りフォルダを開く">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
+            </svg>
+            <span id="header-fav-dot" class="filter-active-dot hidden" aria-hidden="true"></span>
+          </button>
+          <button type="button" id="account-btn" class="icon-btn header-account-btn" title="ログイン / 新規登録" aria-label="ログインまたはアカウント管理">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
+              <circle cx="12" cy="7" r="4"/>
+            </svg>
+            <span id="header-account-name" class="header-account-name hidden"></span>
+          </button>
           <button type="button" id="open-add-btn" class="icon-btn icon-btn-primary admin-only" title="生き物を登録" aria-label="生き物を登録">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           </button>
@@ -128,6 +141,17 @@
         </div>
 
         <div class="drawer-body search-drawer-body">
+          <!-- 0. お気に入りフォルダ（ログイン時のみ表示） -->
+          <div class="filter-group hidden" id="favorite-folder-filter-group">
+            <div class="filter-label-row">
+              <span class="filter-label">♥ お気に入りフォルダ</span>
+              <div class="filter-label-actions">
+                <button type="button" id="open-favorites-from-search-btn" class="inline-manage-btn" title="お気に入りフォルダを作成・編集">📁 フォルダ管理</button>
+              </div>
+            </div>
+            <div id="favorite-folder-chips" class="chip-strip"></div>
+          </div>
+
           <!-- 1. 種類 (水生生物・昆虫・植物・動物・鳥など) -->
           <div class="filter-group" id="search-kind-group">
             <div class="filter-label-row">
@@ -262,7 +286,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v7.0</span>
+        <span class="version-badge" data-app-version>v7.1</span>
         <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -541,6 +565,12 @@
       <div class="modal-header">
         <h2 id="detail-modal-title" class="modal-title-truncate" style="margin:0;font-size:1rem;font-weight:700;" data-i18n="detailTitle">図鑑詳細</h2>
         <div class="modal-header-actions">
+          <button type="button" id="detail-fav-btn" class="btn btn-sm detail-fav-btn" title="お気に入りフォルダに追加・管理" aria-label="お気に入りフォルダに追加・管理">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
+            </svg>
+            <span id="detail-fav-btn-label" class="detail-fav-btn-label">お気に入り</span>
+          </button>
           <button type="button" id="detail-edit-btn" class="btn btn-sm admin-only" data-i18n="detailEdit">編集</button>
           <button type="button" id="detail-delete-btn" class="btn btn-danger btn-sm admin-only" data-i18n="detailDelete">削除</button>
           <button type="button" id="close-detail-btn" class="icon-btn" aria-label="詳細を閉じる">
@@ -1246,6 +1276,114 @@
           <button type="button" id="assign-species-cancel-btn" class="btn btn-sm">変更せず閉じる</button>
           <button type="button" id="assign-species-apply-btn" class="btn btn-primary btn-sm" disabled>選択した種を変更</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       User Login / Registration Modal (名前＋パスワード／初期登録メールアドレス必須)
+       ====================================================================== -->
+  <div id="user-auth-modal" class="modal-backdrop modal-backdrop-elevated hidden" role="dialog" aria-modal="true" aria-labelledby="user-auth-title">
+    <div class="modal-panel auth-modal-panel">
+      <div class="modal-header">
+        <h2 id="user-auth-title" class="modal-title modal-title-truncate">ログイン / 新規登録</h2>
+        <button type="button" id="close-user-auth-btn" class="icon-btn" aria-label="閉じる">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="auth-tabs" role="tablist" aria-label="ログイン・新規登録切替">
+          <button type="button" id="auth-tab-login" class="auth-tab active" data-auth-tab="login" role="tab" aria-selected="true">ログイン</button>
+          <button type="button" id="auth-tab-register" class="auth-tab" data-auth-tab="register" role="tab" aria-selected="false">新規登録</button>
+        </div>
+
+        <p id="user-auth-error" class="auth-error-msg hidden" role="alert"></p>
+
+        <form id="user-login-form" class="auth-form" autocomplete="on">
+          <div class="field-stack">
+            <label class="field-label" for="auth-login-username">名前（ユーザー名）*</label>
+            <input type="text" id="auth-login-username" class="input" required autocomplete="username" placeholder="登録した名前を入力" />
+          </div>
+          <div class="field-stack">
+            <label class="field-label" for="auth-login-password">パスワード *</label>
+            <input type="password" id="auth-login-password" class="input" required autocomplete="current-password" placeholder="パスワードを入力" />
+          </div>
+          <p class="auth-note">一度ログインすると、この端末では次回から自動でログインします。</p>
+          <button type="submit" id="auth-login-submit-btn" class="btn btn-primary" style="width:100%;">ログイン</button>
+        </form>
+
+        <form id="user-register-form" class="auth-form hidden" autocomplete="on">
+          <div class="field-stack">
+            <label class="field-label" for="auth-reg-username">名前（ユーザー名）*</label>
+            <input type="text" id="auth-reg-username" class="input" required maxlength="40" autocomplete="username" placeholder="例: やえやま太郎" />
+          </div>
+          <div class="field-stack">
+            <label class="field-label" for="auth-reg-email">メールアドレス（必須）*</label>
+            <input type="email" id="auth-reg-email" class="input" required autocomplete="email" placeholder="例: name@example.com" />
+          </div>
+          <div class="field-stack">
+            <label class="field-label" for="auth-reg-password">パスワード（4文字以上）*</label>
+            <input type="password" id="auth-reg-password" class="input" required minlength="4" maxlength="100" autocomplete="new-password" placeholder="4文字以上で設定" />
+          </div>
+          <div class="field-stack">
+            <label class="field-label" for="auth-reg-password2">パスワード（確認）*</label>
+            <input type="password" id="auth-reg-password2" class="input" required minlength="4" maxlength="100" autocomplete="new-password" placeholder="もう一度パスワードを入力" />
+          </div>
+          <p class="auth-note">登録するとお気に入りフォルダの作成・整理が使えるようになり、この端末では次回から自動ログインします。</p>
+          <button type="submit" id="auth-reg-submit-btn" class="btn btn-primary" style="width:100%;">新規登録してログイン</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Favorite Folders Manager & Account Modal (ログイン後のお気に入りフォルダ管理)
+       ====================================================================== -->
+  <div id="favorites-modal" class="modal-backdrop modal-backdrop-elevated hidden" role="dialog" aria-modal="true" aria-labelledby="favorites-modal-title">
+    <div class="modal-panel fav-modal-panel">
+      <div class="modal-header">
+        <h2 id="favorites-modal-title" class="modal-title modal-title-truncate">お気に入りフォルダ・アカウント</h2>
+        <button type="button" id="close-favorites-btn" class="icon-btn" aria-label="閉じる">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="fav-account-card">
+          <div class="fav-account-meta">
+            <span id="fav-account-username" class="fav-account-user"></span>
+            <span id="fav-account-email" class="fav-account-sub"></span>
+          </div>
+          <button type="button" id="user-logout-btn" class="btn btn-sm">ログアウト</button>
+        </div>
+
+        <form id="fav-create-folder-form" class="fav-create-form" autocomplete="off">
+          <input type="text" id="fav-new-folder-name" class="input" maxlength="50" required placeholder="新しいお気に入りフォルダ名（例: 川平で見たい魚）" />
+          <button type="submit" class="btn btn-primary btn-sm" style="white-space:nowrap;">+ 作成</button>
+        </form>
+
+        <div id="fav-folder-list" class="fav-folder-list" aria-label="お気に入りフォルダ一覧"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Species -> Favorite Folder Assignment Modal (詳細画面からお気に入りフォルダへ追加)
+       ====================================================================== -->
+  <div id="fav-assign-modal" class="modal-backdrop modal-backdrop-elevated hidden" role="dialog" aria-modal="true" aria-labelledby="fav-assign-title">
+    <div class="modal-panel fav-assign-panel">
+      <div class="modal-header">
+        <h2 id="fav-assign-title" class="modal-title modal-title-truncate">お気に入りフォルダへ保存</h2>
+        <button type="button" id="close-fav-assign-btn" class="icon-btn" aria-label="閉じる">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="fav-assign-species-name" class="fav-assign-species-name"></p>
+        <div id="fav-assign-list" class="fav-assign-list" aria-label="保存先フォルダを選択"></div>
+        <form id="fav-assign-create-form" class="fav-create-form" autocomplete="off" style="margin-bottom:0;">
+          <input type="text" id="fav-assign-new-name" class="input" maxlength="50" placeholder="新しいフォルダを作って追加..." />
+          <button type="submit" class="btn btn-primary btn-sm" style="white-space:nowrap;">+ 作成して追加</button>
+        </form>
       </div>
     </div>
   </div>

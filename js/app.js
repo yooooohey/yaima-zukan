@@ -29,7 +29,8 @@
     habitatPlaces: CONFIG.storagePrefix + 'habitat_places_v1',
     marineTaxonomyMigrated: CONFIG.storagePrefix + 'marine_taxonomy_v5_migrated',
     categoryThumbnails: CONFIG.storagePrefix + 'category_thumbnails_v1',
-    sortBy: CONFIG.storagePrefix + 'sort_by'
+    sortBy: CONFIG.storagePrefix + 'sort_by',
+    userSession: CONFIG.storagePrefix + 'user_session_v1'
   };
 
   const MARINE_TAXONOMY_VERSION = '2026-12-v5.8';
@@ -63,6 +64,14 @@
     adminMode: false, // Default: Public Read-Only Mode (true only on owner's authorized device)
     unlocked: true,
     pinBuffer: '',
+    userAuth: {
+      user: null,
+      token: '',
+      mode: 'local',
+      folders: [],
+      pendingFavSpeciesId: null,
+      activeAssignSpeciesId: null
+    },
     settings: {
       ttsEngine: CONFIG.defaultTtsEngine, // Default: 'google-cloud-tts'
       ttsRate: '1.0',
@@ -75,11 +84,13 @@
       supabaseAnonKey: '',
       supabaseBucket: 'yaeyama-media',
       publicCatalogUrl: '',
+      userAuthUrl: '',
       aiEndpointUrl: ''
     },
     filters: {
       search: '',
       kinds: ['marine'],
+      favoriteFolderId: '',
       habitatPlaces: [],
       categories: [],
       commonCategories: [],
@@ -1433,9 +1444,23 @@
     return { key: `${state.lang}:${label}`, label, isLand };
   }
 
+  function matchesActiveFavoriteFolder(sp) {
+    const favId = state.filters.favoriteFolderId;
+    if (!favId) return true;
+    if (!state.userAuth.user) return true;
+    const folders = state.userAuth.folders || [];
+    if (favId === '__all__') {
+      return folders.some((f) => Array.isArray(f.speciesIds) && f.speciesIds.includes(sp.id));
+    }
+    const folder = folders.find((f) => f.id === favId);
+    if (!folder) return true;
+    return Array.isArray(folder.speciesIds) && folder.speciesIds.includes(sp.id);
+  }
+
   function getFilteredSpecies() {
     const q = state.filters.search.trim().toLowerCase();
     const filtered = state.species.filter((sp) => {
+      if (!matchesActiveFavoriteFolder(sp)) return false;
       if (!matchesActiveKinds(sp)) return false;
       if (!matchesActiveHabitatPlaces(sp)) return false;
       if (!matchesActiveCategories(sp)) return false;
@@ -1726,6 +1751,7 @@
 
   function renderFilterChips() {
     renderKindTabs();
+    renderFavoriteFolderChips();
 
     const kindContainer = document.getElementById('search-kind-chips');
     const habitatGroup = document.getElementById('habitat-place-group');
@@ -2065,6 +2091,14 @@
       chips.push({ label: `🔍 ${q}`, removable: true, type: 'search', value: q });
     }
 
+    if (state.userAuth.user && state.filters.favoriteFolderId) {
+      const favLabel =
+        state.filters.favoriteFolderId === '__all__'
+          ? 'すべてのお気に入り'
+          : (state.userAuth.folders || []).find((f) => f.id === state.filters.favoriteFolderId)?.name || 'お気に入り';
+      chips.push({ label: `♥ ${favLabel}`, removable: true, type: 'favoriteFolder', value: state.filters.favoriteFolderId, extraCls: 'is-fav-chip' });
+    }
+
     (state.filters.commonCategories || []).forEach((cc) => {
       chips.push({ label: `形: ${cc}`, removable: true, type: 'commonCategory', value: cc });
     });
@@ -2092,10 +2126,11 @@
     box.classList.toggle('hidden', chips.length === 0);
     box.innerHTML = chips
       .map((chip) => {
+        const cls = chip.extraCls ? ` ${chip.extraCls}` : '';
         if (chip.removable) {
-          return `<button type="button" class="active-filter-chip is-removable" data-clear-filter="${escapeHtml(chip.type)}" data-clear-val="${escapeHtml(chip.value)}" title="「${escapeHtml(chip.label)}」の絞り込みを解除"><span class="active-filter-chip-label">${escapeHtml(chip.label)}</span><span class="active-filter-chip-x" aria-hidden="true">×</span></button>`;
+          return `<button type="button" class="active-filter-chip is-removable${cls}" data-clear-filter="${escapeHtml(chip.type)}" data-clear-val="${escapeHtml(chip.value)}" title="「${escapeHtml(chip.label)}」の絞り込みを解除"><span class="active-filter-chip-label">${escapeHtml(chip.label)}</span><span class="active-filter-chip-x" aria-hidden="true">×</span></button>`;
         }
-        return `<span class="active-filter-chip"><span class="active-filter-chip-label">${escapeHtml(chip.label)}</span></span>`;
+        return `<span class="active-filter-chip${cls}"><span class="active-filter-chip-label">${escapeHtml(chip.label)}</span></span>`;
       })
       .join('');
 
@@ -2108,6 +2143,9 @@
           const inp = document.getElementById('search-input');
           if (inp) inp.value = '';
           document.getElementById('search-clear')?.classList.add('hidden');
+        } else if (type === 'favoriteFolder') {
+          state.filters.favoriteFolderId = '';
+          applyUserAuthUI();
         } else if (type === 'kind') {
           state.filters.kinds = getSelectedKinds().filter((k) => k !== val);
         } else if (type === 'commonCategory') {
@@ -2138,6 +2176,7 @@
 
     const hasSearchDrawerFilters =
       state.filters.search.trim() !== '' ||
+      Boolean(state.userAuth.user && state.filters.favoriteFolderId) ||
       state.filters.habitatPlaces.length > 0 ||
       state.filters.categories.length > 0 ||
       state.filters.commonCategories.length > 0 ||
@@ -2178,6 +2217,7 @@
     }
 
     const bulkSelectActive = Boolean(state.adminMode && state.bulkEdit.selectMode);
+    const favIdSet = state.userAuth.user ? getAllFavoritedSpeciesIdSet() : null;
 
     const renderCardHtml = (sp) => {
       const thumb = getThumbnailMedia(sp);
@@ -2191,10 +2231,15 @@
       const selectBadge = bulkSelectActive
         ? `<span class="card-select-badge" aria-hidden="true">${isSelected ? '✓' : ''}</span>`
         : '';
+      const favBadge =
+        favIdSet && favIdSet.has(sp.id)
+          ? `<span class="card-fav-badge" aria-label="お気に入り登録済" title="お気に入り登録済"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg></span>`
+          : '';
 
       return `
         <article class="species-card species-card-minimal ${selectCls}" tabindex="0" role="${bulkSelectActive ? 'checkbox' : 'button'}" ${bulkSelectActive ? `aria-checked="${isSelected}"` : ''} data-species-id="${escapeHtml(sp.id)}" aria-label="${escapeHtml(localized.displayName)}">
           ${selectBadge}
+          ${favBadge}
           <div class="card-media">
             <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(localized.displayName)}" loading="lazy" />
           </div>
@@ -2321,6 +2366,7 @@
     state.filters = {
       search: '',
       kinds: keepKinds.length > 0 ? [...keepKinds] : [],
+      favoriteFolderId: '',
       habitatPlaces: [],
       categories: [],
       commonCategories: [],
@@ -2330,6 +2376,7 @@
     const input = document.getElementById('search-input');
     input.value = '';
     document.getElementById('search-clear').classList.add('hidden');
+    applyUserAuthUI();
     renderAll();
   }
 
@@ -2395,6 +2442,7 @@
     const thumbIdx = (sp.media || []).findIndex((m) => m.type === 'image' && m.isThumbnail);
     state.activeMediaIndex = thumbIdx >= 0 ? thumbIdx : 0;
     renderDetailModal(sp);
+    updateDetailFavButton(sp);
     const modalEl = document.getElementById('detail-modal');
     const bodyEl = document.getElementById('detail-modal-body');
     const panelEl = modalEl?.querySelector('.modal-panel');
@@ -8922,6 +8970,9 @@
         return;
       }
 
+      const favAssignEl = document.getElementById('fav-assign-modal');
+      const favoritesEl = document.getElementById('favorites-modal');
+      const userAuthEl = document.getElementById('user-auth-modal');
       const assignSpeciesEl = document.getElementById('assign-species-modal');
       const bulkEditEl = document.getElementById('bulk-edit-modal');
       const catThumbEl = document.getElementById('cat-thumb-modal');
@@ -8934,6 +8985,9 @@
       const detailIsTopmost =
         detailEl &&
         !detailEl.classList.contains('hidden') &&
+        (!favAssignEl || favAssignEl.classList.contains('hidden')) &&
+        (!favoritesEl || favoritesEl.classList.contains('hidden')) &&
+        (!userAuthEl || userAuthEl.classList.contains('hidden')) &&
         (!editorEl || editorEl.classList.contains('hidden')) &&
         (!assignSpeciesEl || assignSpeciesEl.classList.contains('hidden')) &&
         (!bulkEditEl || bulkEditEl.classList.contains('hidden')) &&
@@ -8952,7 +9006,13 @@
       }
 
       if (e.key !== 'Escape') return;
-      if (assignSpeciesEl && !assignSpeciesEl.classList.contains('hidden')) {
+      if (favAssignEl && !favAssignEl.classList.contains('hidden')) {
+        closeFavAssignModal();
+      } else if (favoritesEl && !favoritesEl.classList.contains('hidden')) {
+        closeFavoritesModal();
+      } else if (userAuthEl && !userAuthEl.classList.contains('hidden')) {
+        closeUserAuthModal();
+      } else if (assignSpeciesEl && !assignSpeciesEl.classList.contains('hidden')) {
         closeAssignSpeciesModal();
       } else if (bulkEditEl && !bulkEditEl.classList.contains('hidden')) {
         closeBulkEditModal();
@@ -9561,8 +9621,642 @@
     }
   }
 
+  // =========================================================================
+  // User Account Auth (名前＋パスワード／登録時メール必須・自動ログイン) & Favorite Folders
+  // =========================================================================
+  function getAllFavoritedSpeciesIdSet() {
+    const set = new Set();
+    (state.userAuth.folders || []).forEach((f) => {
+      (f.speciesIds || []).forEach((id) => set.add(id));
+    });
+    return set;
+  }
+
+  function getFoldersContainingSpecies(speciesId) {
+    if (!speciesId || !state.userAuth.user) return [];
+    return (state.userAuth.folders || []).filter(
+      (f) => Array.isArray(f.speciesIds) && f.speciesIds.includes(speciesId)
+    );
+  }
+
+  function saveUserSessionToDevice() {
+    if (!state.userAuth.user || !state.userAuth.token) {
+      try {
+        localStorage.removeItem(KEYS.userSession);
+      } catch {}
+      return;
+    }
+    safeStorageSet(
+      KEYS.userSession,
+      JSON.stringify({
+        user: state.userAuth.user,
+        token: state.userAuth.token,
+        mode: state.userAuth.mode || 'local',
+        folders: state.userAuth.folders || []
+      })
+    );
+  }
+
+  function loadSavedUserSession() {
+    const raw = safeStorageGet(KEYS.userSession, null);
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.user && parsed.user.id && parsed.token) {
+        state.userAuth.user = parsed.user;
+        state.userAuth.token = parsed.token;
+        state.userAuth.mode = parsed.mode || 'local';
+        state.userAuth.folders = Array.isArray(parsed.folders) ? parsed.folders : [];
+      }
+    } catch {}
+  }
+
+  function clearUserSessionFromDevice() {
+    state.userAuth.user = null;
+    state.userAuth.token = '';
+    state.userAuth.mode = 'local';
+    state.userAuth.folders = [];
+    state.filters.favoriteFolderId = '';
+    try {
+      localStorage.removeItem(KEYS.userSession);
+    } catch {}
+  }
+
+  async function restoreUserSessionOnBoot() {
+    if (!state.userAuth.token || typeof SERVICES.userCheckSession !== 'function') return;
+    try {
+      const res = await SERVICES.userCheckSession(state.userAuth.token, state.settings);
+      if (res?.ok && res.user) {
+        state.userAuth.user = res.user;
+        state.userAuth.mode = res.mode || state.userAuth.mode;
+        if (Array.isArray(res.folders)) {
+          state.userAuth.folders = res.folders;
+        }
+        saveUserSessionToDevice();
+        applyUserAuthUI();
+        renderAll();
+      } else if (res?.invalid) {
+        clearUserSessionFromDevice();
+        applyUserAuthUI();
+        renderAll();
+      }
+    } catch {}
+  }
+
+  async function persistFavoriteFolders() {
+    if (!state.userAuth.user) return;
+    saveUserSessionToDevice();
+    if (typeof SERVICES.userSyncFavoriteFolders === 'function') {
+      const res = await SERVICES.userSyncFavoriteFolders(
+        state.userAuth.user.id,
+        state.userAuth.token,
+        state.userAuth.folders,
+        state.settings
+      );
+      if (res?.folders) {
+        state.userAuth.folders = res.folders;
+        saveUserSessionToDevice();
+      }
+    }
+  }
+
+  function applyUserAuthUI() {
+    const loggedIn = Boolean(state.userAuth.user);
+    const accBtn = document.getElementById('account-btn');
+    const accName = document.getElementById('header-account-name');
+    const favBtn = document.getElementById('favorites-btn');
+    const favDot = document.getElementById('header-fav-dot');
+    const favFilterGroup = document.getElementById('favorite-folder-filter-group');
+
+    if (accBtn) {
+      accBtn.classList.toggle('is-logged-in', loggedIn);
+      accBtn.title = loggedIn
+        ? `${state.userAuth.user.username}（お気に入り・アカウント管理）`
+        : 'ログイン / 新規登録';
+    }
+    if (accName) {
+      if (loggedIn) {
+        accName.textContent = state.userAuth.user.username;
+        accName.classList.remove('hidden');
+      } else {
+        accName.textContent = '';
+        accName.classList.add('hidden');
+      }
+    }
+    if (favBtn) {
+      favBtn.classList.toggle('hidden', !loggedIn);
+      favBtn.classList.toggle('is-active', Boolean(loggedIn && state.filters.favoriteFolderId));
+    }
+    if (favDot) {
+      favDot.classList.toggle('hidden', !Boolean(loggedIn && state.filters.favoriteFolderId));
+    }
+    if (favFilterGroup) {
+      favFilterGroup.classList.toggle('hidden', !loggedIn);
+    }
+
+    if (state.activeSpeciesId) {
+      const activeSp = state.species.find((s) => s.id === state.activeSpeciesId);
+      if (activeSp) updateDetailFavButton(activeSp);
+    }
+  }
+
+  function updateDetailFavButton(sp) {
+    const btn = document.getElementById('detail-fav-btn');
+    const lbl = document.getElementById('detail-fav-btn-label');
+    if (!btn || !sp) return;
+    const matched = getFoldersContainingSpecies(sp.id);
+    const isFav = matched.length > 0;
+    btn.classList.toggle('is-favorited', isFav);
+    if (lbl) {
+      lbl.textContent = isFav ? (matched.length > 1 ? `お気に入り(${matched.length})` : 'お気に入り済') : 'お気に入り';
+    }
+    btn.title = state.userAuth.user
+      ? isFav
+        ? `お気に入りフォルダ（${matched.map((f) => f.name).join('・')}）`
+        : 'お気に入りフォルダへ追加'
+      : 'ログインしてお気に入りフォルダへ保存';
+  }
+
+  function renderFavoriteFolderChips() {
+    const group = document.getElementById('favorite-folder-filter-group');
+    const container = document.getElementById('favorite-folder-chips');
+    if (!group || !container) return;
+    if (!state.userAuth.user) {
+      group.classList.add('hidden');
+      container.innerHTML = '';
+      return;
+    }
+    group.classList.remove('hidden');
+
+    const folders = state.userAuth.folders || [];
+    const totalFavCount = getAllFavoritedSpeciesIdSet().size;
+    const activeId = state.filters.favoriteFolderId || '';
+
+    const chipsHtml = [
+      `<button type="button" class="chip ${activeId === '__all__' ? 'active' : ''}" data-fav-filter="__all__" aria-pressed="${activeId === '__all__'}"><span>♥ すべてのお気に入り</span> <span class="chip-sub">${totalFavCount}</span></button>`,
+      ...folders.map((f) => {
+        const isActive = activeId === f.id;
+        const cnt = (f.speciesIds || []).length;
+        return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-fav-filter="${escapeHtml(f.id)}" aria-pressed="${isActive}"><span>📁 ${escapeHtml(f.name)}</span> <span class="chip-sub">${cnt}</span></button>`;
+      })
+    ].join('');
+
+    container.innerHTML = chipsHtml;
+    container.querySelectorAll('[data-fav-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.favFilter || '';
+        state.filters.favoriteFolderId = state.filters.favoriteFolderId === id ? '' : id;
+        if (state.filters.favoriteFolderId) {
+          state.filters.kinds = [];
+        }
+        applyUserAuthUI();
+        renderAll();
+      });
+    });
+  }
+
+  function restoreBodyOverflowIfNoModal() {
+    const ids = [
+      'detail-modal',
+      'editor-modal',
+      'common-cat-manager-modal',
+      'bulk-enrich-modal',
+      'cat-thumb-modal',
+      'bulk-edit-modal',
+      'assign-species-modal',
+      'sheet-import-modal',
+      'user-auth-modal',
+      'favorites-modal',
+      'fav-assign-modal',
+      'image-lightbox'
+    ];
+    const anyOpen = ids.some((id) => {
+      const el = document.getElementById(id);
+      return el && !el.classList.contains('hidden');
+    });
+    if (!anyOpen) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function showUserAuthError(msg) {
+    const el = document.getElementById('user-auth-error');
+    if (!el) return;
+    if (msg) {
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    } else {
+      el.textContent = '';
+      el.classList.add('hidden');
+    }
+  }
+
+  function switchUserAuthTab(tab = 'login') {
+    const isReg = tab === 'register';
+    document.getElementById('auth-tab-login')?.classList.toggle('active', !isReg);
+    document.getElementById('auth-tab-login')?.setAttribute('aria-selected', String(!isReg));
+    document.getElementById('auth-tab-register')?.classList.toggle('active', isReg);
+    document.getElementById('auth-tab-register')?.setAttribute('aria-selected', String(isReg));
+    document.getElementById('user-login-form')?.classList.toggle('hidden', isReg);
+    document.getElementById('user-register-form')?.classList.toggle('hidden', !isReg);
+    showUserAuthError('');
+  }
+
+  function openUserAuthModal(tab = 'login', notice = '') {
+    switchUserAuthTab(tab);
+    if (notice) showUserAuthError(notice);
+    const modal = document.getElementById('user-auth-modal');
+    modal?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => {
+      const firstInput = document.getElementById(tab === 'register' ? 'auth-reg-username' : 'auth-login-username');
+      firstInput?.focus();
+    }, 50);
+  }
+
+  function closeUserAuthModal() {
+    document.getElementById('user-auth-modal')?.classList.add('hidden');
+    state.userAuth.pendingFavSpeciesId = null;
+    restoreBodyOverflowIfNoModal();
+  }
+
+  function openFavoritesModal() {
+    if (!state.userAuth.user) {
+      openUserAuthModal('login');
+      return;
+    }
+    renderFavoritesModal();
+    document.getElementById('favorites-modal')?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeFavoritesModal() {
+    document.getElementById('favorites-modal')?.classList.add('hidden');
+    restoreBodyOverflowIfNoModal();
+  }
+
+  function renderFavoritesModal() {
+    const user = state.userAuth.user;
+    if (!user) return;
+    const nameEl = document.getElementById('fav-account-username');
+    const emailEl = document.getElementById('fav-account-email');
+    const listEl = document.getElementById('fav-folder-list');
+    if (nameEl) nameEl.textContent = `👤 ${user.username}`;
+    if (emailEl) {
+      const syncHint = state.userAuth.mode === 'cloud' ? 'クラウド同期ON' : 'この端末で自動ログイン保存中';
+      emailEl.textContent = `${user.email || ''} ・ ${syncHint}`;
+    }
+    if (!listEl) return;
+
+    const folders = state.userAuth.folders || [];
+    const totalFav = getAllFavoritedSpeciesIdSet().size;
+    const activeId = state.filters.favoriteFolderId || '';
+
+    const rowsHtml = [
+      `
+      <div class="fav-folder-row ${activeId === '__all__' ? 'is-active' : ''}">
+        <button type="button" class="fav-folder-main" data-fav-view="__all__">
+          <span aria-hidden="true">♥</span>
+          <span class="fav-folder-name">すべてのお気に入り</span>
+          <span class="fav-folder-count">${totalFav}種</span>
+        </button>
+        <div class="fav-folder-actions">
+          <button type="button" class="btn btn-sm" data-fav-view="__all__">${activeId === '__all__' ? '解除' : '一覧で見る'}</button>
+        </div>
+      </div>`,
+      ...folders.map((f) => {
+        const isActive = activeId === f.id;
+        const cnt = (f.speciesIds || []).length;
+        return `
+        <div class="fav-folder-row ${isActive ? 'is-active' : ''}">
+          <button type="button" class="fav-folder-main" data-fav-view="${escapeHtml(f.id)}">
+            <span aria-hidden="true">📁</span>
+            <span class="fav-folder-name">${escapeHtml(f.name)}</span>
+            <span class="fav-folder-count">${cnt}種</span>
+          </button>
+          <div class="fav-folder-actions">
+            <button type="button" class="btn btn-sm" data-fav-view="${escapeHtml(f.id)}">${isActive ? '解除' : '見る'}</button>
+            <button type="button" class="btn btn-sm" data-fav-rename="${escapeHtml(f.id)}" title="フォルダ名を変更">名前変更</button>
+            <button type="button" class="btn btn-danger btn-sm" data-fav-delete="${escapeHtml(f.id)}" title="フォルダを削除">削除</button>
+          </div>
+        </div>`;
+      })
+    ].join('');
+
+    listEl.innerHTML = rowsHtml;
+
+    listEl.querySelectorAll('[data-fav-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.favView || '';
+        if (state.filters.favoriteFolderId === id) {
+          state.filters.favoriteFolderId = '';
+        } else {
+          state.filters.favoriteFolderId = id;
+          state.filters.kinds = [];
+        }
+        applyUserAuthUI();
+        renderAll();
+        closeFavoritesModal();
+      });
+    });
+
+    listEl.querySelectorAll('[data-fav-rename]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.favRename;
+        const folder = (state.userAuth.folders || []).find((f) => f.id === id);
+        if (!folder) return;
+        const next = window.prompt('新しいフォルダ名を入力してください', folder.name);
+        if (next === null) return;
+        const trimmed = next.trim().slice(0, 50);
+        if (!trimmed) {
+          showToast('フォルダ名を入力してください');
+          return;
+        }
+        folder.name = trimmed;
+        await persistFavoriteFolders();
+        renderFavoritesModal();
+        renderAll();
+        showToast(`フォルダ名を「${trimmed}」に変更しました`);
+      });
+    });
+
+    listEl.querySelectorAll('[data-fav-delete]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.favDelete;
+        const folder = (state.userAuth.folders || []).find((f) => f.id === id);
+        if (!folder) return;
+        if (!window.confirm(`お気に入りフォルダ「${folder.name}」を削除しますか？（生き物データは消えません）`)) {
+          return;
+        }
+        state.userAuth.folders = (state.userAuth.folders || []).filter((f) => f.id !== id);
+        if (state.filters.favoriteFolderId === id) {
+          state.filters.favoriteFolderId = '';
+        }
+        await persistFavoriteFolders();
+        applyUserAuthUI();
+        renderFavoritesModal();
+        renderAll();
+        showToast(`フォルダ「${folder.name}」を削除しました`);
+      });
+    });
+  }
+
+  function openFavAssignModal(speciesId) {
+    if (!state.userAuth.user) {
+      state.userAuth.pendingFavSpeciesId = speciesId;
+      openUserAuthModal('register', 'お気に入りフォルダを使うには、ログインまたは新規登録（メール必須）をしてください。');
+      return;
+    }
+    const sp = state.species.find((s) => s.id === speciesId);
+    if (!sp) return;
+    state.userAuth.activeAssignSpeciesId = speciesId;
+    renderFavAssignModal();
+    document.getElementById('fav-assign-modal')?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeFavAssignModal() {
+    document.getElementById('fav-assign-modal')?.classList.add('hidden');
+    state.userAuth.activeAssignSpeciesId = null;
+    restoreBodyOverflowIfNoModal();
+  }
+
+  function renderFavAssignModal() {
+    const speciesId = state.userAuth.activeAssignSpeciesId;
+    const sp = state.species.find((s) => s.id === speciesId);
+    const nameEl = document.getElementById('fav-assign-species-name');
+    const listEl = document.getElementById('fav-assign-list');
+    if (nameEl) nameEl.textContent = sp ? `「${sp.name}」を保存するフォルダを選択` : '';
+    if (!listEl || !speciesId) return;
+
+    const folders = state.userAuth.folders || [];
+    if (folders.length === 0) {
+      listEl.innerHTML = '<p class="auth-note" style="margin:6px 0;">まだフォルダがありません。下から新しいフォルダを作成して追加してください。</p>';
+      return;
+    }
+
+    listEl.innerHTML = folders
+      .map((f) => {
+        const checked = Array.isArray(f.speciesIds) && f.speciesIds.includes(speciesId);
+        return `
+        <label class="fav-assign-row ${checked ? 'is-checked' : ''}">
+          <span class="fav-assign-left">
+            <input type="checkbox" data-fav-assign-folder="${escapeHtml(f.id)}" ${checked ? 'checked' : ''} />
+            <span class="fav-folder-name">📁 ${escapeHtml(f.name)}</span>
+          </span>
+          <span class="fav-folder-count">${(f.speciesIds || []).length}種</span>
+        </label>`;
+      })
+      .join('');
+
+    listEl.querySelectorAll('[data-fav-assign-folder]').forEach((cb) => {
+      cb.addEventListener('change', async () => {
+        const fid = cb.dataset.favAssignFolder;
+        const folder = (state.userAuth.folders || []).find((f) => f.id === fid);
+        if (!folder) return;
+        folder.speciesIds = Array.isArray(folder.speciesIds) ? folder.speciesIds : [];
+        if (cb.checked) {
+          if (!folder.speciesIds.includes(speciesId)) folder.speciesIds.push(speciesId);
+        } else {
+          folder.speciesIds = folder.speciesIds.filter((id) => id !== speciesId);
+        }
+        await persistFavoriteFolders();
+        renderFavAssignModal();
+        if (sp) updateDetailFavButton(sp);
+        renderAll();
+      });
+    });
+  }
+
+  async function createFavoriteFolder(rawName, initialSpeciesId = '') {
+    if (!state.userAuth.user) return null;
+    const name = String(rawName || '').trim().slice(0, 50);
+    if (!name) {
+      showToast('フォルダ名を入力してください');
+      return null;
+    }
+    const id =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `fav-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const newFolder = {
+      id,
+      name,
+      speciesIds: initialSpeciesId ? [initialSpeciesId] : [],
+      sortOrder: (state.userAuth.folders || []).length
+    };
+    state.userAuth.folders = [...(state.userAuth.folders || []), newFolder];
+    await persistFavoriteFolders();
+    applyUserAuthUI();
+    renderAll();
+    return newFolder;
+  }
+
+  function bindUserAuthAndFavoritesEvents() {
+    document.getElementById('account-btn')?.addEventListener('click', () => {
+      if (state.userAuth.user) {
+        openFavoritesModal();
+      } else {
+        openUserAuthModal('login');
+      }
+    });
+
+    document.getElementById('favorites-btn')?.addEventListener('click', openFavoritesModal);
+    document.getElementById('open-favorites-from-search-btn')?.addEventListener('click', () => {
+      closeSearchDrawer();
+      openFavoritesModal();
+    });
+
+    document.getElementById('detail-fav-btn')?.addEventListener('click', () => {
+      if (!state.activeSpeciesId) return;
+      openFavAssignModal(state.activeSpeciesId);
+    });
+
+    // Auth modal tabs & close
+    document.getElementById('close-user-auth-btn')?.addEventListener('click', closeUserAuthModal);
+    document.getElementById('user-auth-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'user-auth-modal') closeUserAuthModal();
+    });
+    document.querySelectorAll('[data-auth-tab]').forEach((tab) => {
+      tab.addEventListener('click', () => switchUserAuthTab(tab.dataset.authTab));
+    });
+
+    // Login form submit
+    document.getElementById('user-login-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('auth-login-username')?.value.trim() || '';
+      const password = document.getElementById('auth-login-password')?.value || '';
+      const submitBtn = document.getElementById('auth-login-submit-btn');
+      showUserAuthError('');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'ログイン中...';
+      }
+      try {
+        const res = await SERVICES.userLogin({ username, password }, state.settings);
+        if (!res.ok) {
+          showUserAuthError(res.error || 'ログインに失敗しました');
+          return;
+        }
+        state.userAuth.user = res.user;
+        state.userAuth.token = res.token;
+        state.userAuth.mode = res.mode || 'local';
+        state.userAuth.folders = Array.isArray(res.folders) ? res.folders : [];
+        saveUserSessionToDevice();
+        const pendingId = state.userAuth.pendingFavSpeciesId;
+        closeUserAuthModal();
+        applyUserAuthUI();
+        renderAll();
+        showToast(`${res.user.username} でログインしました（次回から自動ログイン）`);
+        if (pendingId) {
+          openFavAssignModal(pendingId);
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'ログイン';
+        }
+      }
+    });
+
+    // Register form submit (email required)
+    document.getElementById('user-register-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('auth-reg-username')?.value.trim() || '';
+      const email = document.getElementById('auth-reg-email')?.value.trim() || '';
+      const password = document.getElementById('auth-reg-password')?.value || '';
+      const password2 = document.getElementById('auth-reg-password2')?.value || '';
+      const submitBtn = document.getElementById('auth-reg-submit-btn');
+      showUserAuthError('');
+
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showUserAuthError('有効なメールアドレスを入力してください（初期登録では必須です）');
+        return;
+      }
+      if (password !== password2) {
+        showUserAuthError('確認用パスワードが一致しません');
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = '登録中...';
+      }
+      try {
+        const res = await SERVICES.userRegister({ username, email, password }, state.settings);
+        if (!res.ok) {
+          showUserAuthError(res.error || '新規登録に失敗しました');
+          return;
+        }
+        state.userAuth.user = res.user;
+        state.userAuth.token = res.token;
+        state.userAuth.mode = res.mode || 'local';
+        state.userAuth.folders = Array.isArray(res.folders) ? res.folders : [];
+        saveUserSessionToDevice();
+        const pendingId = state.userAuth.pendingFavSpeciesId;
+        closeUserAuthModal();
+        applyUserAuthUI();
+        renderAll();
+        showToast(`${res.user.username} を登録しました！お気に入りフォルダが使えます`);
+        if (pendingId) {
+          openFavAssignModal(pendingId);
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = '新規登録してログイン';
+        }
+      }
+    });
+
+    // Favorites modal events
+    document.getElementById('close-favorites-btn')?.addEventListener('click', closeFavoritesModal);
+    document.getElementById('favorites-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'favorites-modal') closeFavoritesModal();
+    });
+    document.getElementById('user-logout-btn')?.addEventListener('click', async () => {
+      const prevToken = state.userAuth.token;
+      await SERVICES.userLogout(prevToken, state.settings).catch(() => {});
+      clearUserSessionFromDevice();
+      closeFavoritesModal();
+      applyUserAuthUI();
+      renderAll();
+      showToast('ログアウトしました');
+    });
+    document.getElementById('fav-create-folder-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const inp = document.getElementById('fav-new-folder-name');
+      const created = await createFavoriteFolder(inp?.value || '');
+      if (created) {
+        if (inp) inp.value = '';
+        renderFavoritesModal();
+        showToast(`お気に入りフォルダ「${created.name}」を作成しました`);
+      }
+    });
+
+    // Species -> Folder assign modal events
+    document.getElementById('close-fav-assign-btn')?.addEventListener('click', closeFavAssignModal);
+    document.getElementById('fav-assign-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'fav-assign-modal') closeFavAssignModal();
+    });
+    document.getElementById('fav-assign-create-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const inp = document.getElementById('fav-assign-new-name');
+      const speciesId = state.userAuth.activeAssignSpeciesId;
+      const created = await createFavoriteFolder(inp?.value || '', speciesId || '');
+      if (created) {
+        if (inp) inp.value = '';
+        renderFavAssignModal();
+        const sp = state.species.find((s) => s.id === speciesId);
+        if (sp) updateDetailFavButton(sp);
+        showToast(`フォルダ「${created.name}」を作成して追加しました`);
+      }
+    });
+  }
+
   function init() {
     loadState();
+    loadSavedUserSession();
     syncKindSelectOptions();
     renderVersionBadges();
     applyTheme(state.theme);
@@ -9570,6 +10264,7 @@
     applyLanguage(state.lang, { persist: false });
     applyGridCols(loadSavedGridCols(), { persist: false });
     applyAdminModeUI();
+    applyUserAuthUI();
     bindLockEvents();
     bindSettingsEvents();
     bindCommonCatManagerEvents();
@@ -9578,6 +10273,7 @@
     bindCategoryThumbEvents();
     bindBulkEditEvents();
     bindImageLightboxEvents();
+    bindUserAuthAndFavoritesEvents();
     bindMainEvents();
     initGridPinchZoom();
 
@@ -9599,6 +10295,7 @@
     syncSearchSidebarLayout();
     initPWA();
     hideLockScreen();
+    restoreUserSessionOnBoot();
 
     // 管理者端末（設定JSON読込済み）はDB同期、一般訪問者は公開カタログを表示
     if (state.adminMode && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
