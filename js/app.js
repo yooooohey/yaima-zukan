@@ -24,6 +24,7 @@
     gridCols: CONFIG.storagePrefix + 'grid_cols',
     deviceVerified: CONFIG.storagePrefix + 'device_verified',
     adminMode: CONFIG.storagePrefix + 'admin_mode',
+    adminByUser: CONFIG.storagePrefix + 'admin_by_user',
     cloudSettings: CONFIG.storagePrefix + 'cloud_settings',
     commonCategories: CONFIG.storagePrefix + 'common_categories_v1',
     habitatPlaces: CONFIG.storagePrefix + 'habitat_places_v1',
@@ -711,7 +712,7 @@
     const savedSort = safeStorageGet(KEYS.sortBy, 'category');
     state.sortBy = ['category', 'name-asc', 'name-desc', 'default'].includes(savedSort) ? savedSort : 'category';
 
-    // 管理者モード（設定JSON読み込み済み or PIN認証済みの管理者端末のみ有効）
+    // 開発者モード（開発者アカウントログイン or 設定JSON読み込み済み or PIN認証済みの端末で有効）
     state.deviceVerified = safeStorageGet(KEYS.deviceVerified, 'false') === 'true';
     const savedAdminFlag = safeStorageGet(KEYS.adminMode, null);
 
@@ -746,16 +747,14 @@
     }
     applyDerivedEndpoints();
 
-    // 管理者モード判定: 明示フラグ優先、旧バージョンで認証＋DB設定済みの端末は自動引き継ぎ
+    // 開発者モード判定: 明示フラグ優先、旧バージョンで認証＋DB設定済みの端末は自動引き継ぎ
     if (savedAdminFlag !== null) {
       state.adminMode = savedAdminFlag === 'true';
     } else {
       state.adminMode = Boolean(state.deviceVerified && (state.settings.supabaseUrl || state.settings.driveUploadUrl));
     }
 
-    const willFetchRemoteOnBoot =
-      window.location.protocol !== 'file:' &&
-      ((state.adminMode && Boolean(state.settings.supabaseUrl && state.settings.supabaseAnonKey)) || !state.adminMode);
+    const willFetchRemoteOnBoot = window.location.protocol !== 'file:';
 
     const savedSpecies = safeStorageGet(KEYS.species, null);
     let loadedLocalSpecies = false;
@@ -781,17 +780,63 @@
     }
   }
 
+  function isDeveloperEmail(email) {
+    if (typeof SERVICES?.isDeveloperEmail === 'function') {
+      return SERVICES.isDeveloperEmail(email);
+    }
+    const list = Array.isArray(CONFIG.developerEmails) ? CONFIG.developerEmails : ['yooooohey@gmail.com'];
+    const normalized = String(email || '').trim().toLowerCase();
+    return Boolean(normalized && list.some((e) => String(e || '').trim().toLowerCase() === normalized));
+  }
+
+  function isDeveloperUser(user) {
+    return Boolean(user && (user.isDeveloper === true || isDeveloperEmail(user.email)));
+  }
+
+  function applyDeveloperAccountMode(user, { explicitLogin = false } = {}) {
+    if (isDeveloperUser(user)) {
+      const savedAdminFlag = safeStorageGet(KEYS.adminMode, null);
+      if (explicitLogin || savedAdminFlag !== 'false') {
+        state.adminMode = true;
+        state.deviceVerified = true;
+        safeStorageSet(KEYS.adminMode, 'true');
+        safeStorageSet(KEYS.deviceVerified, 'true');
+        safeStorageSet(KEYS.adminByUser, 'true');
+        return true;
+      }
+      return false;
+    }
+    if (explicitLogin && safeStorageGet(KEYS.adminByUser, 'false') === 'true') {
+      state.adminMode = false;
+      safeStorageSet(KEYS.adminMode, 'false');
+      safeStorageSet(KEYS.adminByUser, 'false');
+    }
+    return false;
+  }
+
   function applyAdminModeUI() {
     document.body.dataset.admin = state.adminMode ? 'true' : 'false';
     const badge = document.getElementById('admin-mode-badge');
     const guestPanel = document.getElementById('admin-guest-panel');
     const activePanel = document.getElementById('admin-active-panel');
+    const devLoginBtn = document.getElementById('open-dev-account-login-btn');
+    const hasDb = Boolean(state.settings.supabaseUrl && state.settings.supabaseAnonKey);
     if (badge) {
-      badge.textContent = state.adminMode ? '管理者モード（編集・同期ON）' : '閲覧専用モード';
+      badge.textContent = state.adminMode
+        ? hasDb
+          ? '開発者モード（編集・同期ON）'
+          : '開発者モード（編集ON）'
+        : '閲覧専用モード';
       badge.classList.toggle('is-admin', state.adminMode);
+    }
+    if (devLoginBtn) {
+      devLoginBtn.textContent = isDeveloperUser(state.userAuth.user)
+        ? '開発者モードを有効にする'
+        : '開発者アカウントでログイン';
     }
     if (guestPanel) guestPanel.classList.toggle('hidden', state.adminMode);
     if (activePanel) activePanel.classList.toggle('hidden', !state.adminMode);
+    updateAdminConnectionSummary();
     updateDriveShortcutLinks(state.settings.driveFolderId);
 
     if (!state.adminMode && state.bulkEdit.selectMode) {
@@ -1138,12 +1183,13 @@
         state.adminMode = true;
         safeStorageSet(KEYS.deviceVerified, 'true');
         safeStorageSet(KEYS.adminMode, 'true');
+        safeStorageSet(KEYS.adminByUser, 'false');
         setTimeout(() => {
           hideLockScreen();
           applyAdminModeUI();
           populateSettingsInputs();
           syncFromSupabaseOnBoot();
-          showToast('管理者モードにログインしました');
+          showToast('開発者モードにログインしました');
         }, 120);
       } else {
         updatePinDots(true);
@@ -4397,11 +4443,16 @@
     if (!el) return;
     const hasDb = Boolean(state.settings.supabaseUrl && state.settings.supabaseAnonKey);
     const hasDrive = Boolean(state.settings.driveUploadUrl && state.settings.driveFolderId);
+    const devUser = isDeveloperUser(state.userAuth.user) ? state.userAuth.user : null;
     if (hasDb || hasDrive) {
       const parts = [];
       if (hasDb) parts.push('Supabase DB');
       if (hasDrive) parts.push('Google ドライブ');
-      el.textContent = `✅ JSON読込済（${parts.join(' / ')} 連携有効）`;
+      el.textContent = devUser
+        ? `✅ 開発者ログイン中（${devUser.email}）＋ JSON読込済（${parts.join(' / ')} 連携有効）`
+        : `✅ JSON読込済（${parts.join(' / ')} 連携有効）`;
+    } else if (devUser) {
+      el.textContent = `✅ 開発者ログイン中（${devUser.email}）— 登録・編集が有効です。DB同期やGoogleドライブ保存を使う場合は下のボタンから yaeyama-admin-config.json を読み込んでください。`;
     } else {
       el.textContent = '⚠ 接続設定JSONが未読込です。下のボタンから yaeyama-admin-config.json を読み込んでください。';
     }
@@ -4861,11 +4912,12 @@
           state.adminMode = true;
           safeStorageSet(KEYS.deviceVerified, 'true');
           safeStorageSet(KEYS.adminMode, 'true');
+          safeStorageSet(KEYS.adminByUser, 'false');
           populateSettingsInputs();
           syncFromSupabaseOnBoot();
-          showToast('管理者設定JSONを読み込みました');
+          showToast('開発者設定JSONを読み込みました');
         } catch {
-          showToast('管理者設定JSONの形式が正しくありません');
+          showToast('開発者設定JSONの形式が正しくありません');
         }
       };
       reader.readAsText(file);
@@ -4873,6 +4925,22 @@
     };
     document.getElementById('import-admin-config-input')?.addEventListener('change', handleAdminConfigImport);
     document.getElementById('reimport-admin-config-input')?.addEventListener('change', handleAdminConfigImport);
+
+    document.getElementById('open-dev-account-login-btn')?.addEventListener('click', () => {
+      if (isDeveloperUser(state.userAuth.user)) {
+        applyDeveloperAccountMode(state.userAuth.user, { explicitLogin: true });
+        applyAdminModeUI();
+        populateSettingsInputs();
+        if (state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
+          syncFromSupabaseOnBoot();
+        }
+        renderAll();
+        showToast('開発者モードに切り替えました');
+        return;
+      }
+      closeDrawer();
+      openUserAuthModal('login');
+    });
 
     document.getElementById('admin-quick-sync-btn')?.addEventListener('click', async () => {
       if (!state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
@@ -4893,13 +4961,13 @@
       }
     });
 
-    // Admin Mode: Open PIN modal
+    // Developer Mode: Open PIN modal
     document.getElementById('open-admin-pin-btn')?.addEventListener('click', () => {
       closeDrawer();
       showLockScreen();
     });
 
-    // Admin Mode: Export private admin config JSON for another personal device
+    // Developer Mode: Export private config JSON for another personal device
     document.getElementById('export-admin-config-btn')?.addEventListener('click', () => {
       readSettingsInputs();
       downloadJsonFile(
@@ -4910,10 +4978,10 @@
         },
         'yaeyama-admin-config.json'
       );
-      showToast('管理者設定JSONを書き出しました（GitHubには上げず大切に保管してください）');
+      showToast('開発者設定JSONを書き出しました（GitHubには上げず大切に保管してください）');
     });
 
-    // Admin Mode: Export sanitized public catalog.json (zero URLs/keys/folder IDs)
+    // Developer Mode: Export sanitized public catalog.json (zero URLs/keys/folder IDs)
     document.getElementById('export-public-catalog-btn')?.addEventListener('click', () => {
       downloadJsonFile(
         {
@@ -4930,7 +4998,7 @@
       showToast('公開用 catalog.json を書き出しました（data/catalog.json へ配置して公開できます）');
     });
 
-    // Admin Mode: Switch back to Public Read-Only Mode
+    // Developer Mode: Switch back to Public Read-Only Mode
     document.getElementById('admin-logout-btn')?.addEventListener('click', () => {
       state.adminMode = false;
       safeStorageSet(KEYS.adminMode, 'false');
@@ -4938,7 +5006,7 @@
       showToast('閲覧専用モードに切り替えました');
     });
 
-    // Admin Mode: Clear saved connection settings from this browser (2-step armed)
+    // Developer Mode: Clear saved connection settings from this browser (2-step armed)
     const clearSettingsBtn = document.getElementById('admin-clear-settings-btn');
     let clearSettingsTimer = null;
     clearSettingsBtn?.addEventListener('click', () => {
@@ -4958,6 +5026,7 @@
       try {
         localStorage.removeItem(KEYS.cloudSettings);
         localStorage.removeItem(KEYS.adminMode);
+        localStorage.removeItem(KEYS.adminByUser);
         localStorage.removeItem(KEYS.deviceVerified);
       } catch {}
       state.adminMode = false;
@@ -5129,7 +5198,7 @@
 
     function openSheetImportModal() {
       if (!state.adminMode) {
-        showToast('管理者モードでログインしてください');
+        showToast('開発者モードでログインしてください');
         return;
       }
       closeDrawer();
@@ -6009,7 +6078,7 @@
 
   function openCommonCatManagerModal(initialKind, initialMarineGroup) {
     if (!state.adminMode) {
-      showToast('種類・生息場所・形の編集は管理者モードで行えます（設定から切替）');
+      showToast('種類・生息場所・形の編集は開発者モードで行えます（設定から切替）');
       return;
     }
     const ccmKinds = getCcmKinds();
@@ -7028,7 +7097,7 @@
 
   function openBulkEnrichModal() {
     if (!state.adminMode) {
-      showToast('空欄の一括記入は管理者モードで行えます');
+      showToast('空欄の一括記入は開発者モードで行えます');
       return;
     }
     closeDrawer();
@@ -7429,7 +7498,7 @@
 
   function openCategoryThumbModal(opts = {}) {
     if (!state.adminMode) {
-      showToast('サムネイル画像の選択は管理者モードで行えます');
+      showToast('サムネイル画像の選択は開発者モードで行えます');
       return;
     }
     const activeKind = getPrimarySelectedKind();
@@ -9663,10 +9732,15 @@
     try {
       const parsed = JSON.parse(raw);
       if (parsed && parsed.user && parsed.user.id && parsed.token) {
-        state.userAuth.user = parsed.user;
+        const user = {
+          ...parsed.user,
+          isDeveloper: isDeveloperUser(parsed.user)
+        };
+        state.userAuth.user = user;
         state.userAuth.token = parsed.token;
         state.userAuth.mode = parsed.mode || 'local';
         state.userAuth.folders = Array.isArray(parsed.folders) ? parsed.folders : [];
+        applyDeveloperAccountMode(user, { explicitLogin: false });
       }
     } catch {}
   }
@@ -9685,18 +9759,34 @@
   async function restoreUserSessionOnBoot() {
     if (!state.userAuth.token || typeof SERVICES.userCheckSession !== 'function') return;
     try {
+      const wasDev = isDeveloperUser(state.userAuth.user);
       const res = await SERVICES.userCheckSession(state.userAuth.token, state.settings);
       if (res?.ok && res.user) {
-        state.userAuth.user = res.user;
+        const prevAdmin = state.adminMode;
+        state.userAuth.user = {
+          ...res.user,
+          isDeveloper: isDeveloperUser(res.user)
+        };
         state.userAuth.mode = res.mode || state.userAuth.mode;
         if (Array.isArray(res.folders)) {
           state.userAuth.folders = res.folders;
         }
+        applyDeveloperAccountMode(state.userAuth.user, { explicitLogin: false });
         saveUserSessionToDevice();
+        applyAdminModeUI();
         applyUserAuthUI();
+        if (!prevAdmin && state.adminMode && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
+          syncFromSupabaseOnBoot();
+        }
         renderAll();
       } else if (res?.invalid) {
         clearUserSessionFromDevice();
+        if (wasDev && safeStorageGet(KEYS.adminByUser, 'false') === 'true') {
+          state.adminMode = false;
+          safeStorageSet(KEYS.adminMode, 'false');
+          safeStorageSet(KEYS.adminByUser, 'false');
+        }
+        applyAdminModeUI();
         applyUserAuthUI();
         renderAll();
       }
@@ -9901,7 +9991,12 @@
     const nameEl = document.getElementById('fav-account-username');
     const emailEl = document.getElementById('fav-account-email');
     const listEl = document.getElementById('fav-folder-list');
-    if (nameEl) nameEl.textContent = `👤 ${user.username}`;
+    if (nameEl) {
+      const devPill = isDeveloperUser(user)
+        ? ' <span class="dev-role-pill">開発者モード</span>'
+        : '';
+      nameEl.innerHTML = `👤 ${escapeHtml(user.username)}${devPill}`;
+    }
     if (emailEl) {
       const syncHint = state.userAuth.mode === 'cloud' ? 'クラウド同期ON' : 'この端末で自動ログイン保存中';
       emailEl.textContent = `${user.email || ''} ・ ${syncHint}`;
@@ -10138,16 +10233,29 @@
           showUserAuthError(res.error || 'ログインに失敗しました');
           return;
         }
-        state.userAuth.user = res.user;
+        const authUser = {
+          ...res.user,
+          isDeveloper: isDeveloperUser(res.user)
+        };
+        state.userAuth.user = authUser;
         state.userAuth.token = res.token;
         state.userAuth.mode = res.mode || 'local';
         state.userAuth.folders = Array.isArray(res.folders) ? res.folders : [];
+        const devActivated = applyDeveloperAccountMode(authUser, { explicitLogin: true });
         saveUserSessionToDevice();
         const pendingId = state.userAuth.pendingFavSpeciesId;
         closeUserAuthModal();
+        applyAdminModeUI();
         applyUserAuthUI();
+        if (devActivated && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
+          syncFromSupabaseOnBoot();
+        }
         renderAll();
-        showToast(`${res.user.username} でログインしました（次回から自動ログイン）`);
+        showToast(
+          devActivated
+            ? `${authUser.username} でログインしました（開発者モードON・次回から自動ログイン）`
+            : `${authUser.username} でログインしました（次回から自動ログイン）`
+        );
         if (pendingId) {
           openFavAssignModal(pendingId);
         }
@@ -10188,16 +10296,29 @@
           showUserAuthError(res.error || '新規登録に失敗しました');
           return;
         }
-        state.userAuth.user = res.user;
+        const authUser = {
+          ...res.user,
+          isDeveloper: isDeveloperUser(res.user)
+        };
+        state.userAuth.user = authUser;
         state.userAuth.token = res.token;
         state.userAuth.mode = res.mode || 'local';
         state.userAuth.folders = Array.isArray(res.folders) ? res.folders : [];
+        const devActivated = applyDeveloperAccountMode(authUser, { explicitLogin: true });
         saveUserSessionToDevice();
         const pendingId = state.userAuth.pendingFavSpeciesId;
         closeUserAuthModal();
+        applyAdminModeUI();
         applyUserAuthUI();
+        if (devActivated && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
+          syncFromSupabaseOnBoot();
+        }
         renderAll();
-        showToast(`${res.user.username} を登録しました！お気に入りフォルダが使えます`);
+        showToast(
+          devActivated
+            ? `${authUser.username} を登録しました（開発者モードON）！お気に入りフォルダと編集機能が使えます`
+            : `${authUser.username} を登録しました！お気に入りフォルダが使えます`
+        );
         if (pendingId) {
           openFavAssignModal(pendingId);
         }
@@ -10216,12 +10337,19 @@
     });
     document.getElementById('user-logout-btn')?.addEventListener('click', async () => {
       const prevToken = state.userAuth.token;
+      const wasDev = isDeveloperUser(state.userAuth.user);
       await SERVICES.userLogout(prevToken, state.settings).catch(() => {});
       clearUserSessionFromDevice();
+      if (wasDev) {
+        state.adminMode = false;
+        safeStorageSet(KEYS.adminMode, 'false');
+        safeStorageSet(KEYS.adminByUser, 'false');
+      }
       closeFavoritesModal();
+      applyAdminModeUI();
       applyUserAuthUI();
       renderAll();
-      showToast('ログアウトしました');
+      showToast(wasDev ? 'ログアウトしました（閲覧専用モードへ切替）' : 'ログアウトしました');
     });
     document.getElementById('fav-create-folder-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -10297,14 +10425,17 @@
     hideLockScreen();
     restoreUserSessionOnBoot();
 
-    // 管理者端末（設定JSON読込済み）はDB同期、一般訪問者は公開カタログを表示
+    // 開発者端末（設定JSON読込済み）はDB同期、一般訪問者およびJSON未読込の新規端末は公開カタログを表示
     if (state.adminMode && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
       syncFromSupabaseOnBoot();
     } else if (!state.adminMode) {
       setSyncStatus('公開図鑑（閲覧モード）', 'idle');
       loadPublicCatalogIfAvailable();
     } else {
-      setSyncStatus('ローカル保存済', 'idle');
+      setSyncStatus('開発者モード（ローカル保存）', 'idle');
+      if (state.species.length === 0) {
+        loadPublicCatalogIfAvailable();
+      }
     }
   }
 

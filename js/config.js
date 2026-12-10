@@ -3,7 +3,8 @@
  *
  * GitHub / 公開サイト上には Supabase URL / Anon Key / Google ドライブフォルダ ID /
  * GAS アップロード URL を一切含めません。
- * 管理者端末では、ハンバーガーメニューの「管理者設定JSONを読み込む」から
+ * 開発者端末では、開発者アカウント（yooooohey@gmail.com）でのログイン、または
+ * ハンバーガーメニューの「開発者設定JSONを読み込む」から
  * 手元の yaeyama-admin-config.json を1回読み込むだけで自動接続されます。
  */
 window.YAEYAMA_ENV_CONFIG = {
@@ -17,7 +18,7 @@ window.YAEYAMA_ENV_CONFIG = {
   // ユーザーログイン・お気に入りフォルダ同期API（キー不要／未デプロイ時は端末内アカウントへ自動フォールバック）
   userAuthUrl: 'https://dmruruiknxnszofjepqc.supabase.co/functions/v1/user-auth',
 
-  // Edge Functions / GAS URL（管理者の端末設定でのみ指定）
+  // Edge Functions / GAS URL（開発者の端末設定でのみ指定）
   ttsProxyUrl: '',
   aiEndpointUrl: '',
   driveUploadUrl: '',

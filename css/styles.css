@@ -6083,9 +6083,26 @@ body {
 }
 
 .fav-account-user {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: 0.9rem;
   font-weight: 800;
   color: var(--text-primary);
+}
+
+.dev-role-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-marine-soft);
+  color: var(--accent-marine-text);
+  border: 1px solid color-mix(in srgb, var(--accent-marine) 30%, transparent);
 }
 
 .fav-account-sub {

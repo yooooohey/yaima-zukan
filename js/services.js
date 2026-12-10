@@ -5376,6 +5376,25 @@ window.YAEYAMA_SERVICES = (function () {
     }
   }
 
+  function isDeveloperEmail(email) {
+    const list = Array.isArray(window.YAEYAMA_CONFIG?.developerEmails)
+      ? window.YAEYAMA_CONFIG.developerEmails
+      : ['yooooohey@gmail.com'];
+    const normalized = String(email || '').trim().toLowerCase();
+    return Boolean(normalized && list.some((e) => String(e || '').trim().toLowerCase() === normalized));
+  }
+
+  function normalizeAuthUser(u) {
+    if (!u) return null;
+    const email = String(u.email || '').trim().toLowerCase();
+    return {
+      id: String(u.id || ''),
+      username: String(u.username || ''),
+      email,
+      isDeveloper: Boolean(u.isDeveloper === true || isDeveloperEmail(email))
+    };
+  }
+
   async function userRegister({ username, email, password }, settings = {}) {
     const cleanName = String(username || '').trim();
     const cleanEmail = String(email || '').trim().toLowerCase();
@@ -5400,13 +5419,14 @@ window.YAEYAMA_SERVICES = (function () {
     });
     if (!remote.unavailable) {
       if (remote.ok && remote.data?.user && remote.data?.token) {
+        const user = normalizeAuthUser(remote.data.user);
         const folders = sanitizeFavoriteFoldersList(remote.data.folders || []);
-        saveLocalFoldersForUser(remote.data.user.id, folders);
+        saveLocalFoldersForUser(user.id, folders);
         return {
           ok: true,
           mode: 'cloud',
           token: remote.data.token,
-          user: remote.data.user,
+          user,
           folders
         };
       }
@@ -5444,7 +5464,7 @@ window.YAEYAMA_SERVICES = (function () {
       ok: true,
       mode: 'local',
       token: `local:${id}`,
-      user: { id, username: cleanName, email: cleanEmail },
+      user: normalizeAuthUser({ id, username: cleanName, email: cleanEmail }),
       folders: defaultFolders
     };
   }
@@ -5464,13 +5484,14 @@ window.YAEYAMA_SERVICES = (function () {
     });
     if (!remote.unavailable) {
       if (remote.ok && remote.data?.user && remote.data?.token) {
+        const user = normalizeAuthUser(remote.data.user);
         const folders = sanitizeFavoriteFoldersList(remote.data.folders || []);
-        saveLocalFoldersForUser(remote.data.user.id, folders);
+        saveLocalFoldersForUser(user.id, folders);
         return {
           ok: true,
           mode: 'cloud',
           token: remote.data.token,
-          user: remote.data.user,
+          user,
           folders
         };
       }
@@ -5486,7 +5507,7 @@ window.YAEYAMA_SERVICES = (function () {
             ok: true,
             mode: 'local',
             token: `local:${localMatch.id}`,
-            user: { id: localMatch.id, username: localMatch.username, email: localMatch.email },
+            user: normalizeAuthUser(localMatch),
             folders: loadLocalFoldersForUser(localMatch.id)
           };
         }
@@ -5507,7 +5528,7 @@ window.YAEYAMA_SERVICES = (function () {
       ok: true,
       mode: 'local',
       token: `local:${matched.id}`,
-      user: { id: matched.id, username: matched.username, email: matched.email },
+      user: normalizeAuthUser(matched),
       folders: loadLocalFoldersForUser(matched.id)
     };
   }
@@ -5524,7 +5545,7 @@ window.YAEYAMA_SERVICES = (function () {
       return {
         ok: true,
         mode: 'local',
-        user: { id: matched.id, username: matched.username, email: matched.email },
+        user: normalizeAuthUser(matched),
         folders: loadLocalFoldersForUser(matched.id)
       };
     }
@@ -5535,12 +5556,13 @@ window.YAEYAMA_SERVICES = (function () {
       return { ok: false, offline: true };
     }
     if (remote.ok && remote.data?.user) {
+      const user = normalizeAuthUser(remote.data.user);
       const folders = sanitizeFavoriteFoldersList(remote.data.folders || []);
-      saveLocalFoldersForUser(remote.data.user.id, folders);
+      saveLocalFoldersForUser(user.id, folders);
       return {
         ok: true,
         mode: 'cloud',
-        user: remote.data.user,
+        user,
         folders
       };
     }
@@ -5619,6 +5641,7 @@ window.YAEYAMA_SERVICES = (function () {
     parseSpeciesFromDelimited,
     speciesListToCsv,
     buildCsvTemplate,
+    isDeveloperEmail,
     userRegister,
     userLogin,
     userCheckSession,

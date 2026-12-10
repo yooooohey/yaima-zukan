@@ -14,6 +14,12 @@ const CORS_HEADERS = {
 
 const SESSION_DAYS = 180;
 const PBKDF2_ITERATIONS = 100000;
+const DEVELOPER_EMAILS = ['yooooohey@gmail.com'];
+
+function isDeveloperEmail(email: unknown): boolean {
+  const normalized = String(email || '').trim().toLowerCase();
+  return Boolean(normalized && DEVELOPER_EMAILS.includes(normalized));
+}
 
 function jsonRes(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -288,7 +294,12 @@ serve(async (req) => {
       return jsonRes({
         ok: true,
         token,
-        user: { id: user.id, username: user.username, email: user.email },
+        user: {
+          id: user.id,
+          username: user.username,
+          email: user.email,
+          isDeveloper: isDeveloperEmail(user.email)
+        },
         folders
       });
     }
@@ -326,7 +337,12 @@ serve(async (req) => {
       return jsonRes({
         ok: true,
         token,
-        user: { id: user.id, username: user.username, email: user.email },
+        user: {
+          id: user.id,
+          username: user.username,
+          email: user.email,
+          isDeveloper: isDeveloperEmail(user.email)
+        },
         folders
       });
     }
@@ -340,7 +356,12 @@ serve(async (req) => {
       const folders = await fetchUserFolders(supabaseUrl, serviceKey, user.id);
       return jsonRes({
         ok: true,
-        user: { id: user.id, username: user.username, email: user.email },
+        user: {
+          id: user.id,
+          username: user.username,
+          email: user.email,
+          isDeveloper: isDeveloperEmail(user.email)
+        },
         folders
       });
     }

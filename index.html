@@ -24,10 +24,10 @@
         <img src="./assets/icons/icon.svg" alt="八重山生き物図鑑アイコン" width="60" height="60" />
       </div>
       <div class="lock-title-row">
-        <h2 id="lock-title" class="lock-title">管理者ログイン</h2>
-        <span class="version-badge" data-app-version>v7.1</span>
+        <h2 id="lock-title" class="lock-title">開発者ログイン</h2>
+        <span class="version-badge" data-app-version>v7.2</span>
       </div>
-      <p class="lock-subtitle">管理者パスワード（4桁）を入力してください</p>
+      <p class="lock-subtitle">開発者パスワード（4桁）を入力してください</p>
 
       <div id="pin-dots" class="pin-dots" aria-live="polite" aria-label="入力済み桁数">
         <span class="pin-dot"></span>
@@ -51,7 +51,7 @@
         <button type="button" class="key-btn" data-key="0">0</button>
         <button type="button" class="key-btn key-muted" data-key="back" aria-label="1文字削除">⌫</button>
       </div>
-      <p class="lock-hint">一度認証すると次回から自動で管理者モードになります（パスワード変更不可）</p>
+      <p class="lock-hint">一度認証すると次回から自動で開発者モードになります（パスワード変更不可）</p>
       <button type="button" id="lock-cancel-btn" class="btn btn-sm" style="margin-top:8px;width:100%;">キャンセル（閲覧モードに戻る）</button>
     </div>
   </div>
@@ -73,8 +73,8 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v7.1</span>
-              <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
+              <span class="version-badge" data-app-version>v7.2</span>
+              <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
                   <path d="m9 12 2 2 4-4"/>
@@ -286,8 +286,8 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v7.1</span>
-        <span class="admin-mode-badge admin-only" title="管理者モード" aria-label="管理者モード">
+        <span class="version-badge" data-app-version>v7.2</span>
+        <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
             <path d="m9 12 2 2 4-4"/>
@@ -398,9 +398,9 @@
         </div>
       </section>
 
-      <!-- Admin Mode (Owner Only — Config JSON Import/Export) -->
+      <!-- Developer Mode (yooooohey@gmail.com Login / Config JSON Import/Export) -->
       <section class="settings-section">
-        <h3 class="settings-heading" data-i18n="adminHeading">管理者モード（登録・編集・DB同期）</h3>
+        <h3 class="settings-heading" data-i18n="adminHeading">開発者モード（登録・編集・DB同期）</h3>
         <div class="settings-card" style="gap:8px;font-size:0.82rem;color:var(--text-secondary);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <span>現在のモード</span>
@@ -409,24 +409,25 @@
 
           <div id="admin-guest-panel" style="display:flex;flex-direction:column;gap:8px;">
             <div style="font-size:0.74rem;color:var(--text-muted);line-height:1.5;">
-              一般公開モードでは図鑑の閲覧のみ利用できます。管理者は手元の設定 JSON（<code>yaeyama-admin-config.json</code>）を読み込むことで、登録・編集・DB自動同期・Googleドライブ保存が有効になります。
+              一般公開モードでは図鑑の閲覧とお気に入り機能が利用できます。開発者アカウント（<code>yooooohey@gmail.com</code>）でログインするか、手元の設定 JSON（<code>yaeyama-admin-config.json</code>）を読み込むことで、登録・編集・DB自動同期・Googleドライブ保存が有効になります。
             </div>
-            <label class="btn btn-primary btn-sm" style="margin:0;text-align:center;">
-              管理者設定JSONを読み込む
+            <button type="button" id="open-dev-account-login-btn" class="btn btn-primary btn-sm">開発者アカウントでログイン</button>
+            <label class="btn btn-sm" style="margin:0;text-align:center;">
+              開発者設定JSONを読み込む
               <input type="file" id="import-admin-config-input" accept="application/json,.json" class="sr-only" />
             </label>
-            <button type="button" id="open-admin-pin-btn" class="btn btn-sm">パスワードで管理者ログイン</button>
+            <button type="button" id="open-admin-pin-btn" class="btn btn-sm">パスワードで開発者ログイン</button>
           </div>
 
           <div id="admin-active-panel" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
             <div style="font-size:0.74rem;color:var(--text-muted);line-height:1.5;">
-              この端末は管理者モードです。接続設定は管理者設定 JSON（<code>yaeyama-admin-config.json</code>）から読み込み、この端末のブラウザ内にのみ保存されます。
+              この端末は開発者モードです。接続設定は設定 JSON（<code>yaeyama-admin-config.json</code>）から読み込み、この端末のブラウザ内にのみ保存されます。
             </div>
             <div id="admin-connection-summary" style="font-size:0.75rem;color:var(--accent-marine-text);background:var(--accent-marine-soft);padding:7px 10px;border-radius:var(--radius-sm);line-height:1.5;">
               接続設定を確認中...
             </div>
             <label class="btn btn-primary btn-sm" style="margin:0;text-align:center;">
-              管理者設定JSONを読み込む（更新）
+              開発者設定JSONを読み込む（更新）
               <input type="file" id="reimport-admin-config-input" accept="application/json,.json" class="sr-only" />
             </label>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
@@ -1301,8 +1302,8 @@
 
         <form id="user-login-form" class="auth-form" autocomplete="on">
           <div class="field-stack">
-            <label class="field-label" for="auth-login-username">名前（ユーザー名）*</label>
-            <input type="text" id="auth-login-username" class="input" required autocomplete="username" placeholder="登録した名前を入力" />
+            <label class="field-label" for="auth-login-username">名前（またはメールアドレス）*</label>
+            <input type="text" id="auth-login-username" class="input" required autocomplete="username" placeholder="登録した名前 または メールアドレスを入力" />
           </div>
           <div class="field-stack">
             <label class="field-label" for="auth-login-password">パスワード *</label>
