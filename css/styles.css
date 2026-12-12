@@ -6718,4 +6718,231 @@ body {
   color: var(--text-secondary);
 }
 
+/* Dynamic Custom Badge Color Tokens (red / gold / orange / green / marine / purple / pink / slate) */
+.badge-col-red    { --bc1: #e11d48; --bc2: #b91c1c; --bc-soft: rgba(225, 29, 72, 0.14);  --bc-text: #be123c; --bc-dark-text: #fda4af; }
+.badge-col-gold   { --bc1: #f59e0b; --bc2: #b45309; --bc-soft: rgba(217, 119, 6, 0.16);  --bc-text: #b45309; --bc-dark-text: #fcd34d; }
+.badge-col-orange { --bc1: #f97316; --bc2: #ea580c; --bc-soft: rgba(234, 88, 12, 0.16);  --bc-text: #c2410c; --bc-dark-text: #fdba74; }
+.badge-col-green  { --bc1: #10b981; --bc2: #047857; --bc-soft: rgba(16, 185, 129, 0.15); --bc-text: #047857; --bc-dark-text: #6ee7b7; }
+.badge-col-marine { --bc1: #0ea5e9; --bc2: #0369a1; --bc-soft: rgba(14, 165, 233, 0.15); --bc-text: #0369a1; --bc-dark-text: #7dd3fc; }
+.badge-col-purple { --bc1: #8b5cf6; --bc2: #6d28d9; --bc-soft: rgba(139, 92, 246, 0.15); --bc-text: #6d28d9; --bc-dark-text: #c4b5fd; }
+.badge-col-pink   { --bc1: #ec4899; --bc2: #be185d; --bc-soft: rgba(236, 72, 153, 0.15); --bc-text: #be185d; --bc-dark-text: #f9a8d4; }
+.badge-col-slate  { --bc1: #64748b; --bc2: #334155; --bc-soft: rgba(100, 116, 139, 0.16);--bc-text: #334155; --bc-dark-text: #cbd5e1; }
+
+.card-status-icon[class*="badge-col-"] {
+  background: linear-gradient(135deg, var(--bc1), var(--bc2));
+}
+
+.badge-status[class*="badge-col-"] {
+  background: var(--bc-soft);
+  color: var(--bc-text);
+}
+
+[data-theme="dark"] .badge-status[class*="badge-col-"] {
+  background: color-mix(in srgb, var(--bc1) 24%, transparent);
+  color: var(--bc-dark-text);
+}
+
+.status-chip-icon[class*="badge-col-"] {
+  background: var(--bc2);
+}
+
+.chip.is-status-dynamic[class*="badge-col-"].active {
+  background: var(--bc2);
+  border-color: var(--bc2);
+  color: #fff;
+}
+
+.chip.is-status-dynamic[class*="badge-col-"].active .status-chip-icon {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.active-filter-chip.is-status-chip[class*="badge-col-"] {
+  border-color: color-mix(in srgb, var(--bc1) 45%, var(--border-hairline));
+  background: var(--bc-soft);
+  color: var(--bc-text);
+}
+
+[data-theme="dark"] .active-filter-chip.is-status-chip[class*="badge-col-"] {
+  background: color-mix(in srgb, var(--bc1) 24%, transparent);
+  color: var(--bc-dark-text);
+}
+
+.status-flag-pill[class*="badge-col-"]:has(input:checked) {
+  border-color: var(--bc1);
+  background: var(--bc-soft);
+}
+
+/* Badge Manager Modal */
+.badge-mgr-panel {
+  max-width: 560px;
+}
+
+.badge-mgr-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  margin-bottom: 14px;
+}
+
+.badge-mgr-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.badge-color-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background: linear-gradient(135deg, var(--bc1), var(--bc2));
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  transition: transform 110ms ease, box-shadow 110ms ease;
+}
+
+.badge-color-swatch:hover {
+  transform: scale(1.1);
+}
+
+.badge-color-swatch.is-selected {
+  border-color: #fff;
+  box-shadow: 0 0 0 2.5px var(--text-primary);
+  transform: scale(1.08);
+}
+
+.badge-mgr-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+  gap: 6px;
+}
+
+.badge-icon-choice {
+  height: 36px;
+  border-radius: 9px;
+  border: 1.5px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.badge-icon-choice svg {
+  width: 17px;
+  height: 17px;
+}
+
+.badge-icon-choice.is-selected {
+  border-color: var(--accent-marine);
+  background: var(--accent-marine-soft);
+  color: var(--accent-marine-text);
+}
+
+.badge-mgr-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.badge-mgr-preview-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.badge-mgr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.badge-mgr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  flex-wrap: wrap;
+}
+
+.badge-mgr-row-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 160px;
+}
+
+.badge-mgr-row-name {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge-mgr-row-count {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.badge-mgr-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.badge-assign-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 52vh;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+
+.badge-assign-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+
+.badge-assign-item.is-checked {
+  border-color: var(--accent-marine);
+  background: var(--accent-marine-soft);
+}
+
+.badge-assign-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--bg-subtle);
+}
+
+
 

@@ -25,7 +25,7 @@
       </div>
       <div class="lock-title-row">
         <h2 id="lock-title" class="lock-title">開発者ログイン</h2>
-        <span class="version-badge" data-app-version>v7.4</span>
+        <span class="version-badge" data-app-version>v7.5</span>
       </div>
       <p class="lock-subtitle">開発者パスワード（4桁）を入力してください</p>
 
@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v7.4</span>
+              <span class="version-badge" data-app-version>v7.5</span>
               <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -197,10 +197,13 @@
             </button>
           </div>
 
-          <!-- 4. 保護・注意バッジ (絶滅危惧種 / 天然記念物 / 危険種) -->
+          <!-- 4. バッジ (絶滅危惧種 / 天然記念物 / 危険種 ＋ カスタムバッジ) -->
           <div class="filter-group" id="status-badge-filter-group">
             <div class="filter-label-row">
-              <span class="filter-label">保護・注意バッジ</span>
+              <span class="filter-label">バッジ（保護・注意・特徴）</span>
+              <div class="filter-label-actions">
+                <button type="button" id="open-badge-manager-from-search-btn" class="inline-manage-btn admin-only" title="バッジの追加・変更・並べ替え">✎ 編集</button>
+              </div>
             </div>
             <div id="status-badge-chips" class="chip-strip"></div>
           </div>
@@ -302,7 +305,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v7.4</span>
+        <span class="version-badge" data-app-version>v7.5</span>
         <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -793,23 +796,13 @@
           </div>
         </div>
 
-        <!-- 保護・注意アイコンバッジ（複数選択可） -->
+        <!-- バッジ（複数選択可・追加編集対応） -->
         <div class="field-stack">
-          <span class="field-label">保護・注意バッジ（一覧カードにアイコン表示）</span>
-          <div class="status-flag-checks" role="group" aria-label="保護・注意バッジ">
-            <label class="status-flag-pill is-endangered">
-              <input type="checkbox" id="edit-status-endangered" value="endangered" />
-              <span>絶滅危惧種</span>
-            </label>
-            <label class="status-flag-pill is-monument">
-              <input type="checkbox" id="edit-status-monument" value="monument" />
-              <span>天然記念物</span>
-            </label>
-            <label class="status-flag-pill is-dangerous">
-              <input type="checkbox" id="edit-status-dangerous" value="dangerous" />
-              <span>危険種</span>
-            </label>
+          <div class="field-label-row">
+            <span class="field-label">バッジ（一覧カードにアイコン表示）</span>
+            <button type="button" id="open-badge-manager-from-editor-btn" class="inline-manage-btn" title="バッジの追加・変更・並べ替え">✎ バッジを編集</button>
           </div>
+          <div id="edit-status-flags-checks" class="status-flag-checks" role="group" aria-label="バッジ"></div>
         </div>
 
         <!-- 6-Stage Biological Taxonomy Inputs -->
@@ -1287,9 +1280,12 @@
           </div>
         </section>
 
-        <!-- 4. レア度・保護/注意バッジの一括編集 -->
+        <!-- 4. レア度・バッジの一括編集 -->
         <section class="bulk-edit-section">
-          <div class="bulk-edit-section-title">レア度・保護/注意バッジの一括編集</div>
+          <div class="filter-label-row">
+            <div class="bulk-edit-section-title" style="margin:0;">レア度・バッジの一括編集</div>
+            <button type="button" id="open-badge-manager-from-bulk-btn" class="inline-manage-btn" title="バッジの追加・変更・並べ替え">✎ バッジを編集</button>
+          </div>
           <div class="field-stack">
             <label class="field-label" for="bulk-edit-rarity">レア度（5段階）</label>
             <select id="bulk-edit-rarity" class="select">
@@ -1303,20 +1299,12 @@
             </select>
           </div>
           <div class="field-stack">
-            <span class="field-label">追加する保護・注意バッジ</span>
-            <div class="status-flag-checks">
-              <label class="status-flag-pill is-endangered"><input type="checkbox" id="bulk-edit-add-status-endangered" value="endangered" /><span>絶滅危惧種</span></label>
-              <label class="status-flag-pill is-monument"><input type="checkbox" id="bulk-edit-add-status-monument" value="monument" /><span>天然記念物</span></label>
-              <label class="status-flag-pill is-dangerous"><input type="checkbox" id="bulk-edit-add-status-dangerous" value="dangerous" /><span>危険種</span></label>
-            </div>
+            <span class="field-label">追加するバッジ</span>
+            <div id="bulk-edit-add-status-checks" class="status-flag-checks"></div>
           </div>
           <div class="field-stack">
-            <span class="field-label">外す保護・注意バッジ</span>
-            <div class="status-flag-checks">
-              <label class="status-flag-pill is-endangered"><input type="checkbox" id="bulk-edit-rem-status-endangered" value="endangered" /><span>絶滅危惧種</span></label>
-              <label class="status-flag-pill is-monument"><input type="checkbox" id="bulk-edit-rem-status-monument" value="monument" /><span>天然記念物</span></label>
-              <label class="status-flag-pill is-dangerous"><input type="checkbox" id="bulk-edit-rem-status-dangerous" value="dangerous" /><span>危険種</span></label>
-            </div>
+            <span class="field-label">外すバッジ</span>
+            <div id="bulk-edit-rem-status-checks" class="status-flag-checks"></div>
           </div>
         </section>
       </form>
@@ -1499,6 +1487,78 @@
     </div>
     <button type="button" id="lightbox-next-btn" class="lightbox-nav-btn lightbox-next hidden" aria-label="次の写真">›</button>
     <div id="lightbox-caption" class="lightbox-caption"></div>
+  </div>
+
+  <!-- ======================================================================
+       Badge Manager Modal (バッジの追加・編集・並べ替え・削除)
+       ====================================================================== -->
+  <div id="badge-manager-modal" class="modal-backdrop modal-backdrop-elevated hidden" role="dialog" aria-modal="true" aria-labelledby="badge-mgr-title">
+    <div class="modal-panel badge-mgr-panel">
+      <div class="modal-header">
+        <h2 id="badge-mgr-title" class="modal-title modal-title-truncate">バッジの追加・編集</h2>
+        <div class="modal-header-actions">
+          <button type="button" id="badge-mgr-done-btn" class="btn btn-primary btn-sm">完了</button>
+          <button type="button" id="close-badge-mgr-btn" class="icon-btn" aria-label="閉じる">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <form id="badge-mgr-form" class="badge-mgr-form" autocomplete="off">
+          <input type="hidden" id="badge-mgr-edit-id" value="" />
+          <div class="field-stack">
+            <label class="field-label" for="badge-mgr-name" id="badge-mgr-form-heading">新しいバッジを追加</label>
+            <input type="text" id="badge-mgr-name" class="input" maxlength="24" required placeholder="例: 八重山固有種 / 夜行性 / 撮影人気" />
+          </div>
+          <div class="field-stack">
+            <span class="field-label">カラー</span>
+            <div id="badge-mgr-colors" class="badge-mgr-swatches" role="radiogroup" aria-label="バッジのカラー"></div>
+          </div>
+          <div class="field-stack">
+            <span class="field-label">アイコン</span>
+            <div id="badge-mgr-icons" class="badge-mgr-icons" role="radiogroup" aria-label="バッジのアイコン"></div>
+          </div>
+          <div class="badge-mgr-preview-row">
+            <div class="badge-mgr-preview-group">
+              <span style="font-size:0.74rem;color:var(--text-muted);">プレビュー:</span>
+              <span id="badge-mgr-preview"></span>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="badge-mgr-cancel-edit-btn" class="btn btn-sm hidden">キャンセル</button>
+              <button type="submit" id="badge-mgr-submit-btn" class="btn btn-primary btn-sm">+ バッジを追加</button>
+            </div>
+          </div>
+        </form>
+
+        <div class="filter-label-row" style="margin-bottom:8px;">
+          <span class="filter-label">登録済みバッジ一覧</span>
+          <button type="button" id="badge-mgr-reset-btn" class="inline-manage-btn" title="初期バッジ3種を復元・リセット">初期バッジを復元</button>
+        </div>
+        <div id="badge-mgr-list" class="badge-mgr-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Badge -> Species Assignment Modal (特定のバッジを付ける生き物を一覧選択)
+       ====================================================================== -->
+  <div id="badge-assign-modal" class="modal-backdrop modal-backdrop-top hidden" role="dialog" aria-modal="true" aria-labelledby="badge-assign-title">
+    <div class="modal-panel badge-mgr-panel">
+      <div class="modal-header">
+        <h2 id="badge-assign-title" class="modal-title modal-title-truncate">バッジを付ける生き物を選択</h2>
+        <div class="modal-header-actions">
+          <button type="button" id="badge-assign-save-btn" class="btn btn-primary btn-sm">保存する</button>
+          <button type="button" id="close-badge-assign-btn" class="icon-btn" aria-label="閉じる">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div id="badge-assign-summary" class="bulk-edit-target-summary" style="margin-bottom:8px;"></div>
+        <input type="search" id="badge-assign-search" class="input" placeholder="生き物名・学名で検索..." autocomplete="off" />
+        <div id="badge-assign-list" class="badge-assign-list"></div>
+      </div>
+    </div>
   </div>
 
   <!-- Toast -->

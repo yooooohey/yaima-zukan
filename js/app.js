@@ -30,11 +30,14 @@
     habitatPlaces: CONFIG.storagePrefix + 'habitat_places_v1',
     marineTaxonomyMigrated: CONFIG.storagePrefix + 'marine_taxonomy_v5_migrated',
     categoryThumbnails: CONFIG.storagePrefix + 'category_thumbnails_v1',
+    statusBadges: CONFIG.storagePrefix + 'status_badges_v1',
+    statusPresetsVersion: CONFIG.storagePrefix + 'status_presets_ver',
     sortBy: CONFIG.storagePrefix + 'sort_by',
     userSession: CONFIG.storagePrefix + 'user_session_v1'
   };
 
   const MARINE_TAXONOMY_VERSION = '2026-12-v5.8';
+  const STATUS_PRESETS_VERSION = '2026-12-v7.5';
 
   function stripNoNakama(str) {
     return String(str || '').trim().replace(/の仲間(?=$|（)/g, '');
@@ -180,6 +183,14 @@
       addTags: new Set(),
       removeTags: new Set()
     },
+    badgeManager: {
+      editId: '',
+      color: 'marine',
+      icon: 'star',
+      assignBadgeId: '',
+      assignSelectedIds: new Set(),
+      assignSearch: ''
+    },
     editorBioState: {
       candidates: [],
       selectedSciName: '',
@@ -245,28 +256,131 @@
     return [];
   }
 
-  const STATUS_BADGE_META = [
+  const BADGE_ICON_LIBRARY = [
     {
-      id: 'endangered',
-      label: '絶滅危惧種',
-      cls: 'is-endangered',
+      key: 'shield',
+      label: '盾（保護）',
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4"/><circle cx="12" cy="16" r="0.8" fill="currentColor"/></svg>'
     },
     {
-      id: 'monument',
-      label: '天然記念物',
-      cls: 'is-monument',
+      key: 'crown',
+      label: '王冠（記念物）',
       svg: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 17h14l1.5-9.5-4.7 3.3L12 5l-3.8 5.8L3.5 7.5 5 17zm0 2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1H5v1z"/></svg>'
     },
     {
-      id: 'dangerous',
-      label: '危険種',
-      cls: 'is-dangerous',
+      key: 'warning',
+      label: '警告（危険）',
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><circle cx="12" cy="17" r="0.8" fill="currentColor"/></svg>'
+    },
+    {
+      key: 'star',
+      label: '星',
+      svg: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5 14.9 8.4l6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5L2.6 9.3l6.5-.9L12 2.5z"/></svg>'
+    },
+    {
+      key: 'leaf',
+      label: '葉（固有・自然）',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>'
+    },
+    {
+      key: 'sparkle',
+      label: 'キラリ（人気・注目）',
+      svg: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2L12 2z"/></svg>'
+    },
+    {
+      key: 'moon',
+      label: '月（夜行性）',
+      svg: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
+    },
+    {
+      key: 'heart',
+      label: 'ハート',
+      svg: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>'
+    },
+    {
+      key: 'camera',
+      label: 'カメラ（撮影人気）',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>'
+    },
+    {
+      key: 'wave',
+      label: '波（海）',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>'
+    },
+    {
+      key: 'fish',
+      label: '魚（食用・代表）',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z"/><path d="M6.5 12 2 8v8l4.5-4Z"/><circle cx="17" cy="11.5" r="0.8" fill="currentColor"/></svg>'
+    },
+    {
+      key: 'flag',
+      label: '旗（固有・特記）',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22V4"/><path d="M4 4h14l-2.5 4.5L18 13H4"/></svg>'
     }
   ];
-  const STATUS_BADGE_MAP = new Map(STATUS_BADGE_META.map((m) => [m.id, m]));
-  const VALID_STATUS_IDS = STATUS_BADGE_META.map((m) => m.id);
+  const BADGE_ICON_MAP = new Map(BADGE_ICON_LIBRARY.map((i) => [i.key, i]));
+  const BADGE_COLOR_KEYS = ['red', 'gold', 'orange', 'green', 'marine', 'purple', 'pink', 'slate'];
+
+  const DEFAULT_STATUS_BADGES = [
+    { id: 'endangered', label: '絶滅危惧種', icon: 'shield', color: 'red' },
+    { id: 'monument', label: '天然記念物', icon: 'crown', color: 'gold' },
+    { id: 'dangerous', label: '危険種', icon: 'warning', color: 'orange' }
+  ];
+
+  function getBadgeSvg(iconKey) {
+    return (BADGE_ICON_MAP.get(iconKey) || BADGE_ICON_LIBRARY[0]).svg;
+  }
+
+  function getBadgeColorClass(colorKey) {
+    return BADGE_COLOR_KEYS.includes(colorKey) ? `badge-col-${colorKey}` : 'badge-col-marine';
+  }
+
+  function sanitizeStatusBadgeItem(item) {
+    if (!item || typeof item !== 'object') return null;
+    const id = String(item.id || '').trim();
+    const label = String(item.label || '').trim().slice(0, 24);
+    if (!id || !label) return null;
+    const icon = BADGE_ICON_MAP.has(item.icon) ? item.icon : 'star';
+    const color = BADGE_COLOR_KEYS.includes(item.color) ? item.color : 'marine';
+    return { id, label, icon, color };
+  }
+
+  function getStatusBadgeDefs() {
+    if (!Array.isArray(TAXONOMY.statusBadges) || TAXONOMY.statusBadges.length === 0) {
+      TAXONOMY.statusBadges = structuredClone(DEFAULT_STATUS_BADGES);
+    }
+    return TAXONOMY.statusBadges;
+  }
+
+  function getStatusBadgeById(id) {
+    return getStatusBadgeDefs().find((b) => b.id === id) || null;
+  }
+
+  function applyCustomStatusBadges(rawList) {
+    if (!Array.isArray(rawList)) return false;
+    const seen = new Set();
+    const cleaned = [];
+    rawList.forEach((item) => {
+      const norm = sanitizeStatusBadgeItem(item);
+      if (norm && !seen.has(norm.id)) {
+        seen.add(norm.id);
+        cleaned.push(norm);
+      }
+    });
+    if (cleaned.length > 0) {
+      TAXONOMY.statusBadges = cleaned;
+      return true;
+    }
+    return false;
+  }
+
+  function saveStatusBadges({ skipCloud = false } = {}) {
+    safeStorageSet(KEYS.statusBadges, JSON.stringify(getStatusBadgeDefs()));
+    safeStorageSet(KEYS.commonCategories, JSON.stringify(exportCommonCategoriesSnapshot()));
+    if (!skipCloud) {
+      schedulePushAppSettingsToCloud({ categories: true });
+    }
+  }
 
   const RARITY_LEVELS =
     Array.isArray(TAXONOMY.rarityLevels) && TAXONOMY.rarityLevels.length === 5
@@ -291,27 +405,60 @@
     return rounded >= 1 && rounded <= 5 ? rounded : 0;
   }
 
+  const SPECIES_STATUS_PRESET_SETS = (() => {
+    const src = window.YAEYAMA_SPECIES_STATUS_PRESETS || {};
+    const makeSet = (arr) => new Set((Array.isArray(arr) ? arr : []).map((s) => String(s || '').trim()).filter(Boolean));
+    return {
+      monument: makeSet(src.monument),
+      endangered: makeSet(src.endangered),
+      dangerous: makeSet(src.dangerous)
+    };
+  })();
+
   function inferStatusFlagsFromSpecies(sp) {
-    const flags = [];
+    const found = new Set();
+    const rawName = String(sp?.name || '').trim();
+    const baseName = rawName.replace(/[（(][^）)]*[）)]/g, '').trim();
+    const candidates = [rawName, baseName].filter(Boolean);
+
+    ['endangered', 'monument', 'dangerous'].forEach((flagId) => {
+      const presetSet = SPECIES_STATUS_PRESET_SETS[flagId];
+      if (presetSet && candidates.some((c) => presetSet.has(c))) {
+        found.add(flagId);
+      }
+    });
+
     const tagsText = Array.isArray(sp?.tags) ? sp.tags.join(' ') : '';
     const cautionText = String(sp?.caution || '');
     const combined = `${tagsText} ${cautionText}`;
-    if (!combined.trim()) return flags;
-    if (/絶滅危惧|レッドリスト|絶滅のおそれ|絶滅の恐れ|危急種|準絶滅危惧/i.test(combined)) {
-      flags.push('endangered');
+    if (combined.trim()) {
+      if (/絶滅危惧|レッドリスト|絶滅のおそれ|絶滅の恐れ|危急種|準絶滅危惧/i.test(combined)) {
+        found.add('endangered');
+      }
+      if (/天然記念物/i.test(combined)) {
+        found.add('monument');
+      }
+      if (/危険|猛毒|有毒|毒棘|毒針|刺毒|咬傷|毒を持|毒があ|毒腺|シガテラ|食中毒|刺され|噛まれ/i.test(combined)) {
+        found.add('dangerous');
+      }
     }
-    if (/天然記念物/i.test(combined)) {
-      flags.push('monument');
-    }
-    if (/危険|猛毒|有毒|毒棘|毒針|刺毒|咬傷|毒を持|毒があ|毒腺|シガテラ|食中毒|刺され|噛まれ/i.test(combined)) {
-      flags.push('dangerous');
-    }
-    return flags;
+
+    const definedIds = getStatusBadgeDefs().map((b) => b.id);
+    return definedIds.filter((id) => found.has(id));
   }
 
-  function normalizeStatusFlags(raw, fallbackSp) {
+  function normalizeStatusFlags(raw, fallbackSp, isExplicitlyEdited = false) {
+    const defIds = getStatusBadgeDefs().map((b) => b.id);
+    const validIds = new Set(defIds);
     if (Array.isArray(raw)) {
-      return VALID_STATUS_IDS.filter((id) => raw.includes(id));
+      const kept = raw.filter((id) => validIds.has(id));
+      if (isExplicitlyEdited) {
+        const set = new Set(kept);
+        return defIds.filter((id) => set.has(id));
+      }
+      // 未手動編集の場合は既存フラグ＋プリセット・テキスト推定をマージ（v7.5 天然記念物・絶滅危惧種拡充を即反映）
+      const mergedSet = new Set([...kept, ...inferStatusFlagsFromSpecies(fallbackSp)]);
+      return defIds.filter((id) => mergedSet.has(id));
     }
     return inferStatusFlagsFromSpecies(fallbackSp);
   }
@@ -321,13 +468,14 @@
     if (flags.length === 0) return '';
     const iconsHtml = flags
       .map((id) => {
-        const meta = STATUS_BADGE_MAP.get(id);
+        const meta = getStatusBadgeById(id);
         if (!meta) return '';
-        return `<span class="card-status-icon ${meta.cls}" title="${escapeHtml(meta.label)}" aria-label="${escapeHtml(meta.label)}">${meta.svg}</span>`;
+        const colCls = getBadgeColorClass(meta.color);
+        return `<span class="card-status-icon ${colCls}" data-card-badge="${escapeHtml(meta.id)}" title="${escapeHtml(meta.label)}" aria-label="${escapeHtml(meta.label)}">${getBadgeSvg(meta.icon)}</span>`;
       })
       .filter(Boolean)
       .join('');
-    return iconsHtml ? `<div class="card-status-badges" aria-label="保護・注意ステータス">${iconsHtml}</div>` : '';
+    return iconsHtml ? `<div class="card-status-badges" aria-label="バッジ">${iconsHtml}</div>` : '';
   }
 
   function renderCardRarityBadgeHtml(sp) {
@@ -343,10 +491,11 @@
     const parts = [];
     const flags = Array.isArray(sp?.statusFlags) ? sp.statusFlags : [];
     flags.forEach((id) => {
-      const meta = STATUS_BADGE_MAP.get(id);
+      const meta = getStatusBadgeById(id);
       if (!meta) return;
+      const colCls = getBadgeColorClass(meta.color);
       parts.push(
-        `<button type="button" class="badge badge-status badge-status-${meta.id}" data-jump-status="${meta.id}" title="「${escapeHtml(meta.label)}」で一覧を絞り込む">${meta.svg}<span>${escapeHtml(meta.label)}</span></button>`
+        `<button type="button" class="badge badge-status ${colCls}" data-jump-status="${escapeHtml(meta.id)}" title="「${escapeHtml(meta.label)}」で一覧を絞り込む">${getBadgeSvg(meta.icon)}<span>${escapeHtml(meta.label)}</span></button>`
       );
     });
     const r = normalizeRarity(sp?.rarity);
@@ -392,7 +541,8 @@
     const commonCategory =
       rawCommonCategory || (sp.commonCategory === undefined ? getDefaultCommonCategory(sp) : '');
     const habitatPlaces = normalizeHabitatPlacesList(sp.habitatPlaces, sp.habitat || '', sp.realm || 'marine');
-    const statusFlags = normalizeStatusFlags(sp.statusFlags, sp);
+    const statusFlagsEdited = Boolean(sp.statusFlagsEdited);
+    const statusFlags = normalizeStatusFlags(sp.statusFlags, sp, statusFlagsEdited);
     const rarity = normalizeRarity(sp.rarity);
 
     return {
@@ -400,6 +550,7 @@
       commonCategory,
       habitatPlaces,
       statusFlags,
+      statusFlagsEdited,
       rarity,
       taxonomy: {
         kingdom: tax.kingdom || '',
@@ -579,6 +730,10 @@
 
   function applyCustomCommonCategories(data) {
     if (!data || typeof data !== 'object') return false;
+    if (Array.isArray(data.statusBadges)) {
+      applyCustomStatusBadges(data.statusBadges);
+      safeStorageSet(KEYS.statusBadges, JSON.stringify(getStatusBadgeDefs()));
+    }
     if (Array.isArray(data.kinds)) {
       applyCustomKinds(data.kinds);
     }
@@ -631,7 +786,8 @@
       kinds: structuredClone(TAXONOMY.kinds || []),
       habitatPlaces: structuredClone(TAXONOMY.habitatPlaces || []),
       marine: structuredClone(TAXONOMY.marineCommonCategories || []),
-      terrestrial: structuredClone(TAXONOMY.terrestrialCommonCategories || {})
+      terrestrial: structuredClone(TAXONOMY.terrestrialCommonCategories || {}),
+      statusBadges: structuredClone(getStatusBadgeDefs())
     };
   }
 
@@ -825,6 +981,12 @@
   function loadState() {
     loadCommonCategoryPresets();
     loadCategoryThumbnails();
+    const savedBadgesRaw = safeStorageGet(KEYS.statusBadges, null);
+    if (savedBadgesRaw) {
+      try {
+        applyCustomStatusBadges(JSON.parse(savedBadgesRaw));
+      } catch {}
+    }
 
     const savedTheme = safeStorageGet(KEYS.theme, CONFIG.defaultTheme);
     state.theme = savedTheme === 'dark' ? 'dark' : 'light';
@@ -903,6 +1065,10 @@
       }
     } else {
       state.initialLoading = false;
+      if (safeStorageGet(KEYS.statusPresetsVersion, '') !== STATUS_PRESETS_VERSION) {
+        safeStorageSet(KEYS.species, JSON.stringify(state.species));
+        safeStorageSet(KEYS.statusPresetsVersion, STATUS_PRESETS_VERSION);
+      }
     }
   }
 
@@ -1683,7 +1849,7 @@
           .join(' ');
         const taxJoined = TAXONOMY.bioRanks.map((r) => sp.taxonomy?.[r.key] || '').join(' ');
         const statusJoined = (sp.statusFlags || [])
-          .map((id) => STATUS_BADGE_MAP.get(id)?.label || '')
+          .map((id) => getStatusBadgeById(id)?.label || '')
           .join(' ');
         const rarityMeta = getRarityMeta(sp.rarity);
         const rarityJoined = rarityMeta ? `レア度${rarityMeta.level} ★${rarityMeta.level} ${rarityMeta.label}` : '';
@@ -1972,10 +2138,11 @@
         matchesActiveCommonCategories(sp) &&
         matchesActiveRarities(sp)
     );
-    container.innerHTML = STATUS_BADGE_META.map((meta) => {
+    container.innerHTML = getStatusBadgeDefs().map((meta) => {
       const isActive = selected.includes(meta.id);
       const cnt = pool.filter((sp) => Array.isArray(sp.statusFlags) && sp.statusFlags.includes(meta.id)).length;
-      return `<button type="button" class="chip is-status-${meta.id} ${isActive ? 'active' : ''}" data-status-filter="${meta.id}" aria-pressed="${isActive}"><span class="status-chip-icon ${meta.cls}">${meta.svg}</span><span>${escapeHtml(meta.label)}</span> <span class="chip-sub">${cnt}</span></button>`;
+      const colCls = getBadgeColorClass(meta.color);
+      return `<button type="button" class="chip is-status-dynamic ${colCls} ${isActive ? 'active' : ''}" data-status-filter="${escapeHtml(meta.id)}" aria-pressed="${isActive}"><span class="status-chip-icon ${colCls}">${getBadgeSvg(meta.icon)}</span><span>${escapeHtml(meta.label)}</span> <span class="chip-sub">${cnt}</span></button>`;
     }).join('');
     container.querySelectorAll('[data-status-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2391,8 +2558,9 @@
     });
 
     (state.filters.statusFlags || []).forEach((st) => {
-      const meta = STATUS_BADGE_MAP.get(st);
-      chips.push({ label: meta ? meta.label : st, removable: true, type: 'statusFlag', value: st, extraCls: 'is-status-chip' });
+      const meta = getStatusBadgeById(st);
+      const colCls = meta ? getBadgeColorClass(meta.color) : 'badge-col-red';
+      chips.push({ label: meta ? meta.label : st, removable: true, type: 'statusFlag', value: st, extraCls: `is-status-chip ${colCls}` });
     });
 
     (state.filters.rarities || []).forEach((r) => {
@@ -3283,7 +3451,7 @@
         state.filters.statusFlags = [id];
         closeDetailModal();
         renderAll();
-        const meta = STATUS_BADGE_MAP.get(id);
+        const meta = getStatusBadgeById(id);
         showToast(`「${meta ? meta.label : id}」で絞り込みました`);
       });
     });
@@ -3938,21 +4106,27 @@
   }
 
   function setEditorStatusFlags(flags = []) {
+    const container = document.getElementById('edit-status-flags-checks');
+    if (!container) return;
     const set = new Set(Array.isArray(flags) ? flags : []);
-    const elE = document.getElementById('edit-status-endangered');
-    const elM = document.getElementById('edit-status-monument');
-    const elD = document.getElementById('edit-status-dangerous');
-    if (elE) elE.checked = set.has('endangered');
-    if (elM) elM.checked = set.has('monument');
-    if (elD) elD.checked = set.has('dangerous');
+    container.innerHTML = getStatusBadgeDefs()
+      .map((b) => {
+        const colCls = getBadgeColorClass(b.color);
+        const checked = set.has(b.id) ? 'checked' : '';
+        return `<label class="status-flag-pill ${colCls}"><input type="checkbox" data-edit-status-id="${escapeHtml(b.id)}" value="${escapeHtml(b.id)}" ${checked} /><span class="status-chip-icon ${colCls}">${getBadgeSvg(b.icon)}</span><span>${escapeHtml(b.label)}</span></label>`;
+      })
+      .join('');
   }
 
   function readEditorStatusFlags() {
-    const out = [];
-    if (document.getElementById('edit-status-endangered')?.checked) out.push('endangered');
-    if (document.getElementById('edit-status-monument')?.checked) out.push('monument');
-    if (document.getElementById('edit-status-dangerous')?.checked) out.push('dangerous');
-    return out;
+    const container = document.getElementById('edit-status-flags-checks');
+    if (!container) return [];
+    const checkedIds = new Set(
+      Array.from(container.querySelectorAll('[data-edit-status-id]:checked')).map((el) => el.dataset.editStatusId)
+    );
+    return getStatusBadgeDefs()
+      .map((b) => b.id)
+      .filter((id) => checkedIds.has(id));
   }
 
   function openEditorModal(speciesToEdit = null, options = {}) {
@@ -4760,6 +4934,7 @@
       ecology: document.getElementById('edit-ecology').value.trim(),
       caution: document.getElementById('edit-caution').value.trim(),
       statusFlags: readEditorStatusFlags(),
+      statusFlagsEdited: true,
       rarity: normalizeRarity(document.getElementById('edit-rarity')?.value || 0),
       media,
       tags: Array.from(new Set(tags)),
@@ -8740,12 +8915,7 @@
 
     const bulkRaritySel = document.getElementById('bulk-edit-rarity');
     if (bulkRaritySel) bulkRaritySel.value = '';
-    VALID_STATUS_IDS.forEach((id) => {
-      const addEl = document.getElementById(`bulk-edit-add-status-${id}`);
-      const remEl = document.getElementById(`bulk-edit-rem-status-${id}`);
-      if (addEl) addEl.checked = false;
-      if (remEl) remEl.checked = false;
-    });
+    renderBulkEditStatusChecks(false);
 
     const submitBtn = document.getElementById('apply-bulk-edit-btn');
     if (submitBtn) submitBtn.textContent = `${targets.length}種に一括反映`;
@@ -8757,19 +8927,39 @@
     document.body.style.overflow = 'hidden';
   }
 
+  function renderBulkEditStatusChecks(preserveSelection = false) {
+    const addBox = document.getElementById('bulk-edit-add-status-checks');
+    const remBox = document.getElementById('bulk-edit-rem-status-checks');
+    const prevAdd = preserveSelection && addBox
+      ? new Set(Array.from(addBox.querySelectorAll('[data-bulk-add-status]:checked')).map((el) => el.dataset.bulkAddStatus))
+      : new Set();
+    const prevRem = preserveSelection && remBox
+      ? new Set(Array.from(remBox.querySelectorAll('[data-bulk-rem-status]:checked')).map((el) => el.dataset.bulkRemStatus))
+      : new Set();
+    const defs = getStatusBadgeDefs();
+    if (addBox) {
+      addBox.innerHTML = defs
+        .map((b) => {
+          const colCls = getBadgeColorClass(b.color);
+          const checked = prevAdd.has(b.id) ? 'checked' : '';
+          return `<label class="status-flag-pill ${colCls}"><input type="checkbox" data-bulk-add-status="${escapeHtml(b.id)}" value="${escapeHtml(b.id)}" ${checked} /><span class="status-chip-icon ${colCls}">${getBadgeSvg(b.icon)}</span><span>${escapeHtml(b.label)}</span></label>`;
+        })
+        .join('');
+    }
+    if (remBox) {
+      remBox.innerHTML = defs
+        .map((b) => {
+          const colCls = getBadgeColorClass(b.color);
+          const checked = prevRem.has(b.id) ? 'checked' : '';
+          return `<label class="status-flag-pill ${colCls}"><input type="checkbox" data-bulk-rem-status="${escapeHtml(b.id)}" value="${escapeHtml(b.id)}" ${checked} /><span class="status-chip-icon ${colCls}">${getBadgeSvg(b.icon)}</span><span>${escapeHtml(b.label)}</span></label>`;
+        })
+        .join('');
+    }
+  }
+
   function closeBulkEditModal() {
     document.getElementById('bulk-edit-modal')?.classList.add('hidden');
-    const anyOtherOpen =
-      !document.getElementById('detail-modal')?.classList.contains('hidden') ||
-      !document.getElementById('editor-modal')?.classList.contains('hidden') ||
-      !document.getElementById('common-cat-manager-modal')?.classList.contains('hidden') ||
-      !document.getElementById('sheet-import-modal')?.classList.contains('hidden') ||
-      !document.getElementById('bulk-enrich-modal')?.classList.contains('hidden') ||
-      !document.getElementById('cat-thumb-modal')?.classList.contains('hidden') ||
-      document.getElementById('settings-drawer')?.classList.contains('open');
-    if (!anyOtherOpen) {
-      document.body.style.overflow = '';
-    }
+    restoreBodyOverflowIfNoModal();
   }
 
   function applyBulkEdit(e) {
@@ -8806,8 +8996,14 @@
     const bulkRarityRaw = document.getElementById('bulk-edit-rarity')?.value ?? '';
     const hasRarityChange = bulkRarityRaw !== '';
     const bulkRarityVal = hasRarityChange ? normalizeRarity(bulkRarityRaw) : 0;
-    const addStatusFlags = VALID_STATUS_IDS.filter((id) => document.getElementById(`bulk-edit-add-status-${id}`)?.checked);
-    const remStatusSet = new Set(VALID_STATUS_IDS.filter((id) => document.getElementById(`bulk-edit-rem-status-${id}`)?.checked));
+    const addStatusFlags = Array.from(document.querySelectorAll('#bulk-edit-add-status-checks [data-bulk-add-status]:checked'))
+      .map((el) => el.dataset.bulkAddStatus)
+      .filter(Boolean);
+    const remStatusSet = new Set(
+      Array.from(document.querySelectorAll('#bulk-edit-rem-status-checks [data-bulk-rem-status]:checked'))
+        .map((el) => el.dataset.bulkRemStatus)
+        .filter(Boolean)
+    );
 
     if (
       !hasClassChange &&
@@ -8914,7 +9110,10 @@
         const curFlags = Array.isArray(sp.statusFlags) ? sp.statusFlags : [];
         const nextSet = new Set(curFlags.filter((f) => !remStatusSet.has(f)));
         addStatusFlags.forEach((f) => nextSet.add(f));
-        sp.statusFlags = VALID_STATUS_IDS.filter((id) => nextSet.has(id));
+        sp.statusFlags = getStatusBadgeDefs()
+          .map((b) => b.id)
+          .filter((id) => nextSet.has(id));
+        sp.statusFlagsEdited = true;
       }
     });
 
@@ -9431,6 +9630,8 @@
         return;
       }
 
+      const badgeAssignEl = document.getElementById('badge-assign-modal');
+      const badgeMgrEl = document.getElementById('badge-manager-modal');
       const favAssignEl = document.getElementById('fav-assign-modal');
       const favoritesEl = document.getElementById('favorites-modal');
       const userAuthEl = document.getElementById('user-auth-modal');
@@ -9446,6 +9647,8 @@
       const detailIsTopmost =
         detailEl &&
         !detailEl.classList.contains('hidden') &&
+        (!badgeAssignEl || badgeAssignEl.classList.contains('hidden')) &&
+        (!badgeMgrEl || badgeMgrEl.classList.contains('hidden')) &&
         (!favAssignEl || favAssignEl.classList.contains('hidden')) &&
         (!favoritesEl || favoritesEl.classList.contains('hidden')) &&
         (!userAuthEl || userAuthEl.classList.contains('hidden')) &&
@@ -9467,7 +9670,11 @@
       }
 
       if (e.key !== 'Escape') return;
-      if (favAssignEl && !favAssignEl.classList.contains('hidden')) {
+      if (badgeAssignEl && !badgeAssignEl.classList.contains('hidden')) {
+        closeBadgeAssignModal();
+      } else if (badgeMgrEl && !badgeMgrEl.classList.contains('hidden')) {
+        closeBadgeManagerModal();
+      } else if (favAssignEl && !favAssignEl.classList.contains('hidden')) {
         closeFavAssignModal();
       } else if (favoritesEl && !favoritesEl.classList.contains('hidden')) {
         closeFavoritesModal();
@@ -10482,6 +10689,8 @@
       'user-auth-modal',
       'favorites-modal',
       'fav-assign-modal',
+      'badge-manager-modal',
+      'badge-assign-modal',
       'image-lightbox'
     ];
     const anyOpen = ids.some((id) => {
@@ -10966,6 +11175,477 @@
     });
   }
 
+  // =========================================================================
+  // Badge Manager Modal & Badge Species Assignment Modal (v7.5)
+  // =========================================================================
+  const BADGE_COLOR_LABELS = {
+    red: '赤',
+    gold: '金・黄',
+    orange: 'オレンジ',
+    green: '緑',
+    marine: '青・マリン',
+    purple: '紫',
+    pink: 'ピンク',
+    slate: 'グレー'
+  };
+
+  function refreshBadgeDependentUI() {
+    const editorEl = document.getElementById('editor-modal');
+    if (editorEl && !editorEl.classList.contains('hidden')) {
+      const prevChecked = readEditorStatusFlags();
+      setEditorStatusFlags(prevChecked);
+    }
+    const bulkEl = document.getElementById('bulk-edit-modal');
+    if (bulkEl && !bulkEl.classList.contains('hidden')) {
+      renderBulkEditStatusChecks(true);
+    }
+    renderAll();
+    const detailEl = document.getElementById('detail-modal');
+    if (detailEl && !detailEl.classList.contains('hidden') && state.activeSpeciesId) {
+      const activeSp = state.species.find((s) => s.id === state.activeSpeciesId);
+      if (activeSp) renderDetailModal(activeSp);
+    }
+  }
+
+  function resetBadgeManagerForm() {
+    state.badgeManager.editId = '';
+    state.badgeManager.color = 'marine';
+    state.badgeManager.icon = 'star';
+    const idEl = document.getElementById('badge-mgr-edit-id');
+    const nameEl = document.getElementById('badge-mgr-name');
+    const headingEl = document.getElementById('badge-mgr-form-heading');
+    const submitBtn = document.getElementById('badge-mgr-submit-btn');
+    const cancelBtn = document.getElementById('badge-mgr-cancel-edit-btn');
+    if (idEl) idEl.value = '';
+    if (nameEl) nameEl.value = '';
+    if (headingEl) headingEl.textContent = '新しいバッジを追加';
+    if (submitBtn) submitBtn.textContent = '+ バッジを追加';
+    if (cancelBtn) cancelBtn.classList.add('hidden');
+  }
+
+  function startEditingBadge(badgeId) {
+    const meta = getStatusBadgeById(badgeId);
+    if (!meta) return;
+    state.badgeManager.editId = meta.id;
+    state.badgeManager.color = meta.color || 'marine';
+    state.badgeManager.icon = meta.icon || 'star';
+    const idEl = document.getElementById('badge-mgr-edit-id');
+    const nameEl = document.getElementById('badge-mgr-name');
+    const headingEl = document.getElementById('badge-mgr-form-heading');
+    const submitBtn = document.getElementById('badge-mgr-submit-btn');
+    const cancelBtn = document.getElementById('badge-mgr-cancel-edit-btn');
+    if (idEl) idEl.value = meta.id;
+    if (nameEl) nameEl.value = meta.label;
+    if (headingEl) headingEl.textContent = `「${meta.label}」を編集`;
+    if (submitBtn) submitBtn.textContent = '変更を保存';
+    if (cancelBtn) cancelBtn.classList.remove('hidden');
+    renderBadgeManagerFormControls();
+    renderBadgeManagerPreview();
+    nameEl?.focus();
+    const modalBody = document.querySelector('#badge-manager-modal .modal-body');
+    if (modalBody) modalBody.scrollTop = 0;
+  }
+
+  function renderBadgeManagerFormControls() {
+    const colorsEl = document.getElementById('badge-mgr-colors');
+    if (colorsEl) {
+      colorsEl.innerHTML = BADGE_COLOR_KEYS.map((col) => {
+        const isSel = state.badgeManager.color === col;
+        const lbl = BADGE_COLOR_LABELS[col] || col;
+        return `<button type="button" class="badge-color-swatch badge-col-${col} ${isSel ? 'is-selected' : ''}" data-badge-color="${col}" role="radio" aria-checked="${isSel}" title="${escapeHtml(lbl)}" aria-label="${escapeHtml(lbl)}"></button>`;
+      }).join('');
+      colorsEl.querySelectorAll('[data-badge-color]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.badgeManager.color = btn.dataset.badgeColor || 'marine';
+          renderBadgeManagerFormControls();
+          renderBadgeManagerPreview();
+        });
+      });
+    }
+
+    const iconsEl = document.getElementById('badge-mgr-icons');
+    if (iconsEl) {
+      iconsEl.innerHTML = BADGE_ICON_LIBRARY.map((ic) => {
+        const isSel = state.badgeManager.icon === ic.key;
+        return `<button type="button" class="badge-icon-choice ${isSel ? 'is-selected' : ''}" data-badge-icon="${escapeHtml(ic.key)}" role="radio" aria-checked="${isSel}" title="${escapeHtml(ic.label)}" aria-label="${escapeHtml(ic.label)}">${ic.svg}</button>`;
+      }).join('');
+      iconsEl.querySelectorAll('[data-badge-icon]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.badgeManager.icon = btn.dataset.badgeIcon || 'star';
+          renderBadgeManagerFormControls();
+          renderBadgeManagerPreview();
+        });
+      });
+    }
+  }
+
+  function renderBadgeManagerPreview() {
+    const prevEl = document.getElementById('badge-mgr-preview');
+    if (!prevEl) return;
+    const rawName = (document.getElementById('badge-mgr-name')?.value || '').trim();
+    const label = rawName || 'バッジ名';
+    const colCls = getBadgeColorClass(state.badgeManager.color);
+    const svg = getBadgeSvg(state.badgeManager.icon);
+    prevEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;"><span class="card-status-icon ${colCls}" title="${escapeHtml(label)}">${svg}</span><span class="badge badge-status ${colCls}">${svg}<span>${escapeHtml(label)}</span></span></span>`;
+  }
+
+  function renderBadgeManagerList() {
+    const listEl = document.getElementById('badge-mgr-list');
+    if (!listEl) return;
+    const defs = getStatusBadgeDefs();
+    listEl.innerHTML = defs
+      .map((b, idx) => {
+        const colCls = getBadgeColorClass(b.color);
+        const svg = getBadgeSvg(b.icon);
+        const cnt = state.species.filter((sp) => Array.isArray(sp.statusFlags) && sp.statusFlags.includes(b.id)).length;
+        const canUp = idx > 0;
+        const canDown = idx < defs.length - 1;
+        return `
+        <div class="badge-mgr-row" data-badge-row="${escapeHtml(b.id)}">
+          <div class="badge-mgr-row-info">
+            <span class="card-status-icon ${colCls}" aria-hidden="true">${svg}</span>
+            <span class="badge-mgr-row-name">${escapeHtml(b.label)}</span>
+            <span class="badge-mgr-row-count">${cnt}種</span>
+          </div>
+          <div class="badge-mgr-row-actions">
+            <button type="button" class="btn btn-sm" data-badge-assign="${escapeHtml(b.id)}" title="このバッジを付ける生き物を選択">生き物(${cnt})</button>
+            <button type="button" class="btn btn-sm" data-badge-move="${escapeHtml(b.id)}" data-dir="-1" ${canUp ? '' : 'disabled'} title="上へ移動" aria-label="上へ移動">↑</button>
+            <button type="button" class="btn btn-sm" data-badge-move="${escapeHtml(b.id)}" data-dir="1" ${canDown ? '' : 'disabled'} title="下へ移動" aria-label="下へ移動">↓</button>
+            <button type="button" class="btn btn-sm" data-badge-edit="${escapeHtml(b.id)}" title="名前・アイコン・色を変更">編集</button>
+            <button type="button" class="btn btn-danger btn-sm" data-badge-delete="${escapeHtml(b.id)}" title="このバッジを削除">削除</button>
+          </div>
+        </div>`;
+      })
+      .join('');
+
+    listEl.querySelectorAll('[data-badge-assign]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.badgeAssign;
+        if (id) openBadgeAssignModal(id);
+      });
+    });
+
+    listEl.querySelectorAll('[data-badge-move]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.badgeMove;
+        const dir = Number(btn.dataset.dir || 0);
+        const list = getStatusBadgeDefs();
+        const idx = list.findIndex((b) => b.id === id);
+        const nextIdx = idx + dir;
+        if (idx < 0 || nextIdx < 0 || nextIdx >= list.length) return;
+        const [moved] = list.splice(idx, 1);
+        list.splice(nextIdx, 0, moved);
+        saveStatusBadges();
+        renderBadgeManagerList();
+        refreshBadgeDependentUI();
+      });
+    });
+
+    listEl.querySelectorAll('[data-badge-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.badgeEdit;
+        if (id) startEditingBadge(id);
+      });
+    });
+
+    listEl.querySelectorAll('[data-badge-delete]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.badgeDelete;
+        const list = getStatusBadgeDefs();
+        const meta = list.find((b) => b.id === id);
+        if (!meta) return;
+        if (list.length <= 1) {
+          showToast('バッジは最低1つ以上必要です');
+          return;
+        }
+        const cnt = state.species.filter((sp) => Array.isArray(sp.statusFlags) && sp.statusFlags.includes(id)).length;
+        const msg =
+          cnt > 0
+            ? `バッジ「${meta.label}」を削除しますか？（現在 ${cnt}種 に付いているバッジも外れます）`
+            : `バッジ「${meta.label}」を削除しますか？`;
+        if (!window.confirm(msg)) return;
+
+        TAXONOMY.statusBadges = list.filter((b) => b.id !== id);
+        if (state.badgeManager.editId === id) {
+          resetBadgeManagerForm();
+          renderBadgeManagerFormControls();
+          renderBadgeManagerPreview();
+        }
+        state.filters.statusFlags = (state.filters.statusFlags || []).filter((f) => f !== id);
+
+        const changed = [];
+        state.species.forEach((sp) => {
+          if (Array.isArray(sp.statusFlags) && sp.statusFlags.includes(id)) {
+            sp.statusFlags = sp.statusFlags.filter((f) => f !== id);
+            sp.statusFlagsEdited = true;
+            changed.push(sp);
+          }
+        });
+        saveStatusBadges();
+        if (changed.length > 0) {
+          persistSpecies({ type: 'batch', speciesList: changed, includeRelations: false });
+        }
+        renderBadgeManagerList();
+        refreshBadgeDependentUI();
+        showToast(`バッジ「${meta.label}」を削除しました`);
+      });
+    });
+  }
+
+  function openBadgeManagerModal() {
+    if (!state.adminMode) {
+      showToast('バッジの追加・編集は開発者モードで利用できます');
+      return;
+    }
+    resetBadgeManagerForm();
+    renderBadgeManagerFormControls();
+    renderBadgeManagerPreview();
+    renderBadgeManagerList();
+    document.getElementById('badge-manager-modal')?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeBadgeManagerModal() {
+    document.getElementById('badge-manager-modal')?.classList.add('hidden');
+    restoreBodyOverflowIfNoModal();
+  }
+
+  function openBadgeAssignModal(badgeId) {
+    const meta = getStatusBadgeById(badgeId);
+    if (!meta) return;
+    state.badgeManager.assignBadgeId = meta.id;
+    state.badgeManager.assignSelectedIds = new Set(
+      state.species
+        .filter((sp) => Array.isArray(sp.statusFlags) && sp.statusFlags.includes(meta.id))
+        .map((sp) => sp.id)
+    );
+    state.badgeManager.assignSearch = '';
+    const titleEl = document.getElementById('badge-assign-title');
+    const searchEl = document.getElementById('badge-assign-search');
+    if (titleEl) titleEl.textContent = `「${meta.label}」を付ける生き物を選択`;
+    if (searchEl) searchEl.value = '';
+    renderBadgeAssignList();
+    document.getElementById('badge-assign-modal')?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeBadgeAssignModal() {
+    document.getElementById('badge-assign-modal')?.classList.add('hidden');
+    state.badgeManager.assignBadgeId = '';
+    restoreBodyOverflowIfNoModal();
+  }
+
+  function renderBadgeAssignList() {
+    const badgeId = state.badgeManager.assignBadgeId;
+    const meta = getStatusBadgeById(badgeId);
+    const summaryEl = document.getElementById('badge-assign-summary');
+    const listEl = document.getElementById('badge-assign-list');
+    if (!meta || !listEl) return;
+
+    const sel = state.badgeManager.assignSelectedIds;
+    const colCls = getBadgeColorClass(meta.color);
+    if (summaryEl) {
+      summaryEl.innerHTML = `<span class="badge badge-status ${colCls}">${getBadgeSvg(meta.icon)}<span>${escapeHtml(meta.label)}</span></span><span style="font-size:0.82rem;font-weight:700;color:var(--text-primary);">${sel.size}種 選択中</span>`;
+    }
+
+    const q = String(state.badgeManager.assignSearch || '').trim().toLowerCase();
+    const filtered = state.species.filter((sp) => {
+      if (!q) return true;
+      const hay = `${sp.name || ''} ${sp.reading || ''} ${sp.scientificName || ''} ${sp.category || ''} ${sp.commonCategory || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    const sorted = [...filtered].sort((a, b) => {
+      const aChk = sel.has(a.id) ? 0 : 1;
+      const bChk = sel.has(b.id) ? 0 : 1;
+      if (aChk !== bChk) return aChk - bChk;
+      return String(a.reading || a.name || '').localeCompare(String(b.reading || b.name || ''), 'ja');
+    });
+
+    if (sorted.length === 0) {
+      listEl.innerHTML = '<p class="auth-note" style="padding:12px 4px;">条件に一致する生き物が見つかりません。</p>';
+      return;
+    }
+
+    const limit = q ? sorted.length : Math.min(sorted.length, 300);
+    const slice = sorted.slice(0, limit);
+    listEl.innerHTML =
+      slice
+        .map((sp) => {
+          const checked = sel.has(sp.id);
+          const thumb = getThumbnailMedia(sp)?.src || './assets/icons/icon.svg';
+          const sub = [sp.category || '', sp.commonCategory || ''].filter(Boolean).join(' / ');
+          return `
+          <label class="badge-assign-item ${checked ? 'is-checked' : ''}">
+            <input type="checkbox" data-badge-assign-sp="${escapeHtml(sp.id)}" ${checked ? 'checked' : ''} />
+            <img class="badge-assign-thumb" src="${escapeHtml(thumb)}" alt="" loading="lazy" />
+            <span style="min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;">
+              <span style="font-weight:700;font-size:0.86rem;color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(sp.name || sp.id)}</span>
+              ${sub ? `<span style="font-size:0.74rem;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(sub)}</span>` : ''}
+            </span>
+          </label>`;
+        })
+        .join('') +
+      (sorted.length > limit
+        ? `<p class="auth-note" style="text-align:center;margin:8px 0;">他 ${sorted.length - limit}種 は上の検索欄で絞り込んで選択できます</p>`
+        : '');
+
+    listEl.querySelectorAll('[data-badge-assign-sp]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const spId = cb.dataset.badgeAssignSp;
+        if (!spId) return;
+        if (cb.checked) sel.add(spId);
+        else sel.delete(spId);
+        cb.closest('.badge-assign-item')?.classList.toggle('is-checked', cb.checked);
+        if (summaryEl) {
+          summaryEl.innerHTML = `<span class="badge badge-status ${colCls}">${getBadgeSvg(meta.icon)}<span>${escapeHtml(meta.label)}</span></span><span style="font-size:0.82rem;font-weight:700;color:var(--text-primary);">${sel.size}種 選択中</span>`;
+        }
+      });
+    });
+  }
+
+  function saveBadgeAssignChanges() {
+    const badgeId = state.badgeManager.assignBadgeId;
+    const meta = getStatusBadgeById(badgeId);
+    if (!meta) {
+      closeBadgeAssignModal();
+      return;
+    }
+    const sel = state.badgeManager.assignSelectedIds;
+    const defOrder = getStatusBadgeDefs().map((b) => b.id);
+    const changed = [];
+
+    state.species.forEach((sp) => {
+      const cur = Array.isArray(sp.statusFlags) ? sp.statusFlags : [];
+      const had = cur.includes(badgeId);
+      const want = sel.has(sp.id);
+      if (had !== want) {
+        const nextSet = new Set(cur);
+        if (want) nextSet.add(badgeId);
+        else nextSet.delete(badgeId);
+        sp.statusFlags = defOrder.filter((id) => nextSet.has(id));
+        sp.statusFlagsEdited = true;
+        changed.push(sp);
+      }
+    });
+
+    if (changed.length > 0) {
+      persistSpecies({ type: 'batch', speciesList: changed, includeRelations: false });
+    }
+    closeBadgeAssignModal();
+    renderBadgeManagerList();
+    refreshBadgeDependentUI();
+    showToast(
+      changed.length > 0
+        ? `「${meta.label}」を ${changed.length}種 に反映しました（計 ${sel.size}種）`
+        : `「${meta.label}」の変更はありませんでした`
+    );
+  }
+
+  function bindBadgeManagerEvents() {
+    document.getElementById('open-badge-manager-from-search-btn')?.addEventListener('click', () => {
+      openBadgeManagerModal();
+    });
+    document.getElementById('open-badge-manager-from-editor-btn')?.addEventListener('click', () => {
+      openBadgeManagerModal();
+    });
+    document.getElementById('open-badge-manager-from-bulk-btn')?.addEventListener('click', () => {
+      openBadgeManagerModal();
+    });
+
+    document.getElementById('close-badge-mgr-btn')?.addEventListener('click', closeBadgeManagerModal);
+    document.getElementById('badge-mgr-done-btn')?.addEventListener('click', closeBadgeManagerModal);
+    document.getElementById('badge-manager-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'badge-manager-modal') closeBadgeManagerModal();
+    });
+
+    document.getElementById('badge-mgr-name')?.addEventListener('input', renderBadgeManagerPreview);
+
+    document.getElementById('badge-mgr-cancel-edit-btn')?.addEventListener('click', () => {
+      resetBadgeManagerForm();
+      renderBadgeManagerFormControls();
+      renderBadgeManagerPreview();
+    });
+
+    document.getElementById('badge-mgr-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!state.adminMode) return;
+      const nameEl = document.getElementById('badge-mgr-name');
+      const label = String(nameEl?.value || '').trim().slice(0, 24);
+      if (!label) {
+        showToast('バッジ名を入力してください');
+        nameEl?.focus();
+        return;
+      }
+      const defs = getStatusBadgeDefs();
+      const editId = state.badgeManager.editId;
+      const dup = defs.find((b) => b.id !== editId && b.label.toLowerCase() === label.toLowerCase());
+      if (dup) {
+        showToast(`「${label}」はすでに登録されています`);
+        nameEl?.focus();
+        return;
+      }
+
+      if (editId) {
+        const target = defs.find((b) => b.id === editId);
+        if (target) {
+          target.label = label;
+          target.icon = state.badgeManager.icon;
+          target.color = state.badgeManager.color;
+          saveStatusBadges();
+          resetBadgeManagerForm();
+          renderBadgeManagerFormControls();
+          renderBadgeManagerPreview();
+          renderBadgeManagerList();
+          refreshBadgeDependentUI();
+          showToast(`バッジ「${label}」を更新しました`);
+        }
+      } else {
+        const newId = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+        defs.push({
+          id: newId,
+          label,
+          icon: state.badgeManager.icon,
+          color: state.badgeManager.color
+        });
+        saveStatusBadges();
+        resetBadgeManagerForm();
+        renderBadgeManagerFormControls();
+        renderBadgeManagerPreview();
+        renderBadgeManagerList();
+        refreshBadgeDependentUI();
+        showToast(`新しいバッジ「${label}」を追加しました`);
+      }
+    });
+
+    document.getElementById('badge-mgr-reset-btn')?.addEventListener('click', () => {
+      if (!state.adminMode) return;
+      if (!window.confirm('初期バッジ3種（絶滅危惧種・天然記念物・危険種）を初期の名前・色・アイコンに戻しますか？（追加したカスタムバッジは残ります）')) {
+        return;
+      }
+      const defaultIds = new Set(DEFAULT_STATUS_BADGES.map((b) => b.id));
+      const customs = getStatusBadgeDefs().filter((b) => !defaultIds.has(b.id));
+      TAXONOMY.statusBadges = [...structuredClone(DEFAULT_STATUS_BADGES), ...customs];
+      saveStatusBadges();
+      resetBadgeManagerForm();
+      renderBadgeManagerFormControls();
+      renderBadgeManagerPreview();
+      renderBadgeManagerList();
+      refreshBadgeDependentUI();
+      showToast('初期バッジ3種を復元しました');
+    });
+
+    document.getElementById('close-badge-assign-btn')?.addEventListener('click', closeBadgeAssignModal);
+    document.getElementById('badge-assign-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'badge-assign-modal') closeBadgeAssignModal();
+    });
+    document.getElementById('badge-assign-search')?.addEventListener('input', (e) => {
+      state.badgeManager.assignSearch = e.target.value || '';
+      renderBadgeAssignList();
+    });
+    document.getElementById('badge-assign-save-btn')?.addEventListener('click', saveBadgeAssignChanges);
+  }
+
   function init() {
     loadState();
     loadCachedLikesOnBoot();
@@ -10987,6 +11667,7 @@
     bindBulkEditEvents();
     bindImageLightboxEvents();
     bindUserAuthAndFavoritesEvents();
+    bindBadgeManagerEvents();
     bindMainEvents();
     initGridPinchZoom();
 
