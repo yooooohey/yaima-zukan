@@ -11028,6 +11028,17 @@
       favFilterGroup.classList.toggle('hidden', !loggedIn);
     }
 
+    const drawerMypageSummary = document.getElementById('drawer-mypage-summary');
+    const drawerMypageBtn = document.getElementById('drawer-mypage-btn');
+    if (drawerMypageSummary) {
+      drawerMypageSummary.textContent = loggedIn
+        ? `ログイン中: ${state.userAuth.user.username}`
+        : 'ログインするとマイページ・お気に入り・いいね管理が使えます。';
+    }
+    if (drawerMypageBtn) {
+      drawerMypageBtn.textContent = loggedIn ? '👤 マイページを開く' : '🔑 ログイン / 新規登録';
+    }
+
     if (state.activeSpeciesId) {
       const activeSp = state.species.find((s) => s.id === state.activeSpeciesId);
       if (activeSp) {
@@ -11874,6 +11885,15 @@
     document.getElementById('open-favorites-from-search-btn')?.addEventListener('click', () => {
       closeSearchDrawer();
       openFavoritesModal('favorites');
+    });
+
+    document.getElementById('drawer-mypage-btn')?.addEventListener('click', () => {
+      closeDrawer();
+      if (state.userAuth.user) {
+        openFavoritesModal('profile');
+      } else {
+        openUserAuthModal('login');
+      }
     });
 
     document.querySelectorAll('[data-mypage-tab]').forEach((btn) => {

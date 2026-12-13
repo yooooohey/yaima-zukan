@@ -7251,6 +7251,8 @@ body[data-ruby-active="true"] .mobile-bottom-nav-label {
   background: #e0f2fe;
   overflow: hidden;
   position: relative;
+  isolation: isolate;
+  z-index: 1;
 }
 
 .map-picker-coords-readout {
@@ -7269,7 +7271,7 @@ body[data-ruby-active="true"] .mobile-bottom-nav-label {
 }
 
 /* ==========================================================================
-   v7.8: Top Discovery Map, Bottom Top-10 Ranking & My Page
+   v7.8: Top Discovery Map, Top-10 Ranking & My Page
    ========================================================================== */
 .header-account-avatar {
   width: 22px;
@@ -7281,12 +7283,15 @@ body[data-ruby-active="true"] .mobile-bottom-nav-label {
 }
 
 .discovery-map-section {
-  margin: 10px 14px 4px;
+  margin: 10px 14px 8px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-hairline);
   background: var(--bg-surface);
   overflow: hidden;
   box-shadow: var(--shadow-sm);
+  position: relative;
+  isolation: isolate;
+  z-index: 1;
 }
 
 .discovery-map-header {
@@ -7338,20 +7343,25 @@ body[data-ruby-active="true"] .mobile-bottom-nav-label {
   height: 230px;
   background: #e0f2fe;
   position: relative;
+  isolation: isolate;
+  z-index: 1;
 }
 
 @media (max-width: 600px) {
   .discovery-map-section {
-    margin: 8px 10px 2px;
+    margin: 8px 10px 6px;
   }
   .discovery-map-canvas {
     height: 185px;
   }
+  .discoverer-ranking-section {
+    margin: 6px 10px 10px;
+  }
 }
 
 .discoverer-ranking-section {
-  margin: 18px 14px 28px;
-  padding: 14px;
+  margin: 8px 14px 12px;
+  padding: 12px 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-hairline);
   background: var(--bg-surface);
