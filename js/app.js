@@ -1220,11 +1220,13 @@
 
     if (pillBtn) {
       pillBtn.classList.remove('is-elementary', 'is-identifier');
-      if (isDev && state.uiMode !== 'developer') {
+      const isDevLoggedIn = isDeveloperUser(state.userAuth.user);
+      if (isDevLoggedIn || isDev) {
         const meta = {
-          identifier: { icon: '🔬', label: '同定者モード', cls: 'is-identifier' },
-          explorer: { icon: '🧭', label: '探検者モード', cls: '' },
-          elementary: { icon: '🎒', label: `小${getEffectiveRubyGrade()}モード`, cls: 'is-elementary' }
+          developer: { icon: '🛠️', label: '開発者', cls: '' },
+          identifier: { icon: '🔬', label: '同定者', cls: 'is-identifier' },
+          explorer: { icon: '🧭', label: '探検家', cls: '' },
+          elementary: { icon: '🎒', label: '小学生', cls: 'is-elementary' }
         }[state.uiMode];
         if (meta) {
           pillBtn.textContent = `${meta.icon} ${meta.label}`;
@@ -1234,7 +1236,7 @@
           pillBtn.classList.add('hidden');
         }
       } else if (state.uiMode === 'elementary') {
-        pillBtn.textContent = `🎒 小${getEffectiveRubyGrade()}`;
+        pillBtn.textContent = '🎒 小学生';
         pillBtn.classList.add('is-elementary');
         pillBtn.classList.remove('hidden');
       } else {
@@ -1264,12 +1266,12 @@
     }
     if (announce) {
       const labels = {
-        developer: '🛠️ 開発者モードに切り替えました',
-        identifier: '🔬 同定者モードに切り替えました',
-        explorer: '🧭 探検者モードに切り替えました',
-        elementary: `🎒 小学生モード（小学${getEffectiveRubyGrade()}年生向け）に切り替えました`
+        developer: '🛠️ ログイン区分を「開発者」に切り替えました',
+        identifier: '🔬 ログイン区分を「同定者」に切り替えました',
+        explorer: '🧭 ログイン区分を「探検家」に切り替えました',
+        elementary: `🎒 ログイン区分を「小学生」（小学${getEffectiveRubyGrade()}年生向け）に切り替えました`
       };
-      showToast(labels[valid] || '表示モードを切り替えました');
+      showToast(labels[valid] || 'ログイン区分を切り替えました');
     }
   }
 
@@ -1320,6 +1322,10 @@
   function applyAdminModeUI() {
     document.body.dataset.admin = state.adminMode ? 'true' : 'false';
     document.body.dataset.uiMode = state.uiMode || (state.adminMode ? 'developer' : 'explorer');
+    const isDevLoggedIn = isDeveloperUser(state.userAuth.user);
+    document.querySelectorAll('.dev-login-only').forEach((el) => {
+      el.classList.toggle('hidden', !isDevLoggedIn);
+    });
     const badge = document.getElementById('admin-mode-badge');
     const guestPanel = document.getElementById('admin-guest-panel');
     const activePanel = document.getElementById('admin-active-panel');
@@ -1327,16 +1333,16 @@
     const hasDb = Boolean(state.settings.supabaseUrl && state.settings.supabaseAnonKey);
     if (badge) {
       const modeTexts = {
-        developer: hasDb ? '開発者モード（編集・同期ON）' : '開発者モード（編集ON）',
-        identifier: '同定者モード（分類・編集ON）',
-        elementary: `小学生モード（小${getEffectiveRubyGrade()}）`,
-        explorer: '探検者モード'
+        developer: hasDb ? '開発者（編集・同期ON）' : '開発者（編集ON）',
+        identifier: '同定者（分類・編集ON）',
+        elementary: `小学生（小${getEffectiveRubyGrade()}）`,
+        explorer: '探検家'
       };
-      badge.textContent = modeTexts[state.uiMode] || '探検者モード';
+      badge.textContent = modeTexts[state.uiMode] || '探検家';
       badge.classList.toggle('is-admin', state.adminMode);
     }
     if (devLoginBtn) {
-      devLoginBtn.textContent = isDeveloperUser(state.userAuth.user)
+      devLoginBtn.textContent = isDevLoggedIn
         ? '開発者モードを有効にする'
         : '開発者アカウントでログイン';
     }
@@ -1361,10 +1367,10 @@
   }
 
   const SYNC_STATUS_ICONS = {
-    ok: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="m9.5 14 2 2 4-4"/></svg>',
-    busy: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
-    warn: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 11v3"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>',
-    idle: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>'
+    ok: 'ok',
+    busy: 'busy',
+    warn: 'warn',
+    idle: 'idle'
   };
 
   function setSyncStatus(text, tone = 'idle') {
@@ -1372,16 +1378,12 @@
     const timeLabel = validTone === 'ok' ? formatNow().slice(11, 16) : state.syncStatus.updatedAt;
     state.syncStatus = { text: text || 'ローカル保存', tone: validTone, updatedAt: timeLabel };
 
-    const btn = document.getElementById('sync-status-btn');
-    const iconEl = document.getElementById('sync-status-icon');
-    if (btn) {
-      btn.dataset.syncState = validTone;
+    const logoBtn = document.getElementById('brand-sync-logo');
+    if (logoBtn) {
+      logoBtn.dataset.syncState = validTone;
       const fullLabel = timeLabel && validTone === 'ok' ? `${text}（${timeLabel}）` : text;
-      btn.title = `同期保存状態: ${fullLabel}`;
-      btn.setAttribute('aria-label', `同期保存状態: ${fullLabel}`);
-    }
-    if (iconEl) {
-      iconEl.innerHTML = SYNC_STATUS_ICONS[validTone];
+      logoBtn.title = `同期保存状態: ${fullLabel}`;
+      logoBtn.setAttribute('aria-label', `同期保存状態: ${fullLabel}`);
     }
   }
 
@@ -2159,14 +2161,12 @@
   function updateMainViewVisibility() {
     const isMap = state.activeMainView === 'map';
     const mapSection = document.getElementById('discovery-map-section');
-    const rankSection = document.getElementById('discoverer-ranking-section');
     const gridEl = document.getElementById('species-grid');
     const resultsBar = document.querySelector('.results-bar');
     const bulkBar = document.getElementById('bulk-edit-bar');
     const mapBody = document.getElementById('discovery-map-body');
 
     if (mapSection) mapSection.classList.toggle('hidden', !isMap);
-    if (rankSection) rankSection.classList.toggle('hidden', !isMap);
     if (gridEl) gridEl.classList.toggle('hidden', isMap);
     if (resultsBar) resultsBar.classList.toggle('hidden', isMap);
     if (isMap) {
@@ -2182,7 +2182,6 @@
     updateMainViewVisibility();
     if (state.activeMainView === 'map') {
       renderDiscoveryMap();
-      renderDiscovererRanking();
       setTimeout(() => state.discoveryMap.leafletMap?.invalidateSize(), 80);
     } else {
       updateBulkEditBar();
@@ -3119,8 +3118,8 @@
     updateMainViewVisibility();
     if (state.activeMainView === 'map') {
       renderDiscoveryMap();
-      renderDiscovererRanking();
     }
+    renderDiscovererRanking();
     applyRubyToPage();
   }
 
@@ -5746,7 +5745,7 @@
       applyLanguage(e.target.value, { persist: true, announce: true, rerender: true });
     });
 
-    document.getElementById('sync-status-btn')?.addEventListener('click', async () => {
+    document.getElementById('brand-sync-logo')?.addEventListener('click', async () => {
       const s = state.syncStatus;
       if (state.adminMode && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
         if (s.tone === 'busy') {
@@ -10724,9 +10723,35 @@
             .filter((s) => Array.isArray(s.habitatPlaces))
             .map((s) => [s.id, s.habitatPlaces])
         );
-        state.species = remote.map((r) =>
-          normalizeSpeciesItem({
+        const localCommentsBySlug = new Map(
+          state.species
+            .filter((s) => Array.isArray(s.comments) && s.comments.length > 0)
+            .map((s) => [s.id, s.comments])
+        );
+        state.species = remote.map((r) => {
+          const localComments = localCommentsBySlug.get(r.id) || [];
+          const mergedComments = Array.isArray(r.comments)
+            ? r.comments.map((rc) => {
+                if (typeof rc.lat === 'number' && typeof rc.lng === 'number') return rc;
+                const match = localComments.find(
+                  (lc) =>
+                    (lc.id && rc.id && lc.id === rc.id) ||
+                    (lc.text === rc.text && (lc.author || '') === (rc.author || ''))
+                );
+                if (!match) return rc;
+                return {
+                  ...rc,
+                  locationName: rc.locationName || match.locationName || '',
+                  lat: typeof rc.lat === 'number' ? rc.lat : match.lat ?? null,
+                  lng: typeof rc.lng === 'number' ? rc.lng : match.lng ?? null,
+                  mapUrl: rc.mapUrl || match.mapUrl || '',
+                  media: Array.isArray(rc.media) && rc.media.length > 0 ? rc.media : match.media || []
+                };
+              })
+            : localComments;
+          return normalizeSpeciesItem({
             ...r,
+            comments: mergedComments,
             commonCategory:
               r.commonCategory ||
               (localCommonBySlug.has(r.id) ? localCommonBySlug.get(r.id) : getDefaultCommonCategory(r)),
@@ -10736,8 +10761,8 @@
                 : localHabitatsBySlug.has(r.id)
                 ? localHabitatsBySlug.get(r.id)
                 : undefined
-          })
-        );
+          });
+        });
         safeStorageSet(KEYS.species, JSON.stringify(state.species));
         renderAll();
         updateDataSummary();
@@ -11369,8 +11394,15 @@
     const pins = [];
     state.species.forEach((sp) => {
       (sp.comments || []).forEach((c) => {
-        const lat = c.lat !== null && c.lat !== '' && c.lat !== undefined ? Number(c.lat) : NaN;
-        const lng = c.lng !== null && c.lng !== '' && c.lng !== undefined ? Number(c.lng) : NaN;
+        let lat = c.lat !== null && c.lat !== '' && c.lat !== undefined ? Number(c.lat) : NaN;
+        let lng = c.lng !== null && c.lng !== '' && c.lng !== undefined ? Number(c.lng) : NaN;
+        if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && c.mapUrl) {
+          const parsed = parseGoogleMapsOrCoords(c.mapUrl);
+          if (parsed) {
+            lat = parsed.lat;
+            lng = parsed.lng;
+          }
+        }
         if (Number.isFinite(lat) && Number.isFinite(lng)) {
           pins.push({
             speciesId: sp.id,
@@ -11487,10 +11519,12 @@
   function renderDiscoveryMap() {
     const section = document.getElementById('discovery-map-section');
     const canvasEl = document.getElementById('discovery-map-canvas');
+    const emptyHint = document.getElementById('discovery-map-empty-hint');
     if (!section || !canvasEl) return;
     if (section.classList.contains('hidden') || state.discoveryMap.collapsed) return;
 
     const pins = collectAllDiscoveryPins();
+    if (emptyHint) emptyHint.classList.toggle('hidden', pins.length > 0);
 
     if (!state.discoveryMap.leafletMap) {
       renderDiscoverySvgMap(canvasEl, pins);
@@ -11499,6 +11533,7 @@
     ensureLeafletLoaded().then((ok) => {
       if (!ok || state.discoveryMap.collapsed || section.classList.contains('hidden')) return;
       const latestPins = collectAllDiscoveryPins();
+      if (emptyHint) emptyHint.classList.toggle('hidden', latestPins.length > 0);
       if (!state.discoveryMap.leafletMap) {
         canvasEl.innerHTML = '';
         // 石垣島中心 (24.340, 124.155)
@@ -11518,6 +11553,10 @@
           );
           layer.addLayer(marker);
         });
+        if (latestPins.length > 0 && state.discoveryMap.leafletMap) {
+          const bounds = window.L.latLngBounds(latestPins.map((p) => [p.lat, p.lng]));
+          state.discoveryMap.leafletMap.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
+        }
       }
       setTimeout(() => state.discoveryMap.leafletMap?.invalidateSize(), 60);
     });
@@ -12936,17 +12975,47 @@
         resolve(false);
         return;
       }
+      let settled = false;
+      let cssDone = false;
+      let jsDone = false;
+      const tryResolve = () => {
+        if (settled) return;
+        if (cssDone && jsDone) {
+          settled = true;
+          resolve(Boolean(window.L && typeof window.L.map === 'function'));
+        }
+      };
+
       const css = document.createElement('link');
       css.rel = 'stylesheet';
       css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      css.onload = () => {
+        cssDone = true;
+        tryResolve();
+      };
+      css.onerror = () => {
+        cssDone = true;
+        tryResolve();
+      };
       document.head.appendChild(css);
 
       const script = document.createElement('script');
       script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
       script.async = true;
-      script.onload = () => resolve(Boolean(window.L && typeof window.L.map === 'function'));
-      script.onerror = () => resolve(false);
-      setTimeout(() => resolve(Boolean(window.L && typeof window.L.map === 'function')), 2500);
+      script.onload = () => {
+        jsDone = true;
+        tryResolve();
+      };
+      script.onerror = () => {
+        settled = true;
+        resolve(false);
+      };
+      setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve(Boolean(window.L && typeof window.L.map === 'function'));
+        }
+      }, 2500);
       document.head.appendChild(script);
     });
     return leafletLoadPromise;

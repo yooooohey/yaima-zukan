@@ -70,12 +70,14 @@
             <span id="search-filter-dot" class="filter-active-dot hidden" aria-hidden="true"></span>
           </button>
           <div class="brand">
-            <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
+            <button type="button" id="brand-sync-logo" class="brand-logo-btn" data-sync-state="idle" title="同期保存ステータス" aria-label="同期保存ステータス">
+              <img class="brand-logo" src="./assets/icons/icon.svg" alt="八重山生き物図鑑" width="34" height="34" />
+            </button>
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v8.1</span>
-              <button type="button" id="ui-mode-pill-btn" class="ui-mode-pill hidden" title="表示モードを切り替え" aria-label="表示モード"></button>
-              <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
+              <span class="version-badge" data-app-version>v8.2</span>
+              <button type="button" id="ui-mode-pill-btn" class="ui-mode-pill hidden" title="ログイン区分を切り替え" aria-label="ログイン区分"></button>
+              <span class="admin-mode-badge admin-only" title="開発者" aria-label="開発者">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
                   <path d="m9 12 2 2 4-4"/>
@@ -108,12 +110,6 @@
               <circle cx="12" cy="12" r="3"/>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
             </svg>
-          </button>
-          <button type="button" id="sync-status-btn" class="icon-btn sync-status-btn" data-sync-state="idle" title="同期保存ステータス" aria-label="同期保存ステータス">
-            <span id="sync-status-icon" class="sync-status-icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
-            </span>
-            <span id="sync-status-dot" class="sync-status-dot" aria-hidden="true"></span>
           </button>
         </div>
       </div>
@@ -290,30 +286,19 @@
           </div>
         </div>
 
-        <!-- Top Discovery Map Section (石垣島中心・全発見地点表示・実写レイヤー切替) -->
+        <!-- Fullscreen Discovery Map Section (余白なし・地図上に実写切替 & Googleマップリンク配置) -->
         <section id="discovery-map-section" class="discovery-map-section hidden" aria-label="発見地点マップ">
-          <div class="discovery-map-header">
-            <div class="map-layer-toggle" role="radiogroup" aria-label="地図レイヤー切替">
-              <button type="button" id="discovery-map-layer-std" class="map-layer-btn active" data-map-layer="standard" aria-pressed="true">🗺️ 地図</button>
-              <button type="button" id="discovery-map-layer-sat" class="map-layer-btn" data-map-layer="satellite" aria-pressed="false">🛰️ 実写</button>
-            </div>
-            <div class="discovery-map-actions">
-              <a class="btn btn-sm" href="https://www.google.com/maps/@24.340,124.155,11z" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Googleマップ ↗</a>
-              <button type="button" id="discovery-map-toggle-btn" class="btn btn-sm hidden" aria-expanded="true">▲ たたむ</button>
-            </div>
-          </div>
           <div id="discovery-map-body" class="discovery-map-body">
+            <div class="discovery-map-overlay-controls">
+              <div class="map-layer-toggle" role="radiogroup" aria-label="地図レイヤー切替">
+                <button type="button" id="discovery-map-layer-std" class="map-layer-btn active" data-map-layer="standard" aria-pressed="true">🗺️ 地図</button>
+                <button type="button" id="discovery-map-layer-sat" class="map-layer-btn" data-map-layer="satellite" aria-pressed="false">🛰️ 実写</button>
+              </div>
+              <a class="btn btn-sm discovery-map-gmaps-btn" href="https://www.google.com/maps/@24.340,124.155,11z" target="_blank" rel="noopener noreferrer">Googleマップ ↗</a>
+            </div>
             <div id="discovery-map-canvas" class="discovery-map-canvas"></div>
+            <div id="discovery-map-empty-hint" class="discovery-map-empty-hint hidden">📍 まだ発見地点が登録されていません（生き物詳細の「発見」から地図で場所を指定できます）</div>
           </div>
-        </section>
-
-        <!-- Discoverer Ranking Section (マップのすぐ下に表示: TOP 10) -->
-        <section id="discoverer-ranking-section" class="discoverer-ranking-section hidden" aria-label="発見者ランキング">
-          <div class="discoverer-ranking-header">
-            <h2 class="discoverer-ranking-title"><span aria-hidden="true">🏆 </span>発見者ランキング（TOP 10）</h2>
-            <span id="discoverer-ranking-sub" class="discoverer-ranking-sub"></span>
-          </div>
-          <div id="discoverer-ranking-list" class="discoverer-ranking-list"></div>
         </section>
 
         <!-- Species Grid (Thumbnails & Names Only — Pinch In/Out supported on mobile) -->
@@ -333,8 +318,8 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v8.1</span>
-        <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
+        <span class="version-badge" data-app-version>v8.2</span>
+        <span class="admin-mode-badge admin-only" title="開発者" aria-label="開発者">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
             <path d="m9 12 2 2 4-4"/>
@@ -356,26 +341,35 @@
         </div>
       </section>
 
-      <!-- Developer UI Mode Switcher (開発者のみ表示: 開発者 / 同定者 / 探検者 / 小学生) -->
+      <!-- Discoverer Ranking Section (設定画面内に移動: TOP 10) -->
+      <section id="discoverer-ranking-section" class="settings-section discoverer-ranking-section" aria-label="発見者ランキング">
+        <div class="discoverer-ranking-header">
+          <h3 class="settings-heading" style="margin:0;"><span aria-hidden="true">🏆 </span>発見者ランキング（TOP 10）</h3>
+          <span id="discoverer-ranking-sub" class="discoverer-ranking-sub"></span>
+        </div>
+        <div id="discoverer-ranking-list" class="discoverer-ranking-list"></div>
+      </section>
+
+      <!-- Developer Login Role Switcher (開発者のみ表示: 開発者 / 同定者 / 探検家 / 小学生) -->
       <section id="dev-ui-mode-section" class="settings-section hidden">
-        <h3 class="settings-heading"><span aria-hidden="true">🎛️ </span>表示UIモード切替（開発者用）</h3>
+        <h3 class="settings-heading"><span aria-hidden="true">🎛️ </span>ログイン区分</h3>
         <div class="settings-card">
-          <div class="ui-mode-grid" role="radiogroup" aria-label="表示UIモード切替">
+          <div class="ui-mode-grid" role="radiogroup" aria-label="ログイン区分">
             <button type="button" class="ui-mode-opt" data-ui-mode-choice="developer" aria-pressed="false">
               <span class="ui-mode-icon" aria-hidden="true">🛠️</span>
-              <span>開発者モード</span>
+              <span>開発者</span>
             </button>
             <button type="button" class="ui-mode-opt" data-ui-mode-choice="identifier" aria-pressed="false">
               <span class="ui-mode-icon" aria-hidden="true">🔬</span>
-              <span>同定者モード</span>
+              <span>同定者</span>
             </button>
             <button type="button" class="ui-mode-opt" data-ui-mode-choice="explorer" aria-pressed="false">
               <span class="ui-mode-icon" aria-hidden="true">🧭</span>
-              <span>探検者モード</span>
+              <span>探検家</span>
             </button>
             <button type="button" class="ui-mode-opt" data-ui-mode-choice="elementary" aria-pressed="false">
               <span class="ui-mode-icon" aria-hidden="true">🎒</span>
-              <span>小学生モード</span>
+              <span>小学生</span>
             </button>
           </div>
           <div id="dev-elementary-grade-wrap" class="field-stack hidden" style="margin-top:4px;">
@@ -484,8 +478,8 @@
         </div>
       </section>
 
-      <!-- Voice / TTS Settings (Default: Google Cloud TTS) -->
-      <section class="settings-section">
+      <!-- Voice / TTS Settings (Default: Google Cloud TTS — 開発者ログイン時のみ表示) -->
+      <section id="tts-settings-section" class="settings-section dev-login-only hidden">
         <h3 class="settings-heading" data-i18n="ttsHeading">外国語名の音声再生設定</h3>
         <div class="settings-card">
           <div class="field-stack">
@@ -514,8 +508,8 @@
         </div>
       </section>
 
-      <!-- Developer Mode (yooooohey@gmail.com Login / Config JSON Import/Export) -->
-      <section class="settings-section">
+      <!-- Developer Mode (yooooohey@gmail.com Login / Config JSON Import/Export — 開発者ログイン時のみ表示) -->
+      <section id="developer-mode-section" class="settings-section dev-login-only hidden">
         <h3 class="settings-heading" data-i18n="adminHeading">開発者モード（登録・編集・DB同期）</h3>
         <div class="settings-card" style="gap:8px;font-size:0.82rem;color:var(--text-secondary);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">

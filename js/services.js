@@ -941,18 +941,34 @@ window.YAEYAMA_SERVICES = (function () {
     const comments = (r.species_comments || [])
       .slice()
       .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
-      .map((c) => ({
-        id: c.id,
-        author: c.author || '探検家',
-        spot: c.spot || '',
-        locationName: c.location_name || '',
-        lat: typeof c.lat === 'number' ? c.lat : null,
-        lng: typeof c.lng === 'number' ? c.lng : null,
-        mapUrl: c.map_url || '',
-        media: Array.isArray(c.media) ? c.media : [],
-        createdAt: c.created_at ? c.created_at.slice(0, 16).replace('T', ' ') : '',
-        text: c.body || ''
-      }));
+      .map((c) => {
+        let lat = c.lat !== null && c.lat !== '' && c.lat !== undefined ? Number(c.lat) : NaN;
+        let lng = c.lng !== null && c.lng !== '' && c.lng !== undefined ? Number(c.lng) : NaN;
+        const mapUrl = c.map_url || '';
+        if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && mapUrl) {
+          const m = mapUrl.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+          if (m) {
+            const pLat = Number(m[1]);
+            const pLng = Number(m[2]);
+            if (Number.isFinite(pLat) && Number.isFinite(pLng)) {
+              lat = pLat;
+              lng = pLng;
+            }
+          }
+        }
+        return {
+          id: c.id,
+          author: c.author || '探検家',
+          spot: c.spot || '',
+          locationName: c.location_name || '',
+          lat: Number.isFinite(lat) ? lat : null,
+          lng: Number.isFinite(lng) ? lng : null,
+          mapUrl,
+          media: Array.isArray(c.media) ? c.media : [],
+          createdAt: c.created_at ? c.created_at.slice(0, 16).replace('T', ' ') : '',
+          text: c.body || ''
+        };
+      });
 
     return {
       id: r.slug,
