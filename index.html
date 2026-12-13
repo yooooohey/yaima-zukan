@@ -73,7 +73,8 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v7.5</span>
+              <span class="version-badge" data-app-version>v7.6</span>
+              <button type="button" id="ui-mode-pill-btn" class="ui-mode-pill hidden" title="表示モードを切り替え" aria-label="表示モード"></button>
               <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -155,7 +156,7 @@
           <!-- 1. 種類 (水生生物・昆虫・植物・動物・鳥など) -->
           <div class="filter-group" id="search-kind-group">
             <div class="filter-label-row">
-              <span class="filter-label" data-i18n="majorKindHeading">種類</span>
+              <span class="filter-label"><span aria-hidden="true">🧭 </span><span data-i18n="majorKindHeading">種類</span></span>
               <div class="filter-label-actions">
                 <button type="button" id="open-kind-thumb-picker-btn" class="inline-manage-btn admin-only" title="種類のサムネイル画像を一覧から選択">🖼 サムネイル</button>
                 <button type="button" id="open-kind-manager-from-search-btn" class="inline-manage-btn admin-only" title="種類の追加・変更・並べ替え">✎ 編集</button>
@@ -170,7 +171,7 @@
           <!-- 2. 生息場所 (複数登録・複数選択絞り込み可) -->
           <div class="filter-group" id="habitat-place-group">
             <div class="filter-label-row">
-              <span class="filter-label" data-i18n="habitatPlaceHeading">生息場所</span>
+              <span class="filter-label"><span aria-hidden="true">🌊 </span><span data-i18n="habitatPlaceHeading">生息場所</span></span>
               <div class="filter-label-actions">
                 <button type="button" id="open-habitat-thumb-picker-btn" class="inline-manage-btn admin-only" title="生息場所のサムネイル画像を一覧から選択">🖼 サムネイル</button>
                 <button type="button" id="open-habitat-manager-from-search-btn" class="inline-manage-btn admin-only" title="生息場所の追加・変更・並べ替え">✎ 編集</button>
@@ -185,7 +186,7 @@
           <!-- 3. 形 (旧: 小分類 & 陸生の中分類を移行) -->
           <div class="filter-group" id="marine-common-category-group">
             <div class="filter-label-row">
-              <span id="common-category-heading" class="filter-label" data-i18n="marineCommonHeading">形</span>
+              <span id="common-category-heading" class="filter-label"><span aria-hidden="true">🐟 </span><span data-i18n="marineCommonHeading">形</span></span>
               <div class="filter-label-actions">
                 <button type="button" id="open-common-thumb-picker-btn" class="inline-manage-btn admin-only" title="形のサムネイル画像を一覧から選択">🖼 サムネイル</button>
                 <button type="button" id="open-common-cat-manager-from-search-btn" class="inline-manage-btn admin-only" title="形の追加・変更・並べ替え">✎ 編集</button>
@@ -200,7 +201,7 @@
           <!-- 4. バッジ (絶滅危惧種 / 天然記念物 / 危険種 ＋ カスタムバッジ) -->
           <div class="filter-group" id="status-badge-filter-group">
             <div class="filter-label-row">
-              <span class="filter-label">バッジ（保護・注意・特徴）</span>
+              <span class="filter-label"><span aria-hidden="true">🏅 </span>バッジ（保護・注意・特徴）</span>
               <div class="filter-label-actions">
                 <button type="button" id="open-badge-manager-from-search-btn" class="inline-manage-btn admin-only" title="バッジの追加・変更・並べ替え">✎ 編集</button>
               </div>
@@ -211,7 +212,7 @@
           <!-- 5. レア度 (5段階: ★1〜★5) -->
           <div class="filter-group" id="rarity-filter-group">
             <div class="filter-label-row">
-              <span class="filter-label">レア度</span>
+              <span class="filter-label"><span aria-hidden="true">✨ </span>レア度</span>
             </div>
             <div id="rarity-chips" class="chip-strip"></div>
           </div>
@@ -219,7 +220,7 @@
           <!-- 6-Stage Biological Taxonomy Filter -->
           <div class="filter-group">
             <div class="bio-filter-header">
-              <span class="filter-label" data-i18n="bioGroupHeading">生物学的グループ</span>
+              <span class="filter-label"><span aria-hidden="true">🧬 </span><span data-i18n="bioGroupHeading">生物学的グループ</span></span>
               <button type="button" id="bio-filter-toggle" class="bio-filter-toggle" aria-expanded="false">
                 <span id="bio-filter-toggle-icon"></span>
                 <span id="bio-filter-toggle-label">界・門・綱・目・科・属</span>
@@ -231,7 +232,7 @@
           <!-- Tag Chips -->
           <div class="filter-group">
             <div class="filter-label-row">
-              <span class="filter-label" data-i18n="tagHeading">タグ絞り込み</span>
+              <span class="filter-label"><span aria-hidden="true">🏷️ </span><span data-i18n="tagHeading">タグ絞り込み</span></span>
             </div>
             <div id="tag-chips" class="chip-strip"></div>
             <button type="button" id="expand-tag-chips-btn" class="chip-expand-btn hidden" data-chip-expand="tag" aria-expanded="false" aria-label="タグをすべて表示">
@@ -305,7 +306,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v7.5</span>
+        <span class="version-badge" data-app-version>v7.6</span>
         <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -319,9 +320,69 @@
     </div>
 
     <div class="drawer-body">
+      <!-- Developer UI Mode Switcher (開発者のみ表示: 開発者 / 同定者 / 閲覧者 / 小学生) -->
+      <section id="dev-ui-mode-section" class="settings-section hidden">
+        <h3 class="settings-heading"><span aria-hidden="true">🎛️ </span>表示UIモード切替（開発者用）</h3>
+        <div class="settings-card">
+          <div class="ui-mode-grid" role="radiogroup" aria-label="表示UIモード切替">
+            <button type="button" class="ui-mode-opt" data-ui-mode-choice="developer" aria-pressed="false">
+              <span class="ui-mode-icon" aria-hidden="true">🛠️</span>
+              <span>開発者モード</span>
+            </button>
+            <button type="button" class="ui-mode-opt" data-ui-mode-choice="identifier" aria-pressed="false">
+              <span class="ui-mode-icon" aria-hidden="true">🔬</span>
+              <span>同定者モード</span>
+            </button>
+            <button type="button" class="ui-mode-opt" data-ui-mode-choice="viewer" aria-pressed="false">
+              <span class="ui-mode-icon" aria-hidden="true">👀</span>
+              <span>閲覧者モード</span>
+            </button>
+            <button type="button" class="ui-mode-opt" data-ui-mode-choice="elementary" aria-pressed="false">
+              <span class="ui-mode-icon" aria-hidden="true">🎒</span>
+              <span>小学生モード</span>
+            </button>
+          </div>
+          <div id="dev-elementary-grade-wrap" class="field-stack hidden" style="margin-top:4px;">
+            <label class="field-label" for="dev-elementary-grade-select">小学生モードの対象学年（この学年までに習う漢字以外へルビ表示）</label>
+            <select id="dev-elementary-grade-select" class="select">
+              <option value="1">小学1年生（80字まで漢字）</option>
+              <option value="2">小学2年生（240字まで漢字）</option>
+              <option value="3" selected>小学3年生（440字まで漢字）</option>
+              <option value="4">小学4年生（642字まで漢字）</option>
+              <option value="5">小学5年生（835字まで漢字）</option>
+              <option value="6">小学6年生（1026字まで漢字）</option>
+            </select>
+          </div>
+          <div style="font-size:0.74rem;color:var(--text-muted);line-height:1.5;">
+            開発者アカウントまたは設定JSON読込済みの端末では、各利用者向けの画面表示・権限をすぐに切り替えられます。
+          </div>
+        </div>
+      </section>
+
+      <!-- Elementary Ruby (ふりがな) Toggle (小学生会員または小学生モード時に表示) -->
+      <section id="elementary-ruby-section" class="settings-section hidden">
+        <h3 class="settings-heading"><span aria-hidden="true">🎒 </span>ふりがな（ルビ）設定</h3>
+        <div class="settings-card">
+          <div id="elementary-grade-badge" style="font-size:0.8rem;font-weight:700;color:var(--accent-marine-text);"></div>
+          <div class="theme-selector" role="radiogroup" aria-label="ふりがな表示切替">
+            <button type="button" id="ruby-on-btn" class="theme-opt active" data-ruby-choice="on" aria-pressed="true">
+              <span aria-hidden="true">🔤</span>
+              <span>ルビあり</span>
+            </button>
+            <button type="button" id="ruby-off-btn" class="theme-opt" data-ruby-choice="off" aria-pressed="false">
+              <span aria-hidden="true">📖</span>
+              <span>ルビなし</span>
+            </button>
+          </div>
+          <div style="font-size:0.74rem;color:var(--text-muted);line-height:1.5;">
+            習っていない漢字にふりがな（ルビ）をつけます。「ルビなし」もいつでも選べます。
+          </div>
+        </div>
+      </section>
+
       <!-- Display Language Settings -->
       <section class="settings-section">
-        <h3 class="settings-heading" data-i18n="languageHeading">表示言語</h3>
+        <h3 class="settings-heading"><span aria-hidden="true">🌐 </span><span data-i18n="languageHeading">表示言語</span></h3>
         <div class="settings-card">
           <div class="field-stack">
             <label class="field-label" for="setting-language" data-i18n="languageLabel">UIと生き物名の表示言語</label>
@@ -455,20 +516,20 @@
                 Driveを開く ↗
               </a>
             </div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <div style="display:flex;flex-wrap:wrap;gap:6px;" class="dev-only">
               <button type="button" id="export-admin-config-btn" class="btn btn-sm" style="flex:1;">設定JSONを書き出す</button>
               <button type="button" id="export-public-catalog-btn" class="btn btn-sm" style="flex:1;">公開用catalog.json出力</button>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
               <button type="button" id="admin-logout-btn" class="btn btn-sm" style="flex:1;">閲覧専用モードへ戻る</button>
-              <button type="button" id="admin-clear-settings-btn" class="btn btn-danger btn-sm" style="flex:1;">端末の接続設定を消去</button>
+              <button type="button" id="admin-clear-settings-btn" class="btn btn-danger btn-sm dev-only" style="flex:1;">端末の接続設定を消去</button>
             </div>
           </div>
         </div>
       </section>
 
       <!-- Cloud Storage / Supabase Manual Inputs (Hidden: Managed via yaeyama-admin-config.json) -->
-      <section id="cloud-settings-section" class="settings-section admin-only hidden" aria-hidden="true">
+      <section id="cloud-settings-section" class="settings-section admin-only dev-only hidden" aria-hidden="true">
         <h3 class="settings-heading">クラウド・DB・Edge Functions連携</h3>
         <div class="settings-card">
           <div class="field-stack">
@@ -550,28 +611,28 @@
           <button type="button" id="open-common-cat-manager-btn" class="btn btn-sm">
             🏷️ 種類・生息場所・形の管理（追加・変更・並べ替え）
           </button>
-          <button type="button" id="open-sheet-import-btn" class="btn btn-primary btn-sm">
+          <button type="button" id="open-sheet-import-btn" class="btn btn-primary btn-sm dev-only">
             CSV / Googleスプレッドシートから取込
           </button>
           <button type="button" id="open-bulk-enrich-btn" class="btn btn-primary btn-sm">
             ✨ 複数選択して空欄を一括記入（iNaturalist / Wikipedia / Google / Commons）
           </button>
-          <button type="button" id="bulk-fetch-bio-photos-btn" class="btn btn-sm">
+          <button type="button" id="bulk-fetch-bio-photos-btn" class="btn btn-sm dev-only">
             🧬 学名から未登録写真を一括自動取得（iNaturalist / Wikipedia / Commons）
           </button>
           <div id="bulk-fetch-photos-status" class="form-feedback hidden"></div>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;flex-wrap:wrap;gap:8px;" class="dev-only">
             <button type="button" id="export-csv-btn" class="btn btn-sm" style="flex:1;">CSVエクスポート</button>
             <button type="button" id="download-csv-template-btn" class="btn btn-sm" style="flex:1;">CSVテンプレート</button>
           </div>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;flex-wrap:wrap;gap:8px;" class="dev-only">
             <button type="button" id="export-json-btn" class="btn btn-sm" style="flex:1;">JSONエクスポート</button>
             <label class="btn btn-sm" style="flex:1;margin:0;">
               JSONインポート
               <input type="file" id="import-json-input" accept="application/json,.json" class="sr-only" />
             </label>
           </div>
-          <button type="button" id="reset-data-btn" class="btn btn-danger btn-sm">初期データに戻す</button>
+          <button type="button" id="reset-data-btn" class="btn btn-danger btn-sm dev-only">初期データに戻す</button>
         </div>
       </section>
     </div>
@@ -1404,6 +1465,11 @@
             <input type="email" id="auth-reg-email" class="input" required autocomplete="email" placeholder="例: name@example.com" />
           </div>
           <div class="field-stack">
+            <label class="field-label" for="auth-reg-birthdate">生年月日（必須）*</label>
+            <input type="date" id="auth-reg-birthdate" class="input" required autocomplete="bday" />
+            <div id="auth-reg-birth-hint" class="auth-birth-hint hidden"></div>
+          </div>
+          <div class="field-stack">
             <label class="field-label" for="auth-reg-password">パスワード（4文字以上）*</label>
             <input type="password" id="auth-reg-password" class="input" required minlength="4" maxlength="100" autocomplete="new-password" placeholder="4文字以上で設定" />
           </div>
@@ -1436,6 +1502,10 @@
             <span id="fav-account-email" class="fav-account-sub"></span>
           </div>
           <button type="button" id="user-logout-btn" class="btn btn-sm">ログアウト</button>
+        </div>
+        <div id="fav-account-elementary-bar" class="fav-elementary-bar hidden">
+          <span id="fav-account-grade-text" class="fav-elementary-grade"></span>
+          <button type="button" id="fav-toggle-ruby-btn" class="btn btn-sm" aria-pressed="true">🔤 ルビあり</button>
         </div>
 
         <form id="fav-create-folder-form" class="fav-create-form" autocomplete="off">
@@ -1568,6 +1638,7 @@
   <script src="./js/icons.js"></script>
   <script src="./js/data.js"></script>
   <script src="./js/i18n.js"></script>
+  <script src="./js/ruby.js"></script>
   <script src="./js/services.js"></script>
   <script src="./js/app.js"></script>
 </body>

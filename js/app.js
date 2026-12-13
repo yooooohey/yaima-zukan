@@ -14,6 +14,7 @@
   const TAXONOMY = window.YAEYAMA_TAXONOMY;
   const ICONS = window.YAEYAMA_ICONS;
   const I18N = window.YAEYAMA_I18N;
+  const RUBY = window.YAEYAMA_RUBY;
   const SERVICES = window.YAEYAMA_SERVICES;
 
   const KEYS = {
@@ -25,6 +26,9 @@
     deviceVerified: CONFIG.storagePrefix + 'device_verified',
     adminMode: CONFIG.storagePrefix + 'admin_mode',
     adminByUser: CONFIG.storagePrefix + 'admin_by_user',
+    uiMode: CONFIG.storagePrefix + 'ui_mode_v1',
+    elementaryGrade: CONFIG.storagePrefix + 'elementary_grade_v1',
+    elementaryRuby: CONFIG.storagePrefix + 'elementary_ruby_v1',
     cloudSettings: CONFIG.storagePrefix + 'cloud_settings',
     commonCategories: CONFIG.storagePrefix + 'common_categories_v1',
     habitatPlaces: CONFIG.storagePrefix + 'habitat_places_v1',
@@ -66,6 +70,9 @@
     initialLoading: false,
     deviceVerified: false,
     adminMode: false, // Default: Public Read-Only Mode (true only on owner's authorized device)
+    uiMode: 'viewer', // 'developer' | 'identifier' | 'viewer' | 'elementary'
+    elementaryGrade: 3, // 1..6 (default: 小学3年生まで漢字、小4以上ルビ)
+    elementaryRuby: true,
     unlocked: true,
     pinBuffer: '',
     userAuth: {
@@ -1042,6 +1049,18 @@
       state.adminMode = Boolean(state.deviceVerified && (state.settings.supabaseUrl || state.settings.driveUploadUrl));
     }
 
+    const savedUiMode = safeStorageGet(KEYS.uiMode, '');
+    if (['developer', 'identifier', 'viewer', 'elementary'].includes(savedUiMode)) {
+      state.uiMode = savedUiMode;
+      state.adminMode = savedUiMode === 'developer' || savedUiMode === 'identifier';
+    } else {
+      state.uiMode = state.adminMode ? 'developer' : 'viewer';
+    }
+
+    const savedGrade = Number.parseInt(safeStorageGet(KEYS.elementaryGrade, '3'), 10);
+    state.elementaryGrade = Number.isFinite(savedGrade) && savedGrade >= 1 && savedGrade <= 6 ? savedGrade : 3;
+    state.elementaryRuby = safeStorageGet(KEYS.elementaryRuby, 'true') !== 'false';
+
     const willFetchRemoteOnBoot = window.location.protocol !== 'file:';
 
     const savedSpecies = safeStorageGet(KEYS.species, null);
@@ -1085,40 +1104,203 @@
     return Boolean(user && (user.isDeveloper === true || isDeveloperEmail(user.email)));
   }
 
+  function hasDeveloperCapability() {
+    return Boolean(
+      isDeveloperUser(state.userAuth.user) ||
+      state.deviceVerified ||
+      state.uiMode === 'developer' ||
+      state.uiMode === 'identifier'
+    );
+  }
+
+  function getUserBirthInfo(user = state.userAuth.user) {
+    if (!user?.birthDate || typeof RUBY?.computeUserAgeAndGrade !== 'function') {
+      return { valid: false, age: null, grade: null, isElementary: false, isYoung: false, label: '' };
+    }
+    return RUBY.computeUserAgeAndGrade(user.birthDate);
+  }
+
+  function isElementaryRubyActive() {
+    return state.lang === 'ja' && state.uiMode === 'elementary' && state.elementaryRuby !== false;
+  }
+
+  function getEffectiveRubyGrade() {
+    const g = Number(state.elementaryGrade || 3);
+    return g >= 1 && g <= 6 ? g : 3;
+  }
+
+  function applyRubyToPage() {
+    const active = isElementaryRubyActive();
+    const grade = getEffectiveRubyGrade();
+    document.body.dataset.rubyActive = active ? 'true' : 'false';
+    if (typeof RUBY?.applyRubyToRoot !== 'function') return;
+    const roots = [
+      document.getElementById('app-shell'),
+      document.getElementById('settings-drawer'),
+      document.getElementById('detail-modal'),
+      document.getElementById('favorites-modal'),
+      document.getElementById('user-auth-modal')
+    ];
+    roots.forEach((root) => {
+      if (root) RUBY.applyRubyToRoot(root, grade, active);
+    });
+  }
+
+  function renderUiModeControls() {
+    const isDev = hasDeveloperCapability();
+    const devSection = document.getElementById('dev-ui-mode-section');
+    const gradeWrap = document.getElementById('dev-elementary-grade-wrap');
+    const gradeSelect = document.getElementById('dev-elementary-grade-select');
+    const elemSection = document.getElementById('elementary-ruby-section');
+    const elemBadge = document.getElementById('elementary-grade-badge');
+    const rubyOnBtn = document.getElementById('ruby-on-btn');
+    const rubyOffBtn = document.getElementById('ruby-off-btn');
+    const pillBtn = document.getElementById('ui-mode-pill-btn');
+
+    if (devSection) devSection.classList.toggle('hidden', !isDev);
+    document.querySelectorAll('[data-ui-mode-choice]').forEach((btn) => {
+      const active = btn.dataset.uiModeChoice === state.uiMode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    if (gradeWrap) {
+      gradeWrap.classList.toggle('hidden', state.uiMode !== 'elementary');
+    }
+    if (gradeSelect) {
+      gradeSelect.value = String(getEffectiveRubyGrade());
+    }
+
+    const birthInfo = getUserBirthInfo();
+    const showElemRubySection = state.uiMode === 'elementary' || birthInfo.isYoung;
+    if (elemSection) elemSection.classList.toggle('hidden', !showElemRubySection);
+    if (elemBadge) {
+      const gradeTxt = birthInfo.isYoung
+        ? `登録情報: ${birthInfo.label}`
+        : `小学生${getEffectiveRubyGrade()}年生向け表示`;
+      elemBadge.textContent = `${gradeTxt}（${state.elementaryRuby ? 'ルビあり' : 'ルビなし'}）`;
+    }
+    if (rubyOnBtn) {
+      rubyOnBtn.classList.toggle('active', state.elementaryRuby !== false);
+      rubyOnBtn.setAttribute('aria-pressed', String(state.elementaryRuby !== false));
+    }
+    if (rubyOffBtn) {
+      rubyOffBtn.classList.toggle('active', state.elementaryRuby === false);
+      rubyOffBtn.setAttribute('aria-pressed', String(state.elementaryRuby === false));
+    }
+
+    if (pillBtn) {
+      pillBtn.classList.remove('is-elementary', 'is-identifier');
+      if (isDev && state.uiMode !== 'developer') {
+        const meta = {
+          identifier: { icon: '🔬', label: '同定者モード', cls: 'is-identifier' },
+          viewer: { icon: '👀', label: '閲覧者モード', cls: '' },
+          elementary: { icon: '🎒', label: `小${getEffectiveRubyGrade()}モード`, cls: 'is-elementary' }
+        }[state.uiMode];
+        if (meta) {
+          pillBtn.textContent = `${meta.icon} ${meta.label}`;
+          if (meta.cls) pillBtn.classList.add(meta.cls);
+          pillBtn.classList.remove('hidden');
+        } else {
+          pillBtn.classList.add('hidden');
+        }
+      } else if (state.uiMode === 'elementary') {
+        pillBtn.textContent = `🎒 小${getEffectiveRubyGrade()}`;
+        pillBtn.classList.add('is-elementary');
+        pillBtn.classList.remove('hidden');
+      } else {
+        pillBtn.classList.add('hidden');
+      }
+    }
+  }
+
+  function setUiMode(mode, { persist = true, announce = true, rerender = true } = {}) {
+    const valid = ['developer', 'identifier', 'viewer', 'elementary'].includes(mode) ? mode : 'viewer';
+    state.uiMode = valid;
+    state.adminMode = valid === 'developer' || valid === 'identifier';
+    if (persist) {
+      safeStorageSet(KEYS.uiMode, valid);
+      safeStorageSet(KEYS.adminMode, state.adminMode ? 'true' : 'false');
+    }
+    applyAdminModeUI();
+    if (rerender) {
+      renderAll();
+      if (state.activeSpeciesId && !document.getElementById('detail-modal')?.classList.contains('hidden')) {
+        const sp = state.species.find((s) => s.id === state.activeSpeciesId);
+        if (sp) renderDetailModal(sp);
+      }
+    } else {
+      applyRubyToPage();
+    }
+    if (announce) {
+      const labels = {
+        developer: '🛠️ 開発者モードに切り替えました',
+        identifier: '🔬 同定者モードに切り替えました',
+        viewer: '👀 閲覧者モードに切り替えました',
+        elementary: `🎒 小学生モード（小学${getEffectiveRubyGrade()}年生向け）に切り替えました`
+      };
+      showToast(labels[valid] || '表示モードを切り替えました');
+    }
+  }
+
   function applyDeveloperAccountMode(user, { explicitLogin = false } = {}) {
     if (isDeveloperUser(user)) {
-      const savedAdminFlag = safeStorageGet(KEYS.adminMode, null);
-      if (explicitLogin || savedAdminFlag !== 'false') {
-        state.adminMode = true;
-        state.deviceVerified = true;
-        safeStorageSet(KEYS.adminMode, 'true');
-        safeStorageSet(KEYS.deviceVerified, 'true');
-        safeStorageSet(KEYS.adminByUser, 'true');
-        return true;
+      const savedUi = safeStorageGet(KEYS.uiMode, '');
+      const targetMode = ['developer', 'identifier', 'viewer', 'elementary'].includes(savedUi) ? savedUi : 'developer';
+      state.deviceVerified = true;
+      safeStorageSet(KEYS.deviceVerified, 'true');
+      safeStorageSet(KEYS.adminByUser, 'true');
+      if (explicitLogin || savedUi === '' || savedUi === 'developer' || savedUi === 'identifier') {
+        state.uiMode = explicitLogin ? 'developer' : targetMode;
+        state.adminMode = state.uiMode === 'developer' || state.uiMode === 'identifier';
+        safeStorageSet(KEYS.uiMode, state.uiMode);
+        safeStorageSet(KEYS.adminMode, state.adminMode ? 'true' : 'false');
+        return state.adminMode;
       }
+      state.uiMode = targetMode;
+      state.adminMode = false;
       return false;
     }
+
     if (explicitLogin && safeStorageGet(KEYS.adminByUser, 'false') === 'true') {
       state.adminMode = false;
       safeStorageSet(KEYS.adminMode, 'false');
       safeStorageSet(KEYS.adminByUser, 'false');
+    }
+
+    // 一般ユーザー: 生年月日から小学生以下の場合は自動で小学生モードへ
+    const birthInfo = getUserBirthInfo(user);
+    if (birthInfo.isYoung) {
+      state.elementaryGrade = birthInfo.grade || 3;
+      state.uiMode = 'elementary';
+      state.adminMode = false;
+      safeStorageSet(KEYS.elementaryGrade, String(state.elementaryGrade));
+      safeStorageSet(KEYS.uiMode, 'elementary');
+      safeStorageSet(KEYS.adminMode, 'false');
+    } else if (explicitLogin || state.uiMode === 'elementary') {
+      state.uiMode = 'viewer';
+      state.adminMode = false;
+      safeStorageSet(KEYS.uiMode, 'viewer');
+      safeStorageSet(KEYS.adminMode, 'false');
     }
     return false;
   }
 
   function applyAdminModeUI() {
     document.body.dataset.admin = state.adminMode ? 'true' : 'false';
+    document.body.dataset.uiMode = state.uiMode || (state.adminMode ? 'developer' : 'viewer');
     const badge = document.getElementById('admin-mode-badge');
     const guestPanel = document.getElementById('admin-guest-panel');
     const activePanel = document.getElementById('admin-active-panel');
     const devLoginBtn = document.getElementById('open-dev-account-login-btn');
     const hasDb = Boolean(state.settings.supabaseUrl && state.settings.supabaseAnonKey);
     if (badge) {
-      badge.textContent = state.adminMode
-        ? hasDb
-          ? '開発者モード（編集・同期ON）'
-          : '開発者モード（編集ON）'
-        : '閲覧専用モード';
+      const modeTexts = {
+        developer: hasDb ? '開発者モード（編集・同期ON）' : '開発者モード（編集ON）',
+        identifier: '同定者モード（分類・編集ON）',
+        elementary: `小学生モード（小${getEffectiveRubyGrade()}）`,
+        viewer: '閲覧専用モード'
+      };
+      badge.textContent = modeTexts[state.uiMode] || '閲覧専用モード';
       badge.classList.toggle('is-admin', state.adminMode);
     }
     if (devLoginBtn) {
@@ -1130,6 +1312,7 @@
     if (activePanel) activePanel.classList.toggle('hidden', !state.adminMode);
     updateAdminConnectionSummary();
     updateDriveShortcutLinks(state.settings.driveFolderId);
+    renderUiModeControls();
 
     if (!state.adminMode && state.bulkEdit.selectMode) {
       state.bulkEdit.selectMode = false;
@@ -1142,6 +1325,7 @@
       const sp = state.species.find((s) => s.id === state.activeSpeciesId);
       if (sp) renderDetailModal(sp);
     }
+    applyRubyToPage();
   }
 
   const SYNC_STATUS_ICONS = {
@@ -2848,6 +3032,7 @@
   function renderAll() {
     renderFilterChips();
     renderSpeciesGrid();
+    applyRubyToPage();
   }
 
   function resetFilters() {
@@ -3220,20 +3405,20 @@
 
       <!-- 6-Stage Biological Taxonomy (Interactive) -->
       <section class="detail-section">
-        <h4 class="detail-section-title">${escapeHtml(t('detailBioGroup'))}</h4>
+        <h4 class="detail-section-title"><span aria-hidden="true">🧬 </span>${escapeHtml(t('detailBioGroup'))}</h4>
         <div class="tax-chain">${taxSteps || `<span style="font-size:0.84rem;color:var(--text-muted);">${escapeHtml(unregistered)}</span>`}</div>
       </section>
 
       <!-- Basic Info -->
       <section class="detail-section">
-        <h4 class="detail-section-title">${escapeHtml(t('detailBasicInfo'))}</h4>
+        <h4 class="detail-section-title"><span aria-hidden="true">📖 </span>${escapeHtml(t('detailBasicInfo'))}</h4>
         <p class="detail-text">${escapeHtml(sp.basicInfo || unregistered)}</p>
       </section>
 
       <!-- Foreign Names (Tap to Speak) -->
       <section class="detail-section">
         <div class="detail-section-head-row">
-          <h4 style="margin:0;font-size:0.92rem;font-weight:700;">${escapeHtml(t('detailForeignNames'))}</h4>
+          <h4 style="margin:0;font-size:0.92rem;font-weight:700;"><span aria-hidden="true">🌍 </span>${escapeHtml(t('detailForeignNames'))}</h4>
           <span style="font-size:0.72rem;color:var(--text-muted);">${escapeHtml(ttsModeLabel)}</span>
         </div>
         <div class="foreign-names-grid">${foreignHtml}</div>
@@ -3243,26 +3428,26 @@
       <div class="detail-narrative-grid">
         <!-- Etymology -->
         <section class="detail-section detail-narrative-card">
-          <h4 class="detail-section-title">${escapeHtml(t('detailEtymology'))}</h4>
+          <h4 class="detail-section-title"><span aria-hidden="true">💡 </span>${escapeHtml(t('detailEtymology'))}</h4>
           <p class="detail-text">${escapeHtml(sp.etymology || unregistered)}</p>
         </section>
 
         <!-- Habitat -->
         <section class="detail-section detail-narrative-card">
-          <h4 class="detail-section-title">${escapeHtml(t('detailHabitat'))}</h4>
+          <h4 class="detail-section-title"><span aria-hidden="true">🗺️ </span>${escapeHtml(t('detailHabitat'))}</h4>
           <p class="detail-text">${escapeHtml(sp.habitat || unregistered)}</p>
         </section>
 
         <!-- Ecology -->
         <section class="detail-section detail-narrative-card detail-narrative-wide">
-          <h4 class="detail-section-title">${escapeHtml(t('detailEcology'))}</h4>
+          <h4 class="detail-section-title"><span aria-hidden="true">🌿 </span>${escapeHtml(t('detailEcology'))}</h4>
           <p class="detail-text">${escapeHtml(sp.ecology || unregistered)}</p>
         </section>
       </div>
 
       <!-- Tags -->
       <section class="detail-section">
-        <h4 class="detail-section-title">${escapeHtml(isAdmin ? t('detailTagsAdmin') : t('detailTags'))}</h4>
+        <h4 class="detail-section-title"><span aria-hidden="true">🏷️ </span>${escapeHtml(isAdmin ? t('detailTagsAdmin') : t('detailTags'))}</h4>
         <div class="tag-editor-list">${tagsHtml || `<span style="font-size:0.82rem;color:var(--text-muted);">${escapeHtml(t('detailNoTags'))}</span>`}</div>
         ${isAdmin ? `
         <form id="detail-add-tag-form" class="inline-add-row">
@@ -3543,6 +3728,8 @@
         showToast('コメントを削除しました');
       });
     });
+
+    applyRubyToPage();
 
     // 学名から iNaturalist / Wikipedia の直接ページURLをバックグラウンド解決してリンクを更新
     if (sciName && typeof SERVICES.resolveExternalSpeciesLinks === 'function') {
@@ -5271,6 +5458,43 @@
   }
 
   function bindSettingsEvents() {
+    document.getElementById('ui-mode-pill-btn')?.addEventListener('click', () => {
+      openDrawer();
+    });
+
+    document.querySelectorAll('[data-ui-mode-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!hasDeveloperCapability()) return;
+        const nextMode = btn.dataset.uiModeChoice;
+        if (nextMode) setUiMode(nextMode);
+      });
+    });
+
+    document.getElementById('dev-elementary-grade-select')?.addEventListener('change', (e) => {
+      const g = Number.parseInt(e.target.value, 10);
+      if (!Number.isFinite(g) || g < 1 || g > 6) return;
+      state.elementaryGrade = g;
+      safeStorageSet(KEYS.elementaryGrade, String(g));
+      applyAdminModeUI();
+      renderAll();
+      showToast(`小学生モードの対象学年を「小学${g}年生」に切り替えました`);
+    });
+
+    document.querySelectorAll('[data-ruby-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const enable = btn.dataset.rubyChoice !== 'off';
+        state.elementaryRuby = enable;
+        safeStorageSet(KEYS.elementaryRuby, enable ? 'true' : 'false');
+        renderUiModeControls();
+        renderAll();
+        if (state.activeSpeciesId && !document.getElementById('detail-modal')?.classList.contains('hidden')) {
+          const sp = state.species.find((s) => s.id === state.activeSpeciesId);
+          if (sp) renderDetailModal(sp);
+        }
+        showToast(enable ? 'ふりがな（ルビ）をONにしました' : 'ふりがな（ルビ）をOFFにしました');
+      });
+    });
+
     document.getElementById('setting-language')?.addEventListener('change', (e) => {
       applyLanguage(e.target.value, { persist: true, announce: true, rerender: true });
     });
@@ -10773,7 +10997,25 @@
     }
     if (emailEl) {
       const syncHint = state.userAuth.mode === 'cloud' ? 'クラウド同期ON' : 'この端末で自動ログイン保存中';
-      emailEl.textContent = `${user.email || ''} ・ ${syncHint}`;
+      const birthInfo = getUserBirthInfo(user);
+      const birthPart = birthInfo.valid ? ` ・ ${birthInfo.label}` : '';
+      emailEl.textContent = `${user.email || ''}${birthPart} ・ ${syncHint}`;
+    }
+    const elemBar = document.getElementById('fav-account-elementary-bar');
+    const gradeTxtEl = document.getElementById('fav-account-grade-text');
+    const rubyToggleBtn = document.getElementById('fav-toggle-ruby-btn');
+    const birthInfo = getUserBirthInfo(user);
+    const showElemBar = birthInfo.isYoung || state.uiMode === 'elementary';
+    if (elemBar) elemBar.classList.toggle('hidden', !showElemBar);
+    if (gradeTxtEl && showElemBar) {
+      gradeTxtEl.textContent = birthInfo.isYoung
+        ? `🎒 ${birthInfo.label}向けUI`
+        : `🎒 小学${getEffectiveRubyGrade()}年生向けUI`;
+    }
+    if (rubyToggleBtn) {
+      const on = state.elementaryRuby !== false;
+      rubyToggleBtn.textContent = on ? '🔤 ルビあり' : '📖 ルビなし';
+      rubyToggleBtn.setAttribute('aria-pressed', String(on));
     }
     if (!listEl) return;
 
@@ -11053,11 +11295,29 @@
       }
     });
 
-    // Register form submit (email required)
+    // Birth date live grade preview
+    document.getElementById('auth-reg-birthdate')?.addEventListener('input', (e) => {
+      const hintEl = document.getElementById('auth-reg-birth-hint');
+      if (!hintEl) return;
+      const val = e.target.value || '';
+      const info = typeof RUBY?.computeUserAgeAndGrade === 'function' ? RUBY.computeUserAgeAndGrade(val) : { valid: false };
+      if (!info.valid) {
+        hintEl.textContent = '';
+        hintEl.classList.add('hidden');
+        return;
+      }
+      hintEl.textContent = info.isYoung
+        ? `🎒 ${info.label} — 小学生向けUI（習っていない漢字にふりがな）が自動で使えます`
+        : `👤 ${info.label} — 一般向け表示で登録されます`;
+      hintEl.classList.remove('hidden');
+    });
+
+    // Register form submit (email & birthDate required)
     document.getElementById('user-register-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const username = document.getElementById('auth-reg-username')?.value.trim() || '';
       const email = document.getElementById('auth-reg-email')?.value.trim() || '';
+      const birthDate = document.getElementById('auth-reg-birthdate')?.value.trim() || '';
       const password = document.getElementById('auth-reg-password')?.value || '';
       const password2 = document.getElementById('auth-reg-password2')?.value || '';
       const submitBtn = document.getElementById('auth-reg-submit-btn');
@@ -11065,6 +11325,10 @@
 
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         showUserAuthError('有効なメールアドレスを入力してください（初期登録では必須です）');
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
+        showUserAuthError('生年月日を入力してください');
         return;
       }
       if (password !== password2) {
@@ -11077,7 +11341,7 @@
         submitBtn.textContent = '登録中...';
       }
       try {
-        const res = await SERVICES.userRegister({ username, email, password }, state.settings);
+        const res = await SERVICES.userRegister({ username, email, birthDate, password }, state.settings);
         if (!res.ok) {
           showUserAuthError(res.error || '新規登録に失敗しました');
           return;
@@ -11104,9 +11368,12 @@
           syncFromSupabaseOnBoot();
         }
         renderAll();
+        const birthInfo = getUserBirthInfo(authUser);
         showToast(
           devActivated
             ? `${authUser.username} を登録しました（開発者モードON）！お気に入り・いいね・編集が使えます`
+            : birthInfo.isYoung
+            ? `${authUser.username} を登録しました（🎒 ${birthInfo.label}向けふりがなUI ON）！`
             : `${authUser.username} を登録しました！お気に入りフォルダといいねが使えます`
         );
         if (pendingLikeId && !isSpeciesLikedByMe(pendingLikeId)) {
@@ -11128,14 +11395,30 @@
     document.getElementById('favorites-modal')?.addEventListener('click', (e) => {
       if (e.target.id === 'favorites-modal') closeFavoritesModal();
     });
+    document.getElementById('fav-toggle-ruby-btn')?.addEventListener('click', () => {
+      const next = state.elementaryRuby === false;
+      state.elementaryRuby = next;
+      safeStorageSet(KEYS.elementaryRuby, next ? 'true' : 'false');
+      renderUiModeControls();
+      renderFavoritesModal();
+      renderAll();
+      if (state.activeSpeciesId && !document.getElementById('detail-modal')?.classList.contains('hidden')) {
+        const sp = state.species.find((s) => s.id === state.activeSpeciesId);
+        if (sp) renderDetailModal(sp);
+      }
+      showToast(next ? 'ふりがな（ルビ）をONにしました' : 'ふりがな（ルビ）をOFFにしました');
+    });
     document.getElementById('user-logout-btn')?.addEventListener('click', async () => {
       const prevToken = state.userAuth.token;
       const wasDev = isDeveloperUser(state.userAuth.user);
+      const wasElem = state.uiMode === 'elementary';
       await SERVICES.userLogout(prevToken, state.settings).catch(() => {});
       clearUserSessionFromDevice();
-      if (wasDev) {
+      if (wasDev || wasElem) {
         state.adminMode = false;
+        state.uiMode = 'viewer';
         safeStorageSet(KEYS.adminMode, 'false');
+        safeStorageSet(KEYS.uiMode, 'viewer');
         safeStorageSet(KEYS.adminByUser, 'false');
       }
       closeFavoritesModal();

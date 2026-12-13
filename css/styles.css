@@ -6944,5 +6944,146 @@ body {
   background: var(--bg-subtle);
 }
 
+/* ==========================================================================
+   v7.6: UI Mode Switcher (開発者 / 同定者 / 閲覧者 / 小学生) & Ruby Furigana
+   ========================================================================== */
+body:not([data-ui-mode="developer"]) .dev-only {
+  display: none !important;
+}
+
+.ui-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-marine);
+  background: var(--accent-marine-soft);
+  color: var(--accent-marine-text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  line-height: 1.3;
+  transition: transform 120ms ease, background 120ms ease;
+}
+
+.ui-mode-pill:hover {
+  transform: translateY(-1px);
+}
+
+.ui-mode-pill.is-elementary {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+[data-theme="dark"] .ui-mode-pill.is-elementary {
+  color: #6ee7b7;
+}
+
+.ui-mode-pill.is-identifier {
+  border-color: #8b5cf6;
+  background: rgba(139, 92, 246, 0.14);
+  color: #6d28d9;
+}
+
+[data-theme="dark"] .ui-mode-pill.is-identifier {
+  color: #c4b5fd;
+}
+
+.ui-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ui-mode-opt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 6px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.ui-mode-opt:hover {
+  border-color: var(--accent-marine);
+}
+
+.ui-mode-opt.active {
+  border-color: var(--accent-marine);
+  background: var(--accent-marine-soft);
+  color: var(--accent-marine-text);
+}
+
+.ui-mode-icon {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.auth-birth-hint {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--accent-marine-text);
+  background: var(--accent-marine-soft);
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.fav-elementary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.32);
+}
+
+.fav-elementary-grade {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #047857;
+}
+
+[data-theme="dark"] .fav-elementary-grade {
+  color: #6ee7b7;
+}
+
+ruby.ym-ruby {
+  ruby-position: over;
+  ruby-align: center;
+}
+
+ruby.ym-ruby rt {
+  font-size: 0.56em;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
+  line-height: 1.05;
+  user-select: none;
+}
+
+body[data-ruby-active="true"] .card-title,
+body[data-ruby-active="true"] .detail-title,
+body[data-ruby-active="true"] .detail-section-text,
+body[data-ruby-active="true"] .chip,
+body[data-ruby-active="true"] .filter-label,
+body[data-ruby-active="true"] .kind-tab-label,
+body[data-ruby-active="true"] .mobile-bottom-nav-label {
+  line-height: 1.72;
+}
+
+
 
 

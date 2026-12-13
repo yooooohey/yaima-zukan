@@ -225,7 +225,7 @@ async function resolveSessionUser(supabaseUrl: string, serviceKey: string, token
   const userRes = await sbFetch(
     supabaseUrl,
     serviceKey,
-    `app_users?id=eq.${encodeURIComponent(session.user_id)}&select=id,username,email,created_at`
+    `app_users?id=eq.${encodeURIComponent(session.user_id)}&select=id,username,email,birth_date,created_at`
   );
   if (!userRes.ok) return null;
   const users = await userRes.json();
@@ -254,6 +254,8 @@ serve(async (req) => {
       const username = String(body?.username || '').trim();
       const email = String(body?.email || '').trim().toLowerCase();
       const password = String(body?.password || '');
+      const rawBirthDate = String(body?.birthDate || body?.birth_date || '').trim();
+      const birthDate = /^\d{4}-\d{2}-\d{2}$/.test(rawBirthDate) ? rawBirthDate : null;
 
       if (username.length < 1 || username.length > 40) {
         return jsonRes({ ok: false, error: '名前は1〜40文字で入力してください' }, 400);
@@ -263,6 +265,9 @@ serve(async (req) => {
       }
       if (password.length < 4 || password.length > 100) {
         return jsonRes({ ok: false, error: 'パスワードは4文字以上で入力してください' }, 400);
+      }
+      if (rawBirthDate && !birthDate) {
+        return jsonRes({ ok: false, error: '生年月日を正しく入力してください' }, 400);
       }
 
       // 名前・メール重複確認（大文字小文字区別なし）
@@ -293,10 +298,12 @@ serve(async (req) => {
       }
 
       const passwordHash = await hashPassword(password);
-      const createRes = await sbFetch(supabaseUrl, serviceKey, 'app_users?select=id,username,email', {
+      const insertBody: Record<string, unknown> = { username, email, password_hash: passwordHash };
+      if (birthDate) insertBody.birth_date = birthDate;
+      const createRes = await sbFetch(supabaseUrl, serviceKey, 'app_users?select=id,username,email,birth_date', {
         method: 'POST',
         headers: { Prefer: 'return=representation' },
-        body: JSON.stringify({ username, email, password_hash: passwordHash })
+        body: JSON.stringify(insertBody)
       });
       if (!createRes.ok) {
         return jsonRes({ ok: false, error: 'アカウント登録に失敗しました' }, 500);
@@ -330,6 +337,7 @@ serve(async (req) => {
           id: user.id,
           username: user.username,
           email: user.email,
+          birthDate: user.birth_date || birthDate || null,
           isDeveloper: isDeveloperEmail(user.email)
         },
         folders,
@@ -348,7 +356,7 @@ serve(async (req) => {
       const lookupRes = await sbFetch(
         supabaseUrl,
         serviceKey,
-        `app_users?select=id,username,email,password_hash&or=(username.ilike.${encodeURIComponent(identifier)},email.ilike.${encodeURIComponent(identifier)})`
+        `app_users?select=id,username,email,birth_date,password_hash&or=(username.ilike.${encodeURIComponent(identifier)},email.ilike.${encodeURIComponent(identifier)})`
       );
       if (!lookupRes.ok) {
         return jsonRes({ ok: false, error: 'ログイン照会に失敗しました' }, 500);
@@ -378,6 +386,7 @@ serve(async (req) => {
           id: user.id,
           username: user.username,
           email: user.email,
+          birthDate: user.birth_date || null,
           isDeveloper: isDeveloperEmail(user.email)
         },
         folders,
@@ -402,6 +411,7 @@ serve(async (req) => {
           id: user.id,
           username: user.username,
           email: user.email,
+          birthDate: user.birth_date || null,
           isDeveloper: isDeveloperEmail(user.email)
         },
         folders,

@@ -5464,17 +5464,22 @@ window.YAEYAMA_SERVICES = (function () {
   function normalizeAuthUser(u) {
     if (!u) return null;
     const email = String(u.email || '').trim().toLowerCase();
+    const rawBirth = String(u.birthDate || u.birth_date || '').trim();
+    const birthDate = /^\d{4}-\d{2}-\d{2}$/.test(rawBirth) ? rawBirth : '';
     return {
       id: String(u.id || ''),
       username: String(u.username || ''),
       email,
+      birthDate,
       isDeveloper: Boolean(u.isDeveloper === true || isDeveloperEmail(email))
     };
   }
 
-  async function userRegister({ username, email, password }, settings = {}) {
+  async function userRegister({ username, email, birthDate, password }, settings = {}) {
     const cleanName = String(username || '').trim();
     const cleanEmail = String(email || '').trim().toLowerCase();
+    const rawBirth = String(birthDate || '').trim();
+    const cleanBirth = /^\d{4}-\d{2}-\d{2}$/.test(rawBirth) ? rawBirth : '';
     const cleanPw = String(password || '');
 
     if (cleanName.length < 1 || cleanName.length > 40) {
@@ -5482,6 +5487,9 @@ window.YAEYAMA_SERVICES = (function () {
     }
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return { ok: false, error: '有効なメールアドレスを入力してください（初期登録では必須です）' };
+    }
+    if (rawBirth && !cleanBirth) {
+      return { ok: false, error: '生年月日を正しく入力してください' };
     }
     if (cleanPw.length < 4 || cleanPw.length > 100) {
       return { ok: false, error: 'パスワードは4文字以上で入力してください' };
@@ -5492,11 +5500,12 @@ window.YAEYAMA_SERVICES = (function () {
       action: 'register',
       username: cleanName,
       email: cleanEmail,
+      birthDate: cleanBirth || undefined,
       password: cleanPw
     });
     if (!remote.unavailable) {
       if (remote.ok && remote.data?.user && remote.data?.token) {
-        const user = normalizeAuthUser(remote.data.user);
+        const user = normalizeAuthUser({ ...remote.data.user, birthDate: remote.data.user.birthDate || cleanBirth });
         const folders = sanitizeFavoriteFoldersList(remote.data.folders || []);
         saveLocalFoldersForUser(user.id, folders);
         const likeCounts = remote.data.likeCounts && typeof remote.data.likeCounts === 'object' ? remote.data.likeCounts : {};
@@ -5527,7 +5536,14 @@ window.YAEYAMA_SERVICES = (function () {
         ? crypto.randomUUID()
         : `local-u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const passwordHash = await hashPasswordClient(cleanPw);
-    const newUser = { id, username: cleanName, email: cleanEmail, passwordHash, createdAt: new Date().toISOString() };
+    const newUser = {
+      id,
+      username: cleanName,
+      email: cleanEmail,
+      birthDate: cleanBirth,
+      passwordHash,
+      createdAt: new Date().toISOString()
+    };
     users.push(newUser);
     saveLocalUsersDb(users);
 
@@ -5547,7 +5563,7 @@ window.YAEYAMA_SERVICES = (function () {
       ok: true,
       mode: 'local',
       token: `local:${id}`,
-      user: normalizeAuthUser({ id, username: cleanName, email: cleanEmail }),
+      user: normalizeAuthUser({ id, username: cleanName, email: cleanEmail, birthDate: cleanBirth }),
       folders: defaultFolders,
       likeCounts: localLikes.likeCounts,
       myLikedIds: localLikes.myLikedIds

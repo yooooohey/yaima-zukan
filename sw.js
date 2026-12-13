@@ -1,4 +1,4 @@
-const APP_VERSION = '7.5';
+const APP_VERSION = '7.6';
 const CACHE_NAME = `yaeyama-zukan-v${APP_VERSION}`;
 
 const CORE_ASSETS = [
@@ -10,6 +10,7 @@ const CORE_ASSETS = [
   './js/icons.js',
   './js/data.js',
   './js/i18n.js',
+  './js/ruby.js',
   './js/services.js',
   './js/app.js',
   './assets/icons/icon.svg',
