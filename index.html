@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v7.9</span>
+              <span class="version-badge" data-app-version>v8.0</span>
               <button type="button" id="ui-mode-pill-btn" class="ui-mode-pill hidden" title="表示モードを切り替え" aria-label="表示モード"></button>
               <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -290,13 +290,12 @@
           </div>
         </div>
 
-        <!-- Top Discovery Map Section (石垣島中心・全発見地点表示) -->
-        <section id="discovery-map-section" class="discovery-map-section" aria-label="石垣島・八重山 発見地点マップ">
+        <!-- Top Discovery Map Section (石垣島中心・全発見地点表示・実写レイヤー切替) -->
+        <section id="discovery-map-section" class="discovery-map-section" aria-label="発見地点マップ">
           <div class="discovery-map-header">
-            <div class="discovery-map-title-wrap">
-              <span aria-hidden="true">🗺️</span>
-              <h2 class="discovery-map-title">石垣島・八重山 発見地点マップ</h2>
-              <span id="discovery-map-pin-count" class="discovery-map-count">0地点</span>
+            <div class="map-layer-toggle" role="radiogroup" aria-label="地図レイヤー切替">
+              <button type="button" id="discovery-map-layer-std" class="map-layer-btn active" data-map-layer="standard" aria-pressed="true">🗺️ 地図</button>
+              <button type="button" id="discovery-map-layer-sat" class="map-layer-btn" data-map-layer="satellite" aria-pressed="false">🛰️ 実写</button>
             </div>
             <div class="discovery-map-actions">
               <a class="btn btn-sm" href="https://www.google.com/maps/@24.340,124.155,11z" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Googleマップ ↗</a>
@@ -334,7 +333,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v7.9</span>
+        <span class="version-badge" data-app-version>v8.0</span>
         <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -1553,7 +1552,7 @@
           <button type="button" class="mypage-tab active" data-mypage-tab="profile" role="tab" aria-selected="true">👤 プロフィール</button>
           <button type="button" class="mypage-tab" data-mypage-tab="favorites" role="tab" aria-selected="false">♥ お気に入り</button>
           <button type="button" class="mypage-tab" data-mypage-tab="likes" role="tab" aria-selected="false">👍 いいね</button>
-          <button type="button" class="mypage-tab" data-mypage-tab="comments" role="tab" aria-selected="false">💬 コメント</button>
+          <button type="button" class="mypage-tab" data-mypage-tab="comments" role="tab" aria-selected="false">📍 発見</button>
         </div>
 
         <!-- Tab 1: プロフィール・アチーブメント・名前/パスワード/サムネイル変更 -->
@@ -1760,6 +1759,10 @@
       </div>
       <div class="modal-body">
         <div class="map-picker-toolbar">
+          <div class="map-layer-toggle" role="radiogroup" aria-label="地図レイヤー切替">
+            <button type="button" id="map-picker-layer-std" class="map-layer-btn active" data-picker-layer="standard" aria-pressed="true">🗺️ 地図</button>
+            <button type="button" id="map-picker-layer-sat" class="map-layer-btn" data-picker-layer="satellite" aria-pressed="false">🛰️ 実写</button>
+          </div>
           <button type="button" id="map-picker-geolocate-btn" class="btn btn-sm">📡 現在地を取得</button>
           <a id="map-picker-gmaps-link" class="btn btn-sm" href="https://www.google.com/maps/@24.340,124.155,11z" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">🗺️ Googleマップで開く ↗</a>
         </div>

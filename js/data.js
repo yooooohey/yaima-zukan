@@ -5,7 +5,7 @@
 
 window.YAEYAMA_CONFIG = {
   appName: '八重山生き物図鑑',
-  version: '7.9',
+  version: '8.0',
   fixedPassword: '8800', // 変更不可・端末の初回起動時のみ要求
   developerEmails: ['yooooohey@gmail.com'],
   defaultTheme: 'light',

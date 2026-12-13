@@ -85,13 +85,17 @@
       lng: 124.155,
       hasPin: false,
       name: '',
+      layer: 'standard',
       leafletMap: null,
-      leafletMarker: null
+      leafletMarker: null,
+      tileLayer: null
     },
     discoveryMap: {
       collapsed: false,
+      layer: 'standard',
       leafletMap: null,
-      markersLayer: null
+      markersLayer: null,
+      tileLayer: null
     },
     myPage: {
       activeTab: 'profile',
@@ -3319,9 +3323,21 @@
     const unregistered = t('detailUnregistered');
     const sciName = (sp.scientificName || '').trim();
     const extLinks = sciName ? SERVICES.getExternalSpeciesSearchUrls(sciName, state.lang) : null;
-    const extLinksHtml = extLinks
+    const googleSearchQuery = (sp.name || sciName || '').trim();
+    const googleSearchUrl = googleSearchQuery
+      ? `https://www.google.com/search?q=${encodeURIComponent(googleSearchQuery)}`
+      : '';
+    const googleBtnHtml = googleSearchUrl
+      ? `<a class="detail-ext-link is-google" data-ext-link="google" href="${escapeHtml(googleSearchUrl)}" target="_blank" rel="noopener noreferrer" title="Googleで「${escapeHtml(googleSearchQuery)}」を検索" aria-label="Googleで${escapeHtml(googleSearchQuery)}を検索">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81z"/>
+            </svg>
+          </a>`
+      : '';
+    const extLinksHtml = extLinks || googleBtnHtml
       ? `
         <div class="detail-ext-links" data-ext-sci="${escapeHtml(sciName)}">
+          ${extLinks ? `
           <a class="detail-ext-link is-inat" data-ext-link="inat" href="${escapeHtml(extLinks.inatUrl)}" target="_blank" rel="noopener noreferrer" title="iNaturalistで「${escapeHtml(sciName)}」を開く" aria-label="iNaturalistで${escapeHtml(sciName)}を開く">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M3 16.8 9.2 12 4.6 5.2l7.7 4.4L18 4.5l-1.8 6.1 4.8 1.6-4.7 1.8c-1.3 3.2-4.6 5.5-8.4 5.5-1.8 0-3.5-.5-4.9-1.4v-1.3z"/>
@@ -3332,7 +3348,8 @@
               <path d="M3 6h3.2M10.4 6h3.2M17.8 6H21"/>
               <path d="M4.6 6l3.9 12.5L12 8.2l3.5 10.3L19.4 6"/>
             </svg>
-          </a>
+          </a>` : ''}
+          ${googleBtnHtml}
         </div>`
       : '';
 
@@ -3503,9 +3520,9 @@
         </form>` : ''}
       </section>
 
-      <!-- Comments -->
+      <!-- Discoveries (発見) -->
       <section class="detail-section">
-        <h4 class="detail-section-title"><span aria-hidden="true">💬 </span>${escapeHtml(t('detailComments', { n: comments.length }))}</h4>
+        <h4 class="detail-section-title"><span aria-hidden="true">📍 </span>${escapeHtml(t('detailComments', { n: comments.length }))}</h4>
         <div class="comment-list">${commentsHtml}</div>
         <form id="detail-comment-form" class="comment-form">
           <div class="comment-author-badge-row">
@@ -3514,7 +3531,6 @@
                 ? `<span aria-hidden="true">👤</span><span>投稿者: ${escapeHtml(state.userAuth.user.username)}</span>`
                 : `<span aria-hidden="true">🧭</span><span>投稿者: 探検家</span>`}
             </span>
-            <select id="comment-spot-select" class="select" aria-label="観察した島・エリア" style="max-width:180px;">${islandOpts}</select>
           </div>
           <div class="comment-location-row">
             <input type="text" id="comment-location-input" class="input" placeholder="発見地点（例: 川平湾の浅瀬、米原海岸）" maxlength="60" value="${escapeHtml(state.commentDraft.locationName || '')}" />
@@ -3525,7 +3541,7 @@
               ? `<span class="comment-location-chip"><span>📍 ${state.commentDraft.lat.toFixed(4)}, ${state.commentDraft.lng.toFixed(4)}</span><button type="button" id="comment-clear-coords-btn" title="地点座標をクリア" aria-label="地点座標をクリア">✕</button></span>`
               : ''
           }</div>
-          <textarea id="comment-text-input" class="textarea" placeholder="見つけた場所・日時・行動などの観察メモやコメントを記入..." required></textarea>
+          <textarea id="comment-text-input" class="textarea" placeholder="見つけた場所・日時・様子などの発見メモを記入..." required></textarea>
           <div id="comment-draft-media-list" class="comment-draft-media-list">${
             (state.commentDraft.media || [])
               .map(
@@ -3542,7 +3558,7 @@
               📷 写真・動画を添付
               <input type="file" id="comment-media-input" accept="image/*,video/*" multiple class="sr-only" />
             </label>
-            <button type="submit" id="comment-submit-btn" class="btn btn-primary btn-sm">観察メモを投稿</button>
+            <button type="submit" id="comment-submit-btn" class="btn btn-primary btn-sm">発見を投稿</button>
           </div>
         </form>
       </section>
@@ -3861,7 +3877,6 @@
     body.querySelector('#detail-comment-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const author = state.userAuth.user?.username ? state.userAuth.user.username : '探検家';
-      const spot = body.querySelector('#comment-spot-select')?.value || '';
       const locationName = (body.querySelector('#comment-location-input')?.value || state.commentDraft.locationName || '').trim();
       const text = body.querySelector('#comment-text-input')?.value.trim() || '';
       if (!text) return;
@@ -3875,7 +3890,7 @@
         author,
         authorId: state.userAuth.user?.id || '',
         authorAvatar: state.userAuth.user?.avatarUrl || '',
-        spot,
+        spot: '',
         locationName,
         lat,
         lng,
@@ -3890,7 +3905,7 @@
       renderSpeciesGrid();
       renderDiscoveryMap();
       renderDiscovererRanking();
-      showToast('観察メモを投稿しました');
+      showToast('発見を投稿しました');
     });
     body.querySelectorAll('[data-del-comment]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -3901,7 +3916,7 @@
         renderSpeciesGrid();
         renderDiscoveryMap();
         renderDiscovererRanking();
-        showToast('コメントを削除しました');
+        showToast('発見を削除しました');
       });
     });
 
@@ -11315,41 +11330,77 @@
     return pins;
   }
 
+  function createLeafletTileLayer(layerType = 'standard') {
+    if (!window.L) return null;
+    if (layerType === 'satellite') {
+      return window.L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {
+          attribution: 'Tiles &copy; Esri',
+          maxZoom: 19
+        }
+      );
+    }
+    return window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
+      maxZoom: 19
+    });
+  }
+
+  function applyLeafletLayer(mapObj, stateHolder, layerType) {
+    if (!mapObj || !window.L) return;
+    if (stateHolder.tileLayer) {
+      mapObj.removeLayer(stateHolder.tileLayer);
+    }
+    const nextLayer = createLeafletTileLayer(layerType);
+    if (nextLayer) {
+      nextLayer.addTo(mapObj);
+      stateHolder.tileLayer = nextLayer;
+    }
+  }
+
   function renderDiscoverySvgMap(canvasEl, pins) {
     const { minLat, maxLat, minLng, maxLng } = YAEYAMA_MAP_BOUNDS;
     const toX = (lng) => ((lng - minLng) / (maxLng - minLng)) * 600;
-    const toY = (lat) => ((maxLat - lat) / (maxLat - minLat)) * 230;
+    const toY = (lat) => ((maxLat - lat) / (maxLat - minLat)) * 690;
+    const isSat = state.discoveryMap.layer === 'satellite';
+    const oceanTop = isSat ? '#0c4a6e' : '#bae6fd';
+    const oceanBot = isSat ? '#082f49' : '#7dd3fc';
+    const landFill = isSat ? '#166534' : '#34d399';
+    const landStroke = isSat ? '#14532d' : '#047857';
+    const labelColor = isSat ? '#f8fafc' : '#0f172a';
+    const pinLabelColor = isSat ? '#fecdd3' : '#881337';
     const islands = [
-      { name: '与那国島', lat: 24.468, lng: 123.004, r: 10 },
-      { name: '西表島', lat: 24.335, lng: 123.818, r: 22 },
-      { name: '波照間島', lat: 24.060, lng: 123.778, r: 9 },
-      { name: '小浜島', lat: 24.342, lng: 123.979, r: 8 },
-      { name: '黒島', lat: 24.237, lng: 124.012, r: 8 },
-      { name: '竹富島', lat: 24.328, lng: 124.088, r: 7 },
-      { name: '石垣島（中心）', lat: 24.406, lng: 124.175, r: 21 }
+      { name: '与那国島', lat: 24.468, lng: 123.004, r: 16 },
+      { name: '西表島', lat: 24.335, lng: 123.818, r: 34 },
+      { name: '波照間島', lat: 24.060, lng: 123.778, r: 14 },
+      { name: '小浜島', lat: 24.342, lng: 123.979, r: 12 },
+      { name: '黒島', lat: 24.237, lng: 124.012, r: 12 },
+      { name: '竹富島', lat: 24.328, lng: 124.088, r: 10 },
+      { name: '石垣島（中心）', lat: 24.406, lng: 124.175, r: 32 }
     ];
 
     const pinsHtml = pins
-      .map((p, idx) => {
-        const px = Math.max(10, Math.min(590, toX(p.lng)));
-        const py = Math.max(10, Math.min(220, toY(p.lat)));
-        return `<g class="discovery-svg-pin" data-discovery-pin-sp="${escapeHtml(p.speciesId)}" style="cursor:pointer;"><title>${escapeHtml(p.speciesName)}（${escapeHtml(p.locationName)} / ${escapeHtml(p.author)}）</title><circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="7" fill="#e11d48" stroke="#fff" stroke-width="2"/><text x="${px.toFixed(1)}" y="${(py - 10).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="#881337">${escapeHtml(p.speciesName.slice(0, 8))}</text></g>`;
+      .map((p) => {
+        const px = Math.max(12, Math.min(588, toX(p.lng)));
+        const py = Math.max(14, Math.min(676, toY(p.lat)));
+        return `<g class="discovery-svg-pin" data-discovery-pin-sp="${escapeHtml(p.speciesId)}" style="cursor:pointer;"><title>${escapeHtml(p.speciesName)}（${escapeHtml(p.locationName)} / ${escapeHtml(p.author)}）</title><circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="8" fill="#e11d48" stroke="#fff" stroke-width="2.2"/><text x="${px.toFixed(1)}" y="${(py - 12).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="${pinLabelColor}">${escapeHtml(p.speciesName.slice(0, 8))}</text></g>`;
       })
       .join('');
 
     canvasEl.innerHTML = `
-      <svg class="yaeyama-svg-map" viewBox="0 0 600 230" preserveAspectRatio="xMidYMid slice" role="img" aria-label="石垣島中心・八重山発見地点マップ">
+      <svg class="yaeyama-svg-map" viewBox="0 0 600 690" preserveAspectRatio="xMidYMid slice" role="img" aria-label="石垣島中心・八重山発見地点マップ">
         <defs>
           <linearGradient id="ymMainOcean" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#bae6fd"/>
-            <stop offset="100%" stop-color="#7dd3fc"/>
+            <stop offset="0%" stop-color="${oceanTop}"/>
+            <stop offset="100%" stop-color="${oceanBot}"/>
           </linearGradient>
         </defs>
-        <rect width="600" height="230" fill="url(#ymMainOcean)"/>
+        <rect width="600" height="690" fill="url(#ymMainOcean)"/>
         ${islands
           .map(
             (isl) =>
-              `<g><circle cx="${toX(isl.lng).toFixed(1)}" cy="${toY(isl.lat).toFixed(1)}" r="${isl.r}" fill="#34d399" stroke="#047857" stroke-width="1.5" opacity="0.88"/><text x="${toX(isl.lng).toFixed(1)}" y="${(toY(isl.lat) + isl.r + 12).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">${isl.name}</text></g>`
+              `<g><circle cx="${toX(isl.lng).toFixed(1)}" cy="${toY(isl.lat).toFixed(1)}" r="${isl.r}" fill="${landFill}" stroke="${landStroke}" stroke-width="2" opacity="0.9"/><text x="${toX(isl.lng).toFixed(1)}" y="${(toY(isl.lat) + isl.r + 16).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="${labelColor}">${isl.name}</text></g>`
           )
           .join('')}
         ${pinsHtml}
@@ -11366,12 +11417,9 @@
   function renderDiscoveryMap() {
     const section = document.getElementById('discovery-map-section');
     const canvasEl = document.getElementById('discovery-map-canvas');
-    const countEl = document.getElementById('discovery-map-pin-count');
     if (!section || !canvasEl) return;
 
     const pins = collectAllDiscoveryPins();
-    if (countEl) countEl.textContent = `${pins.length}地点`;
-
     if (state.discoveryMap.collapsed) return;
 
     if (!state.discoveryMap.leafletMap) {
@@ -11384,10 +11432,7 @@
         canvasEl.innerHTML = '';
         // 石垣島中心 (24.340, 124.155)
         const map = window.L.map(canvasEl).setView([24.34, 124.155], 11);
-        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          attribution: '&copy; OpenStreetMap',
-          maxZoom: 19
-        }).addTo(map);
+        applyLeafletLayer(map, state.discoveryMap, state.discoveryMap.layer);
         state.discoveryMap.leafletMap = map;
         state.discoveryMap.markersLayer = window.L.layerGroup().addTo(map);
       }
@@ -11608,7 +11653,7 @@
         });
       });
       if (myComments.length === 0) {
-        commentsEl.innerHTML = '<p class="auth-note">まだ投稿したコメント・観察メモがありません。</p>';
+        commentsEl.innerHTML = '<p class="auth-note">まだ投稿した発見はありません。</p>';
       } else {
         commentsEl.innerHTML = myComments
           .map(({ sp, c }) => {
@@ -11643,7 +11688,7 @@
             renderDiscoveryMap();
             renderDiscovererRanking();
             renderSpeciesGrid();
-            showToast('コメントを削除しました');
+            showToast('発見を削除しました');
           });
         });
       }
@@ -12773,19 +12818,26 @@
         })()
       : '';
 
+    const isSat = state.mapPicker.layer === 'satellite';
+    const oceanTop = isSat ? '#082f49' : '#bae6fd';
+    const oceanBot = isSat ? '#0c4a6e' : '#7dd3fc';
+    const islandFill = isSat ? '#166534' : '#34d399';
+    const islandStroke = isSat ? '#4ade80' : '#047857';
+    const labelColor = isSat ? '#f8fafc' : '#0f172a';
+
     canvasEl.innerHTML = `
       <svg class="yaeyama-svg-map" viewBox="0 0 400 220" preserveAspectRatio="none" role="img" aria-label="八重山諸島マップ（タップして場所を指定）">
         <defs>
           <linearGradient id="ymOcean" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#bae6fd"/>
-            <stop offset="100%" stop-color="#7dd3fc"/>
+            <stop offset="0%" stop-color="${oceanTop}"/>
+            <stop offset="100%" stop-color="${oceanBot}"/>
           </linearGradient>
         </defs>
         <rect width="400" height="220" fill="url(#ymOcean)"/>
         ${islands
           .map(
             (isl) =>
-              `<g><circle cx="${toX(isl.lng).toFixed(1)}" cy="${toY(isl.lat).toFixed(1)}" r="${isl.r}" fill="#34d399" stroke="#047857" stroke-width="1.5" opacity="0.88"/><text x="${toX(isl.lng).toFixed(1)}" y="${(toY(isl.lat) + isl.r + 11).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f172a">${isl.name}</text></g>`
+              `<g><circle cx="${toX(isl.lng).toFixed(1)}" cy="${toY(isl.lat).toFixed(1)}" r="${isl.r}" fill="${islandFill}" stroke="${islandStroke}" stroke-width="1.5" opacity="0.88"/><text x="${toX(isl.lng).toFixed(1)}" y="${(toY(isl.lat) + isl.r + 11).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${labelColor}">${isl.name}</text></g>`
           )
           .join('')}
         ${pinHtml}
@@ -12877,10 +12929,7 @@
     if (!state.mapPicker.leafletMap) {
       canvasEl.innerHTML = '';
       const map = window.L.map(canvasEl).setView([state.mapPicker.lat, state.mapPicker.lng], state.mapPicker.hasPin ? 14 : 10);
-      window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap',
-        maxZoom: 19
-      }).addTo(map);
+      applyLeafletLayer(map, state.mapPicker, state.mapPicker.layer);
       map.on('click', (ev) => {
         setMapPickerPoint(ev.latlng.lat, ev.latlng.lng);
       });
@@ -12890,6 +12939,7 @@
         state.mapPicker.leafletMarker = window.L.marker([state.mapPicker.lat, state.mapPicker.lng]).addTo(map);
       }
     } else {
+      applyLeafletLayer(state.mapPicker.leafletMap, state.mapPicker, state.mapPicker.layer);
       setTimeout(() => {
         state.mapPicker.leafletMap?.invalidateSize();
       }, 60);
@@ -13018,6 +13068,41 @@
         renderDiscoveryMap();
         setTimeout(() => state.discoveryMap.leafletMap?.invalidateSize(), 60);
       }
+    });
+
+    document.querySelectorAll('[data-map-layer]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const layer = btn.dataset.mapLayer === 'satellite' ? 'satellite' : 'standard';
+        state.discoveryMap.layer = layer;
+        document.querySelectorAll('[data-map-layer]').forEach((b) => {
+          const isAct = b.dataset.mapLayer === layer;
+          b.classList.toggle('active', isAct);
+          b.setAttribute('aria-pressed', String(isAct));
+        });
+        if (state.discoveryMap.leafletMap) {
+          applyLeafletLayer(state.discoveryMap.leafletMap, state.discoveryMap, layer);
+        } else {
+          renderDiscoveryMap();
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-picker-layer]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const layer = btn.dataset.pickerLayer === 'satellite' ? 'satellite' : 'standard';
+        state.mapPicker.layer = layer;
+        document.querySelectorAll('[data-picker-layer]').forEach((b) => {
+          const isAct = b.dataset.pickerLayer === layer;
+          b.classList.toggle('active', isAct);
+          b.setAttribute('aria-pressed', String(isAct));
+        });
+        if (state.mapPicker.leafletMap) {
+          applyLeafletLayer(state.mapPicker.leafletMap, state.mapPicker, layer);
+        } else {
+          const canvasEl = document.getElementById('map-picker-canvas');
+          if (canvasEl) renderFallbackYaeyamaSvgMap(canvasEl);
+        }
+      });
     });
   }
 
