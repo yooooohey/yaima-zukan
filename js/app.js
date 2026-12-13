@@ -69,10 +69,25 @@
     justSwipedUntil: 0,
     initialLoading: false,
     deviceVerified: false,
-    adminMode: false, // Default: Public Read-Only Mode (true only on owner's authorized device)
-    uiMode: 'viewer', // 'developer' | 'identifier' | 'viewer' | 'elementary'
+    adminMode: false, // Default: Explorer Mode (true only on owner/identifier authorized device)
+    uiMode: 'explorer', // 'developer' | 'identifier' | 'explorer' | 'elementary'
     elementaryGrade: 3, // 1..6 (default: 小学3年生まで漢字、小4以上ルビ)
     elementaryRuby: true,
+    commentDraft: {
+      locationName: '',
+      lat: null,
+      lng: null,
+      mapUrl: '',
+      media: []
+    },
+    mapPicker: {
+      lat: 24.34,
+      lng: 124.155,
+      hasPin: false,
+      name: '',
+      leafletMap: null,
+      leafletMarker: null
+    },
     unlocked: true,
     pinBuffer: '',
     userAuth: {
@@ -1049,12 +1064,13 @@
       state.adminMode = Boolean(state.deviceVerified && (state.settings.supabaseUrl || state.settings.driveUploadUrl));
     }
 
-    const savedUiMode = safeStorageGet(KEYS.uiMode, '');
-    if (['developer', 'identifier', 'viewer', 'elementary'].includes(savedUiMode)) {
+    const rawUiMode = safeStorageGet(KEYS.uiMode, '');
+    const savedUiMode = rawUiMode === 'viewer' ? 'explorer' : rawUiMode;
+    if (['developer', 'identifier', 'explorer', 'elementary'].includes(savedUiMode)) {
       state.uiMode = savedUiMode;
       state.adminMode = savedUiMode === 'developer' || savedUiMode === 'identifier';
     } else {
-      state.uiMode = state.adminMode ? 'developer' : 'viewer';
+      state.uiMode = state.adminMode ? 'developer' : 'explorer';
     }
 
     const savedGrade = Number.parseInt(safeStorageGet(KEYS.elementaryGrade, '3'), 10);
@@ -1193,7 +1209,7 @@
       if (isDev && state.uiMode !== 'developer') {
         const meta = {
           identifier: { icon: '🔬', label: '同定者モード', cls: 'is-identifier' },
-          viewer: { icon: '👀', label: '閲覧者モード', cls: '' },
+          explorer: { icon: '🧭', label: '探検者モード', cls: '' },
           elementary: { icon: '🎒', label: `小${getEffectiveRubyGrade()}モード`, cls: 'is-elementary' }
         }[state.uiMode];
         if (meta) {
@@ -1214,7 +1230,8 @@
   }
 
   function setUiMode(mode, { persist = true, announce = true, rerender = true } = {}) {
-    const valid = ['developer', 'identifier', 'viewer', 'elementary'].includes(mode) ? mode : 'viewer';
+    const normalized = mode === 'viewer' ? 'explorer' : mode;
+    const valid = ['developer', 'identifier', 'explorer', 'elementary'].includes(normalized) ? normalized : 'explorer';
     state.uiMode = valid;
     state.adminMode = valid === 'developer' || valid === 'identifier';
     if (persist) {
@@ -1235,7 +1252,7 @@
       const labels = {
         developer: '🛠️ 開発者モードに切り替えました',
         identifier: '🔬 同定者モードに切り替えました',
-        viewer: '👀 閲覧者モードに切り替えました',
+        explorer: '🧭 探検者モードに切り替えました',
         elementary: `🎒 小学生モード（小学${getEffectiveRubyGrade()}年生向け）に切り替えました`
       };
       showToast(labels[valid] || '表示モードを切り替えました');
@@ -1244,8 +1261,9 @@
 
   function applyDeveloperAccountMode(user, { explicitLogin = false } = {}) {
     if (isDeveloperUser(user)) {
-      const savedUi = safeStorageGet(KEYS.uiMode, '');
-      const targetMode = ['developer', 'identifier', 'viewer', 'elementary'].includes(savedUi) ? savedUi : 'developer';
+      const rawSaved = safeStorageGet(KEYS.uiMode, '');
+      const savedUi = rawSaved === 'viewer' ? 'explorer' : rawSaved;
+      const targetMode = ['developer', 'identifier', 'explorer', 'elementary'].includes(savedUi) ? savedUi : 'developer';
       state.deviceVerified = true;
       safeStorageSet(KEYS.deviceVerified, 'true');
       safeStorageSet(KEYS.adminByUser, 'true');
@@ -1277,9 +1295,9 @@
       safeStorageSet(KEYS.uiMode, 'elementary');
       safeStorageSet(KEYS.adminMode, 'false');
     } else if (explicitLogin || state.uiMode === 'elementary') {
-      state.uiMode = 'viewer';
+      state.uiMode = 'explorer';
       state.adminMode = false;
-      safeStorageSet(KEYS.uiMode, 'viewer');
+      safeStorageSet(KEYS.uiMode, 'explorer');
       safeStorageSet(KEYS.adminMode, 'false');
     }
     return false;
@@ -1287,7 +1305,7 @@
 
   function applyAdminModeUI() {
     document.body.dataset.admin = state.adminMode ? 'true' : 'false';
-    document.body.dataset.uiMode = state.uiMode || (state.adminMode ? 'developer' : 'viewer');
+    document.body.dataset.uiMode = state.uiMode || (state.adminMode ? 'developer' : 'explorer');
     const badge = document.getElementById('admin-mode-badge');
     const guestPanel = document.getElementById('admin-guest-panel');
     const activePanel = document.getElementById('admin-active-panel');
@@ -1298,9 +1316,9 @@
         developer: hasDb ? '開発者モード（編集・同期ON）' : '開発者モード（編集ON）',
         identifier: '同定者モード（分類・編集ON）',
         elementary: `小学生モード（小${getEffectiveRubyGrade()}）`,
-        viewer: '閲覧専用モード'
+        explorer: '探検者モード'
       };
-      badge.textContent = modeTexts[state.uiMode] || '閲覧専用モード';
+      badge.textContent = modeTexts[state.uiMode] || '探検者モード';
       badge.classList.toggle('is-admin', state.adminMode);
     }
     if (devLoginBtn) {
@@ -3113,6 +3131,9 @@
   function openDetailModal(speciesId, options = {}) {
     const sp = state.species.find((s) => s.id === speciesId);
     if (!sp) return;
+    if (state.activeSpeciesId !== sp.id) {
+      state.commentDraft = { locationName: '', lat: null, lng: null, mapUrl: '', media: [] };
+    }
     state.activeSpeciesId = sp.id;
     // Start on thumbnail media item
     const thumbIdx = (sp.media || []).findIndex((m) => m.type === 'image' && m.isThumbnail);
@@ -3240,20 +3261,35 @@
     const comments = sp.comments || [];
     const commentsHtml = comments.length > 0
       ? comments
-          .map(
-            (c) => `
+          .map((c) => {
+            const hasCoords = typeof c.lat === 'number' && typeof c.lng === 'number';
+            const mapHref = c.mapUrl || (hasCoords ? `https://www.google.com/maps?q=${c.lat},${c.lng}` : '');
+            const locText = c.locationName || (hasCoords ? `${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}` : '');
+            const cMedia = Array.isArray(c.media) ? c.media.filter((m) => m && m.src) : [];
+            const cMediaHtml = cMedia.length > 0
+              ? `<div class="comment-media-grid">${cMedia
+                  .map((m, idx) =>
+                    m.type === 'video'
+                      ? `<div class="comment-media-thumb"><video src="${escapeHtml(m.src)}" controls playsinline preload="metadata"></video></div>`
+                      : `<button type="button" class="comment-media-thumb" data-comment-img="${escapeHtml(c.id)}" data-comment-img-idx="${idx}" title="写真を拡大"><img src="${escapeHtml(m.src)}" alt="観察写真" loading="lazy" /></button>`
+                  )
+                  .join('')}</div>`
+              : '';
+            return `
             <div class="comment-item">
               <div class="comment-meta">
                 <div>
-                  <span class="comment-author">${escapeHtml(c.author)}</span>
-                  ${c.spot ? ` ・ <span>📍 ${escapeHtml(c.spot)}</span>` : ''}
-                  ・ <span>${escapeHtml(c.createdAt)}</span>
+                  <span class="comment-author">${escapeHtml(c.author || '探検家')}</span>
+                  ${c.spot ? ` ・ <span>🏝️ ${escapeHtml(c.spot)}</span>` : ''}
+                  ・ <span>${escapeHtml(c.createdAt || '')}</span>
                 </div>
                 ${isAdmin ? `<button type="button" class="btn btn-sm" style="padding:2px 7px;font-size:0.72rem;" data-del-comment="${escapeHtml(c.id)}">${escapeHtml(t('detailDelete'))}</button>` : ''}
               </div>
+              ${locText || mapHref ? `<div>${mapHref ? `<a class="comment-location-link" href="${escapeHtml(mapHref)}" target="_blank" rel="noopener noreferrer">📍 ${escapeHtml(locText || 'Googleマップで見る')} ↗</a>` : `<span class="comment-location-link">📍 ${escapeHtml(locText)}</span>`}</div>` : ''}
               <p class="comment-body">${escapeHtml(c.text)}</p>
-            </div>`
-          )
+              ${cMediaHtml}
+            </div>`;
+          })
           .join('')
       : `<p class="detail-text" style="font-size:0.84rem;color:var(--text-muted);">${escapeHtml(t('detailNoComments'))}</p>`;
 
@@ -3458,19 +3494,46 @@
 
       <!-- Comments -->
       <section class="detail-section">
-        <h4 class="detail-section-title">${escapeHtml(t('detailComments', { n: comments.length }))}</h4>
+        <h4 class="detail-section-title"><span aria-hidden="true">💬 </span>${escapeHtml(t('detailComments', { n: comments.length }))}</h4>
         <div class="comment-list">${commentsHtml}</div>
-        ${isAdmin ? `
         <form id="detail-comment-form" class="comment-form">
-          <div class="comment-form-row">
-            <input type="text" id="comment-author-input" class="input" placeholder="名前（省略可: 観察者）" maxlength="30" />
-            <select id="comment-spot-select" class="select" aria-label="観察した島・エリア">${islandOpts}</select>
+          <div class="comment-author-badge-row">
+            <span class="comment-author-pill">
+              ${state.userAuth.user
+                ? `<span aria-hidden="true">👤</span><span>投稿者: ${escapeHtml(state.userAuth.user.username)}</span>`
+                : `<span aria-hidden="true">🧭</span><span>投稿者: 探検家</span>`}
+            </span>
+            <select id="comment-spot-select" class="select" aria-label="観察した島・エリア" style="max-width:180px;">${islandOpts}</select>
           </div>
+          <div class="comment-location-row">
+            <input type="text" id="comment-location-input" class="input" placeholder="発見地点（例: 川平湾の浅瀬、米原海岸）" maxlength="60" value="${escapeHtml(state.commentDraft.locationName || '')}" />
+            <button type="button" id="comment-pick-map-btn" class="btn btn-sm" style="white-space:nowrap;">📍 Googleマップで特定</button>
+          </div>
+          <div id="comment-location-chip-wrap">${
+            typeof state.commentDraft.lat === 'number' && typeof state.commentDraft.lng === 'number'
+              ? `<span class="comment-location-chip"><span>📍 ${state.commentDraft.lat.toFixed(4)}, ${state.commentDraft.lng.toFixed(4)}</span><button type="button" id="comment-clear-coords-btn" title="地点座標をクリア" aria-label="地点座標をクリア">✕</button></span>`
+              : ''
+          }</div>
           <textarea id="comment-text-input" class="textarea" placeholder="見つけた場所・日時・行動などの観察メモやコメントを記入..." required></textarea>
-          <div style="display:flex;justify-content:flex-end;">
-            <button type="submit" class="btn btn-primary btn-sm">コメントを投稿</button>
+          <div id="comment-draft-media-list" class="comment-draft-media-list">${
+            (state.commentDraft.media || [])
+              .map(
+                (m, idx) => `
+              <div class="comment-draft-media-item">
+                ${m.type === 'video' ? `<video src="${escapeHtml(m.src)}" muted playsinline></video>` : `<img src="${escapeHtml(m.src)}" alt="" />`}
+                <button type="button" class="comment-draft-media-remove" data-remove-comment-media="${idx}" aria-label="添付を削除">✕</button>
+              </div>`
+              )
+              .join('')
+          }</div>
+          <div class="comment-form-actions-bar">
+            <label class="btn btn-sm" style="margin:0;cursor:pointer;">
+              📷 写真・動画を添付
+              <input type="file" id="comment-media-input" accept="image/*,video/*" multiple class="sr-only" />
+            </label>
+            <button type="submit" id="comment-submit-btn" class="btn btn-primary btn-sm">観察メモを投稿</button>
           </div>
-        </form>` : ''}
+        </form>
       </section>
     `;
 
@@ -3704,19 +3767,115 @@
       }
     });
 
-    // Comments post / delete
+    // Comment photo lightbox
+    body.querySelectorAll('[data-comment-img]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cid = btn.dataset.commentImg;
+        const targetComment = (sp.comments || []).find((c) => c.id === cid);
+        const imgs = (targetComment?.media || []).filter((m) => m && m.type !== 'video' && m.src);
+        if (imgs.length === 0) return;
+        const startIdx = Math.max(0, Number(btn.dataset.commentImgIdx || 0));
+        openImageLightbox(
+          imgs.map((m) => ({ src: m.src, alt: '観察写真', caption: targetComment.locationName || targetComment.spot || '' })),
+          Math.min(startIdx, imgs.length - 1)
+        );
+      });
+    });
+
+    // Comments post / media / map picker / delete
+    body.querySelector('#comment-location-input')?.addEventListener('input', (e) => {
+      state.commentDraft.locationName = e.target.value || '';
+    });
+    body.querySelector('#comment-pick-map-btn')?.addEventListener('click', () => {
+      openMapPickerModal();
+    });
+    body.querySelector('#comment-clear-coords-btn')?.addEventListener('click', () => {
+      state.commentDraft.lat = null;
+      state.commentDraft.lng = null;
+      state.commentDraft.mapUrl = '';
+      const wrap = body.querySelector('#comment-location-chip-wrap');
+      if (wrap) wrap.innerHTML = '';
+    });
+    body.querySelectorAll('[data-remove-comment-media]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.removeCommentMedia);
+        if (!Number.isFinite(idx)) return;
+        state.commentDraft.media.splice(idx, 1);
+        const listEl = body.querySelector('#comment-draft-media-list');
+        if (listEl) {
+          listEl.innerHTML = state.commentDraft.media
+            .map(
+              (m, i) => `
+              <div class="comment-draft-media-item">
+                ${m.type === 'video' ? `<video src="${escapeHtml(m.src)}" muted playsinline></video>` : `<img src="${escapeHtml(m.src)}" alt="" />`}
+                <button type="button" class="comment-draft-media-remove" data-remove-comment-media="${i}" aria-label="添付を削除">✕</button>
+              </div>`
+            )
+            .join('');
+          listEl.querySelectorAll('[data-remove-comment-media]').forEach((b) => {
+            b.addEventListener('click', () => {
+              const i2 = Number(b.dataset.removeCommentMedia);
+              state.commentDraft.media.splice(i2, 1);
+              renderDetailModal(sp);
+            });
+          });
+        }
+      });
+    });
+    body.querySelector('#comment-media-input')?.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+      const prevText = body.querySelector('#comment-text-input')?.value || '';
+      const prevSpot = body.querySelector('#comment-spot-select')?.value || '';
+      for (const file of files.slice(0, 4)) {
+        try {
+          const uploaded = await SERVICES.uploadMediaFile(file, state.settings, formatNow());
+          if (uploaded?.src) {
+            state.commentDraft.media.push({
+              id: uploaded.id || `cm-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              type: uploaded.type === 'video' || String(file.type || '').startsWith('video/') ? 'video' : 'image',
+              src: uploaded.src
+            });
+          }
+        } catch {
+          showToast('一部の添付ファイルを読み込めませんでした');
+        }
+      }
+      renderDetailModal(sp);
+      const nextTextEl = body.querySelector('#comment-text-input');
+      const nextSpotEl = body.querySelector('#comment-spot-select');
+      if (nextTextEl && prevText) nextTextEl.value = prevText;
+      if (nextSpotEl && prevSpot) nextSpotEl.value = prevSpot;
+    });
     body.querySelector('#detail-comment-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const author = body.querySelector('#comment-author-input').value.trim() || '観察者';
-      const spot = body.querySelector('#comment-spot-select').value;
-      const text = body.querySelector('#comment-text-input').value.trim();
+      const author = state.userAuth.user?.username ? state.userAuth.user.username : '探検家';
+      const spot = body.querySelector('#comment-spot-select')?.value || '';
+      const locationName = (body.querySelector('#comment-location-input')?.value || state.commentDraft.locationName || '').trim();
+      const text = body.querySelector('#comment-text-input')?.value.trim() || '';
       if (!text) return;
+      const lat = typeof state.commentDraft.lat === 'number' ? state.commentDraft.lat : null;
+      const lng = typeof state.commentDraft.lng === 'number' ? state.commentDraft.lng : null;
+      const mapUrl = state.commentDraft.mapUrl || (lat !== null && lng !== null ? `https://www.google.com/maps?q=${lat},${lng}` : '');
+      const media = Array.isArray(state.commentDraft.media) ? [...state.commentDraft.media] : [];
       sp.comments = sp.comments || [];
-      sp.comments.unshift({ id: 'c-' + Date.now(), author, spot, createdAt: formatNow(), text });
+      sp.comments.unshift({
+        id: 'c-' + Date.now(),
+        author,
+        spot,
+        locationName,
+        lat,
+        lng,
+        mapUrl,
+        media,
+        createdAt: formatNow(),
+        text
+      });
+      state.commentDraft = { locationName: '', lat: null, lng: null, mapUrl: '', media: [] };
       persistSpecies({ type: 'upsert', species: sp });
       renderDetailModal(sp);
       renderSpeciesGrid();
-      showToast('コメントを投稿しました');
+      showToast('観察メモを投稿しました');
     });
     body.querySelectorAll('[data-del-comment]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -5749,12 +5908,10 @@
       showToast('公開用 catalog.json を書き出しました（data/catalog.json へ配置して公開できます）');
     });
 
-    // Developer Mode: Switch back to Public Read-Only Mode
+    // Developer Mode: Switch back to Explorer Mode
     document.getElementById('admin-logout-btn')?.addEventListener('click', () => {
-      state.adminMode = false;
-      safeStorageSet(KEYS.adminMode, 'false');
-      applyAdminModeUI();
-      showToast('閲覧専用モードに切り替えました');
+      setUiMode('explorer', { announce: false });
+      showToast('🧭 探検者モードに切り替えました');
     });
 
     // Developer Mode: Clear saved connection settings from this browser (2-step armed)
@@ -9854,6 +10011,7 @@
         return;
       }
 
+      const mapPickerEl = document.getElementById('map-picker-modal');
       const badgeAssignEl = document.getElementById('badge-assign-modal');
       const badgeMgrEl = document.getElementById('badge-manager-modal');
       const favAssignEl = document.getElementById('fav-assign-modal');
@@ -9871,6 +10029,7 @@
       const detailIsTopmost =
         detailEl &&
         !detailEl.classList.contains('hidden') &&
+        (!mapPickerEl || mapPickerEl.classList.contains('hidden')) &&
         (!badgeAssignEl || badgeAssignEl.classList.contains('hidden')) &&
         (!badgeMgrEl || badgeMgrEl.classList.contains('hidden')) &&
         (!favAssignEl || favAssignEl.classList.contains('hidden')) &&
@@ -9894,7 +10053,9 @@
       }
 
       if (e.key !== 'Escape') return;
-      if (badgeAssignEl && !badgeAssignEl.classList.contains('hidden')) {
+      if (mapPickerEl && !mapPickerEl.classList.contains('hidden')) {
+        closeMapPickerModal();
+      } else if (badgeAssignEl && !badgeAssignEl.classList.contains('hidden')) {
         closeBadgeAssignModal();
       } else if (badgeMgrEl && !badgeMgrEl.classList.contains('hidden')) {
         closeBadgeManagerModal();
@@ -10332,7 +10493,7 @@
     }
 
     let applied = false;
-    const applyCatalogPayload = (list, meta = {}, statusText = '公開図鑑（閲覧モード）', statusTone = 'idle') => {
+    const applyCatalogPayload = (list, meta = {}, statusText = '公開図鑑（探検モード）', statusTone = 'idle') => {
       if (!Array.isArray(list) || list.length === 0) return false;
       state.initialLoading = false;
       if (meta.commonCategories && typeof meta.commonCategories === 'object') {
@@ -10390,13 +10551,13 @@
       try {
         const res = await fetch('./data/catalog.json', { cache: 'no-cache' });
         if (!res.ok) {
-          setSyncStatus('公開図鑑（閲覧モード）', 'idle');
+          setSyncStatus('公開図鑑（探検モード）', 'idle');
           return;
         }
         const parsed = await res.json();
         const list = Array.isArray(parsed) ? parsed : parsed?.species;
-        if (!applyCatalogPayload(list, parsed && typeof parsed === 'object' ? parsed : {}, '公開図鑑（閲覧モード）', 'idle')) {
-          setSyncStatus('公開図鑑（閲覧モード）', 'idle');
+        if (!applyCatalogPayload(list, parsed && typeof parsed === 'object' ? parsed : {}, '公開図鑑（探検モード）', 'idle')) {
+          setSyncStatus('公開図鑑（探検モード）', 'idle');
         }
       } catch {
         // オフライン時は端末キャッシュをそのまま表示（サンプルデータは自動混入しない）
@@ -10915,6 +11076,7 @@
       'fav-assign-modal',
       'badge-manager-modal',
       'badge-assign-modal',
+      'map-picker-modal',
       'image-lightbox'
     ];
     const anyOpen = ids.some((id) => {
@@ -11416,16 +11578,16 @@
       clearUserSessionFromDevice();
       if (wasDev || wasElem) {
         state.adminMode = false;
-        state.uiMode = 'viewer';
+        state.uiMode = 'explorer';
         safeStorageSet(KEYS.adminMode, 'false');
-        safeStorageSet(KEYS.uiMode, 'viewer');
+        safeStorageSet(KEYS.uiMode, 'explorer');
         safeStorageSet(KEYS.adminByUser, 'false');
       }
       closeFavoritesModal();
       applyAdminModeUI();
       applyUserAuthUI();
       renderAll();
-      showToast(wasDev ? 'ログアウトしました（閲覧専用モードへ切替）' : 'ログアウトしました');
+      showToast(wasDev ? 'ログアウトしました（探検者モードへ切替）' : 'ログアウトしました');
     });
     document.getElementById('fav-create-folder-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -11929,6 +12091,295 @@
     document.getElementById('badge-assign-save-btn')?.addEventListener('click', saveBadgeAssignChanges);
   }
 
+  // =========================================================================
+  // Map Location Picker Modal (Googleマップ / GPS / 八重山マップから発見地点を特定)
+  // =========================================================================
+  function parseGoogleMapsOrCoords(rawInput) {
+    const str = String(rawInput || '').trim();
+    if (!str) return null;
+
+    // 1. Google Maps @lat,lng
+    let m = /@(-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)/.exec(str);
+    if (m) return { lat: Number(m[1]), lng: Number(m[2]) };
+
+    // 2. !3dLAT!4dLNG
+    m = /!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)/.exec(str);
+    if (m) return { lat: Number(m[1]), lng: Number(m[2]) };
+
+    // 3. ?q=lat,lng or ll=lat,lng or query=lat,lng
+    m = /[?&](?:q|ll|query|center)=(-?\d{1,3}\.\d+)(?:,|%2C)\s*(-?\d{1,3}\.\d+)/i.exec(str);
+    if (m) return { lat: Number(m[1]), lng: Number(m[2]) };
+
+    // 4. Plain "lat, lng"
+    m = /(-?\d{1,3}\.\d+)\s*[,、\s]\s*(-?\d{1,3}\.\d+)/.exec(str);
+    if (m) {
+      const lat = Number(m[1]);
+      const lng = Number(m[2]);
+      if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+        return { lat, lng };
+      }
+    }
+    return null;
+  }
+
+  const YAEYAMA_MAP_BOUNDS = { minLat: 23.95, maxLat: 24.65, minLng: 122.85, maxLng: 124.45 };
+
+  function renderFallbackYaeyamaSvgMap(canvasEl) {
+    const { minLat, maxLat, minLng, maxLng } = YAEYAMA_MAP_BOUNDS;
+    const toX = (lng) => ((lng - minLng) / (maxLng - minLng)) * 400;
+    const toY = (lat) => ((maxLat - lat) / (maxLat - minLat)) * 220;
+
+    const islands = [
+      { name: '与那国島', lat: 24.468, lng: 123.004, r: 9 },
+      { name: '西表島', lat: 24.335, lng: 123.818, r: 19 },
+      { name: '波照間島', lat: 24.060, lng: 123.778, r: 8 },
+      { name: '小浜島', lat: 24.342, lng: 123.979, r: 7 },
+      { name: '黒島', lat: 24.237, lng: 124.012, r: 7 },
+      { name: '竹富島', lat: 24.328, lng: 124.088, r: 6 },
+      { name: '石垣島', lat: 24.406, lng: 124.175, r: 17 }
+    ];
+
+    const pinHtml = state.mapPicker.hasPin
+      ? (() => {
+          const px = Math.max(8, Math.min(392, toX(state.mapPicker.lng)));
+          const py = Math.max(8, Math.min(212, toY(state.mapPicker.lat)));
+          return `<g transform="translate(${px.toFixed(1)},${py.toFixed(1)})"><circle r="7" fill="#ef4444" stroke="#fff" stroke-width="2"/><circle r="2.2" fill="#fff"/></g>`;
+        })()
+      : '';
+
+    canvasEl.innerHTML = `
+      <svg class="yaeyama-svg-map" viewBox="0 0 400 220" preserveAspectRatio="none" role="img" aria-label="八重山諸島マップ（タップして場所を指定）">
+        <defs>
+          <linearGradient id="ymOcean" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#bae6fd"/>
+            <stop offset="100%" stop-color="#7dd3fc"/>
+          </linearGradient>
+        </defs>
+        <rect width="400" height="220" fill="url(#ymOcean)"/>
+        ${islands
+          .map(
+            (isl) =>
+              `<g><circle cx="${toX(isl.lng).toFixed(1)}" cy="${toY(isl.lat).toFixed(1)}" r="${isl.r}" fill="#34d399" stroke="#047857" stroke-width="1.5" opacity="0.88"/><text x="${toX(isl.lng).toFixed(1)}" y="${(toY(isl.lat) + isl.r + 11).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f172a">${isl.name}</text></g>`
+          )
+          .join('')}
+        ${pinHtml}
+      </svg>`;
+
+    const svgEl = canvasEl.querySelector('svg');
+    svgEl?.addEventListener('click', (e) => {
+      const rect = svgEl.getBoundingClientRect();
+      const rx = (e.clientX - rect.left) / rect.width;
+      const ry = (e.clientY - rect.top) / rect.height;
+      const lng = minLng + rx * (maxLng - minLng);
+      const lat = maxLat - ry * (maxLat - minLat);
+      setMapPickerPoint(lat, lng);
+    });
+  }
+
+  let leafletLoadPromise = null;
+  function ensureLeafletLoaded() {
+    if (window.L && typeof window.L.map === 'function') return Promise.resolve(true);
+    if (leafletLoadPromise) return leafletLoadPromise;
+    leafletLoadPromise = new Promise((resolve) => {
+      if (window.location.protocol === 'file:') {
+        resolve(false);
+        return;
+      }
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(css);
+
+      const script = document.createElement('script');
+      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      script.async = true;
+      script.onload = () => resolve(Boolean(window.L && typeof window.L.map === 'function'));
+      script.onerror = () => resolve(false);
+      setTimeout(() => resolve(Boolean(window.L && typeof window.L.map === 'function')), 2500);
+      document.head.appendChild(script);
+    });
+    return leafletLoadPromise;
+  }
+
+  function updateMapPickerReadout() {
+    const readout = document.getElementById('map-picker-coords-readout');
+    const gmapsLink = document.getElementById('map-picker-gmaps-link');
+    const { lat, lng, hasPin } = state.mapPicker;
+    if (readout) {
+      readout.textContent = hasPin
+        ? `選択中の座標: 緯度 ${lat.toFixed(5)}, 経度 ${lng.toFixed(5)}`
+        : '地図をタップするか、現在地・GoogleマップURLから場所を指定してください';
+    }
+    if (gmapsLink) {
+      gmapsLink.href = hasPin
+        ? `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`
+        : 'https://www.google.com/maps/@24.340,124.155,11z';
+    }
+  }
+
+  function setMapPickerPoint(lat, lng, { pan = false } = {}) {
+    state.mapPicker.lat = Number(lat);
+    state.mapPicker.lng = Number(lng);
+    state.mapPicker.hasPin = true;
+    updateMapPickerReadout();
+
+    if (state.mapPicker.leafletMap && window.L) {
+      if (state.mapPicker.leafletMarker) {
+        state.mapPicker.leafletMarker.setLatLng([state.mapPicker.lat, state.mapPicker.lng]);
+      } else {
+        state.mapPicker.leafletMarker = window.L.marker([state.mapPicker.lat, state.mapPicker.lng]).addTo(
+          state.mapPicker.leafletMap
+        );
+      }
+      if (pan) {
+        state.mapPicker.leafletMap.setView([state.mapPicker.lat, state.mapPicker.lng], 14);
+      }
+    } else {
+      const canvasEl = document.getElementById('map-picker-canvas');
+      if (canvasEl) renderFallbackYaeyamaSvgMap(canvasEl);
+    }
+  }
+
+  async function initMapPickerVisual() {
+    const canvasEl = document.getElementById('map-picker-canvas');
+    if (!canvasEl) return;
+    renderFallbackYaeyamaSvgMap(canvasEl);
+
+    const ok = await ensureLeafletLoaded();
+    if (!ok || document.getElementById('map-picker-modal')?.classList.contains('hidden')) return;
+
+    if (!state.mapPicker.leafletMap) {
+      canvasEl.innerHTML = '';
+      const map = window.L.map(canvasEl).setView([state.mapPicker.lat, state.mapPicker.lng], state.mapPicker.hasPin ? 14 : 10);
+      window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap',
+        maxZoom: 19
+      }).addTo(map);
+      map.on('click', (ev) => {
+        setMapPickerPoint(ev.latlng.lat, ev.latlng.lng);
+      });
+      state.mapPicker.leafletMap = map;
+      state.mapPicker.leafletMarker = null;
+      if (state.mapPicker.hasPin) {
+        state.mapPicker.leafletMarker = window.L.marker([state.mapPicker.lat, state.mapPicker.lng]).addTo(map);
+      }
+    } else {
+      setTimeout(() => {
+        state.mapPicker.leafletMap?.invalidateSize();
+      }, 60);
+    }
+  }
+
+  function openMapPickerModal() {
+    const draft = state.commentDraft || {};
+    state.mapPicker.hasPin = typeof draft.lat === 'number' && typeof draft.lng === 'number';
+    state.mapPicker.lat = state.mapPicker.hasPin ? draft.lat : 24.34;
+    state.mapPicker.lng = state.mapPicker.hasPin ? draft.lng : 124.155;
+    state.mapPicker.name = draft.locationName || document.getElementById('comment-location-input')?.value || '';
+
+    const nameEl = document.getElementById('map-picker-name-input');
+    const pasteEl = document.getElementById('map-picker-paste-input');
+    if (nameEl) nameEl.value = state.mapPicker.name;
+    if (pasteEl) pasteEl.value = '';
+    updateMapPickerReadout();
+
+    document.getElementById('map-picker-modal')?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    initMapPickerVisual();
+  }
+
+  function closeMapPickerModal() {
+    document.getElementById('map-picker-modal')?.classList.add('hidden');
+    restoreBodyOverflowIfNoModal();
+  }
+
+  function bindMapPickerEvents() {
+    document.getElementById('close-map-picker-btn')?.addEventListener('click', closeMapPickerModal);
+    document.getElementById('map-picker-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'map-picker-modal') closeMapPickerModal();
+    });
+
+    document.getElementById('map-picker-geolocate-btn')?.addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        showToast('このブラウザでは現在地取得に対応していません');
+        return;
+      }
+      const btn = document.getElementById('map-picker-geolocate-btn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '📡 取得中...';
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '📡 現在地を取得';
+          }
+          setMapPickerPoint(pos.coords.latitude, pos.coords.longitude, { pan: true });
+          showToast('現在地を取得しました');
+        },
+        () => {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '📡 現在地を取得';
+          }
+          showToast('現在地を取得できませんでした（位置情報の許可を確認してください）');
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+
+    const handleParsePaste = () => {
+      const val = document.getElementById('map-picker-paste-input')?.value || '';
+      const parsed = parseGoogleMapsOrCoords(val);
+      if (!parsed) {
+        showToast('GoogleマップのURLまたは緯度・経度を読み取れませんでした');
+        return;
+      }
+      setMapPickerPoint(parsed.lat, parsed.lng, { pan: true });
+      showToast('Googleマップの座標を読み取りました');
+    };
+    document.getElementById('map-picker-parse-btn')?.addEventListener('click', handleParsePaste);
+
+    document.getElementById('map-picker-confirm-btn')?.addEventListener('click', () => {
+      const nameVal = (document.getElementById('map-picker-name-input')?.value || '').trim();
+      const pasteVal = (document.getElementById('map-picker-paste-input')?.value || '').trim();
+      if (!state.mapPicker.hasPin && pasteVal) {
+        const parsed = parseGoogleMapsOrCoords(pasteVal);
+        if (parsed) {
+          setMapPickerPoint(parsed.lat, parsed.lng);
+        }
+      }
+      if (!state.mapPicker.hasPin && !nameVal) {
+        showToast('地図上の地点をタップするか、地点名を入力してください');
+        return;
+      }
+      state.commentDraft.locationName = nameVal;
+      if (state.mapPicker.hasPin) {
+        state.commentDraft.lat = Number(state.mapPicker.lat.toFixed(6));
+        state.commentDraft.lng = Number(state.mapPicker.lng.toFixed(6));
+        state.commentDraft.mapUrl = `https://www.google.com/maps?q=${state.commentDraft.lat},${state.commentDraft.lng}`;
+      }
+      const locInput = document.getElementById('comment-location-input');
+      const chipWrap = document.getElementById('comment-location-chip-wrap');
+      if (locInput) locInput.value = state.commentDraft.locationName;
+      if (chipWrap) {
+        chipWrap.innerHTML =
+          typeof state.commentDraft.lat === 'number' && typeof state.commentDraft.lng === 'number'
+            ? `<span class="comment-location-chip"><span>📍 ${state.commentDraft.lat.toFixed(4)}, ${state.commentDraft.lng.toFixed(4)}</span><button type="button" id="comment-clear-coords-btn" title="地点座標をクリア" aria-label="地点座標をクリア">✕</button></span>`
+            : '';
+        chipWrap.querySelector('#comment-clear-coords-btn')?.addEventListener('click', () => {
+          state.commentDraft.lat = null;
+          state.commentDraft.lng = null;
+          state.commentDraft.mapUrl = '';
+          chipWrap.innerHTML = '';
+        });
+      }
+      closeMapPickerModal();
+      showToast('発見地点をセットしました');
+    });
+  }
+
   function init() {
     loadState();
     loadCachedLikesOnBoot();
@@ -11951,6 +12402,7 @@
     bindImageLightboxEvents();
     bindUserAuthAndFavoritesEvents();
     bindBadgeManagerEvents();
+    bindMapPickerEvents();
     bindMainEvents();
     initGridPinchZoom();
 
@@ -11975,11 +12427,11 @@
     restoreUserSessionOnBoot();
     refreshLikesSummaryOnBoot();
 
-    // 開発者端末（設定JSON読込済み）はDB同期、一般訪問者およびJSON未読込の新規端末は公開カタログを表示
+    // 開発者端末（設定JSON読込済み）はDB同期、探検者およびJSON未読込の新規端末は公開カタログを表示
     if (state.adminMode && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
       syncFromSupabaseOnBoot();
     } else if (!state.adminMode) {
-      setSyncStatus('公開図鑑（閲覧モード）', 'idle');
+      setSyncStatus('公開図鑑（探検モード）', 'idle');
       loadPublicCatalogIfAvailable();
     } else {
       setSyncStatus('開発者モード（ローカル保存）', 'idle');

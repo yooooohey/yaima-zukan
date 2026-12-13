@@ -70,11 +70,22 @@ create table if not exists public.species_media (
 create table if not exists public.species_comments (
   id uuid primary key default gen_random_uuid(),
   species_id uuid not null references public.species(id) on delete cascade,
-  author text not null default '観察者',
+  author text not null default '探検家',
   spot text default '',
+  location_name text default '',
+  lat double precision,
+  lng double precision,
+  map_url text default '',
+  media jsonb not null default '[]'::jsonb,
   body text not null,
   created_at timestamptz not null default now()
 );
+
+alter table public.species_comments add column if not exists location_name text default '';
+alter table public.species_comments add column if not exists lat double precision;
+alter table public.species_comments add column if not exists lng double precision;
+alter table public.species_comments add column if not exists map_url text default '';
+alter table public.species_comments add column if not exists media jsonb not null default '[]'::jsonb;
 
 -- インデックス（種類・分類・形・生息場所・生物学的グループ各段階・タグの高速絞り込み）
 create index if not exists idx_species_realm_category on public.species (realm, category);

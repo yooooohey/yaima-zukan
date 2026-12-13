@@ -698,19 +698,30 @@ window.YAEYAMA_SERVICES = (function () {
     });
   }
 
-  function buildCommentRowsForSpecies(speciesUuid, sp) {
-    return (sp.comments || []).map((c) => ({
-      species_id: speciesUuid,
-      author: c.author || '観察者',
-      spot: c.spot || '',
-      body: c.text || ''
-    }));
+  function buildCommentRowsForSpecies(speciesUuid, sp, includeExtended = true) {
+    return (sp.comments || []).map((c) => {
+      const baseRow = {
+        species_id: speciesUuid,
+        author: c.author || '探検家',
+        spot: c.spot || '',
+        body: c.text || ''
+      };
+      if (!includeExtended) return baseRow;
+      return {
+        ...baseRow,
+        location_name: c.locationName || '',
+        lat: typeof c.lat === 'number' && Number.isFinite(c.lat) ? c.lat : null,
+        lng: typeof c.lng === 'number' && Number.isFinite(c.lng) ? c.lng : null,
+        map_url: c.mapUrl || '',
+        media: Array.isArray(c.media) ? c.media : []
+      };
+    });
   }
 
   async function syncRelationsForSpecies(base, headers, speciesUuid, sp) {
     const encodedUuid = encodeURIComponent(speciesUuid);
     const mediaRows = buildMediaRowsForSpecies(speciesUuid, sp);
-    const commentRows = buildCommentRowsForSpecies(speciesUuid, sp);
+    const commentRows = buildCommentRowsForSpecies(speciesUuid, sp, true);
 
     const syncMedia = async () => {
       const delRes = await fetch(`${base}/rest/v1/species_media?species_id=eq.${encodedUuid}`, {
@@ -735,11 +746,19 @@ window.YAEYAMA_SERVICES = (function () {
       });
       if (!delRes.ok) throw new Error(`コメント削除同期エラー (HTTP ${delRes.status})`);
       if (commentRows.length > 0) {
-        const postRes = await fetch(`${base}/rest/v1/species_comments`, {
+        let postRes = await fetch(`${base}/rest/v1/species_comments`, {
           method: 'POST',
           headers,
           body: JSON.stringify(commentRows)
         });
+        if (postRes.status === 400) {
+          const baseRows = buildCommentRowsForSpecies(speciesUuid, sp, false);
+          postRes = await fetch(`${base}/rest/v1/species_comments`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(baseRows)
+          });
+        }
         if (!postRes.ok) throw new Error(`コメント保存同期エラー (HTTP ${postRes.status})`);
       }
     };
@@ -804,7 +823,22 @@ window.YAEYAMA_SERVICES = (function () {
           method: 'POST',
           headers,
           body: JSON.stringify(chunk)
-        }).then((r) => {
+        }).then(async (r) => {
+          if (r.status === 400) {
+            const baseChunk = chunk.map((row) => ({
+              species_id: row.species_id,
+              author: row.author,
+              spot: row.spot,
+              body: row.body
+            }));
+            const r2 = await fetch(`${base}/rest/v1/species_comments`, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify(baseChunk)
+            });
+            if (!r2.ok) throw new Error(`コメント一括登録エラー (HTTP ${r2.status})`);
+            return;
+          }
           if (!r.ok) throw new Error(`コメント一括登録エラー (HTTP ${r.status})`);
         })
       );
@@ -909,8 +943,13 @@ window.YAEYAMA_SERVICES = (function () {
       .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
       .map((c) => ({
         id: c.id,
-        author: c.author || '観察者',
+        author: c.author || '探検家',
         spot: c.spot || '',
+        locationName: c.location_name || '',
+        lat: typeof c.lat === 'number' ? c.lat : null,
+        lng: typeof c.lng === 'number' ? c.lng : null,
+        mapUrl: c.map_url || '',
+        media: Array.isArray(c.media) ? c.media : [],
         createdAt: c.created_at ? c.created_at.slice(0, 16).replace('T', ' ') : '',
         text: c.body || ''
       }));

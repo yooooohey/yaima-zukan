@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v7.6</span>
+              <span class="version-badge" data-app-version>v7.7</span>
               <button type="button" id="ui-mode-pill-btn" class="ui-mode-pill hidden" title="表示モードを切り替え" aria-label="表示モード"></button>
               <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -306,7 +306,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v7.6</span>
+        <span class="version-badge" data-app-version>v7.7</span>
         <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -333,9 +333,9 @@
               <span class="ui-mode-icon" aria-hidden="true">🔬</span>
               <span>同定者モード</span>
             </button>
-            <button type="button" class="ui-mode-opt" data-ui-mode-choice="viewer" aria-pressed="false">
-              <span class="ui-mode-icon" aria-hidden="true">👀</span>
-              <span>閲覧者モード</span>
+            <button type="button" class="ui-mode-opt" data-ui-mode-choice="explorer" aria-pressed="false">
+              <span class="ui-mode-icon" aria-hidden="true">🧭</span>
+              <span>探検者モード</span>
             </button>
             <button type="button" class="ui-mode-opt" data-ui-mode-choice="elementary" aria-pressed="false">
               <span class="ui-mode-icon" aria-hidden="true">🎒</span>
@@ -484,12 +484,12 @@
         <div class="settings-card" style="gap:8px;font-size:0.82rem;color:var(--text-secondary);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <span>現在のモード</span>
-            <span id="admin-mode-badge" class="mode-badge">閲覧専用モード</span>
+            <span id="admin-mode-badge" class="mode-badge">探検者モード</span>
           </div>
 
           <div id="admin-guest-panel" style="display:flex;flex-direction:column;gap:8px;">
             <div style="font-size:0.74rem;color:var(--text-muted);line-height:1.5;">
-              一般公開モードでは図鑑の閲覧とお気に入り機能が利用できます。開発者アカウント（<code>yooooohey@gmail.com</code>）でログインするか、手元の設定 JSON（<code>yaeyama-admin-config.json</code>）を読み込むことで、登録・編集・DB自動同期・Googleドライブ保存が有効になります。
+              探検者モードでは図鑑の閲覧・観察メモの投稿・お気に入り機能が利用できます。開発者アカウント（<code>yooooohey@gmail.com</code>）でログインするか、手元の設定 JSON（<code>yaeyama-admin-config.json</code>）を読み込むことで、登録・編集・DB自動同期・Googleドライブ保存が有効になります。
             </div>
             <button type="button" id="open-dev-account-login-btn" class="btn btn-primary btn-sm">開発者アカウントでログイン</button>
             <label class="btn btn-sm" style="margin:0;text-align:center;">
@@ -521,7 +521,7 @@
               <button type="button" id="export-public-catalog-btn" class="btn btn-sm" style="flex:1;">公開用catalog.json出力</button>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
-              <button type="button" id="admin-logout-btn" class="btn btn-sm" style="flex:1;">閲覧専用モードへ戻る</button>
+              <button type="button" id="admin-logout-btn" class="btn btn-sm" style="flex:1;">探検者モードへ戻る</button>
               <button type="button" id="admin-clear-settings-btn" class="btn btn-danger btn-sm dev-only" style="flex:1;">端末の接続設定を消去</button>
             </div>
           </div>
@@ -1627,6 +1627,45 @@
         <div id="badge-assign-summary" class="bulk-edit-target-summary" style="margin-bottom:8px;"></div>
         <input type="search" id="badge-assign-search" class="input" placeholder="生き物名・学名で検索..." autocomplete="off" />
         <div id="badge-assign-list" class="badge-assign-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Map Location Picker Modal (観察メモの発見地点をGoogleマップ/現在地/地図から特定)
+       ====================================================================== -->
+  <div id="map-picker-modal" class="modal-backdrop modal-backdrop-elevated hidden" role="dialog" aria-modal="true" aria-labelledby="map-picker-title">
+    <div class="modal-panel map-picker-panel">
+      <div class="modal-header">
+        <h2 id="map-picker-title" class="modal-title modal-title-truncate">📍 発見地点を特定（地図 / Googleマップ）</h2>
+        <div class="modal-header-actions">
+          <button type="button" id="map-picker-confirm-btn" class="btn btn-primary btn-sm">この地点を登録</button>
+          <button type="button" id="close-map-picker-btn" class="icon-btn" aria-label="閉じる">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="map-picker-toolbar">
+          <button type="button" id="map-picker-geolocate-btn" class="btn btn-sm">📡 現在地を取得</button>
+          <a id="map-picker-gmaps-link" class="btn btn-sm" href="https://www.google.com/maps/@24.340,124.155,11z" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">🗺️ Googleマップで開く ↗</a>
+        </div>
+
+        <div id="map-picker-canvas" class="map-picker-canvas" aria-label="発見地点を選択する地図"></div>
+        <div id="map-picker-coords-readout" class="map-picker-coords-readout">地図をタップするか、現在地・GoogleマップURLから場所を指定してください</div>
+
+        <div class="field-stack" style="margin-top:10px;">
+          <label class="field-label" for="map-picker-paste-input">GoogleマップのURL または 緯度・経度を貼り付け</label>
+          <div style="display:flex;gap:6px;">
+            <input type="text" id="map-picker-paste-input" class="input" placeholder="例: https://www.google.com/maps/@24.453,124.143,15z または 24.453, 124.143" autocomplete="off" />
+            <button type="button" id="map-picker-parse-btn" class="btn btn-sm" style="white-space:nowrap;">読み取る</button>
+          </div>
+        </div>
+
+        <div class="field-stack" style="margin-top:8px;">
+          <label class="field-label" for="map-picker-name-input">地点名・メモ（任意）</label>
+          <input type="text" id="map-picker-name-input" class="input" maxlength="60" placeholder="例: 川平湾の浅瀬 / 米原海岸 / 浦内川マングローブ" autocomplete="off" />
+        </div>
       </div>
     </div>
   </div>

@@ -84,11 +84,16 @@ function mapSpeciesRow(r: RawSpeciesRow) {
   const comments = (r.species_comments || [])
     .slice()
     .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
-    .map((c) => ({
+    .map((c: Record<string, unknown>) => ({
       id: c.id,
-      author: c.author || '観察者',
+      author: c.author || '探検家',
       spot: c.spot || '',
-      createdAt: c.created_at ? c.created_at.slice(0, 16).replace('T', ' ') : '',
+      locationName: c.location_name || '',
+      lat: typeof c.lat === 'number' ? c.lat : null,
+      lng: typeof c.lng === 'number' ? c.lng : null,
+      mapUrl: c.map_url || '',
+      media: Array.isArray(c.media) ? c.media : [],
+      createdAt: c.created_at ? String(c.created_at).slice(0, 16).replace('T', ' ') : '',
       text: c.body || ''
     }));
 
