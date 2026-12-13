@@ -90,6 +90,7 @@
       leafletMarker: null,
       tileLayer: null
     },
+    activeMainView: 'species',
     discoveryMap: {
       collapsed: false,
       layer: 'standard',
@@ -2155,7 +2156,41 @@
     });
   }
 
+  function updateMainViewVisibility() {
+    const isMap = state.activeMainView === 'map';
+    const mapSection = document.getElementById('discovery-map-section');
+    const rankSection = document.getElementById('discoverer-ranking-section');
+    const gridEl = document.getElementById('species-grid');
+    const resultsBar = document.querySelector('.results-bar');
+    const bulkBar = document.getElementById('bulk-edit-bar');
+    const mapBody = document.getElementById('discovery-map-body');
+
+    if (mapSection) mapSection.classList.toggle('hidden', !isMap);
+    if (rankSection) rankSection.classList.toggle('hidden', !isMap);
+    if (gridEl) gridEl.classList.toggle('hidden', isMap);
+    if (resultsBar) resultsBar.classList.toggle('hidden', isMap);
+    if (isMap) {
+      state.discoveryMap.collapsed = false;
+      if (mapBody) mapBody.classList.remove('is-collapsed');
+      if (bulkBar) bulkBar.classList.add('hidden');
+    }
+  }
+
+  function selectMainView(viewName) {
+    state.activeMainView = viewName === 'map' ? 'map' : 'species';
+    renderKindTabs();
+    updateMainViewVisibility();
+    if (state.activeMainView === 'map') {
+      renderDiscoveryMap();
+      renderDiscovererRanking();
+      setTimeout(() => state.discoveryMap.leafletMap?.invalidateSize(), 80);
+    } else {
+      updateBulkEditBar();
+    }
+  }
+
   function selectKind(kindId) {
+    state.activeMainView = 'species';
     state.filters.kinds = kindId && kindId !== 'all' ? [kindId] : [];
     state.filters.habitatPlaces = [];
     state.filters.categories = [];
@@ -2171,6 +2206,7 @@
   }
 
   function toggleKindFilter(kindId) {
+    state.activeMainView = 'species';
     if (kindId === 'all') {
       state.filters.kinds = [];
       state.filters.habitatPlaces = [];
@@ -2245,18 +2281,26 @@
     const desktopContainer = document.getElementById('kind-tabs');
     const mobileNav = document.getElementById('mobile-bottom-nav');
     const selectedKinds = getSelectedKinds();
+    const isMapView = state.activeMainView === 'map';
+    const mapSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>`;
 
     if (desktopContainer) {
-      desktopContainer.innerHTML = TAXONOMY.kinds
-        .map((k) => {
-          const isActive = selectedKinds.includes(k.id);
-          const isLand = k.id !== 'all' && k.id !== 'marine';
-          const activeCls = isActive ? (isLand ? 'active-land' : 'active') : '';
-          const label = I18N ? I18N.tKind(state.lang, k.id) : k.label;
-          return `<button type="button" class="kind-tab ${activeCls}" role="tab" aria-selected="${isActive}" data-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(label)}</span></button>`;
-        })
-        .join('');
+      const mapTabHtml = `<button type="button" class="kind-tab ${isMapView ? 'active' : ''}" role="tab" aria-selected="${isMapView}" data-main-view="map">${mapSvg}<span>マップ</span></button>`;
+      desktopContainer.innerHTML =
+        mapTabHtml +
+        TAXONOMY.kinds
+          .map((k) => {
+            const isActive = !isMapView && selectedKinds.includes(k.id);
+            const isLand = k.id !== 'all' && k.id !== 'marine';
+            const activeCls = isActive ? (isLand ? 'active-land' : 'active') : '';
+            const label = I18N ? I18N.tKind(state.lang, k.id) : k.label;
+            return `<button type="button" class="kind-tab ${activeCls}" role="tab" aria-selected="${isActive}" data-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(label)}</span></button>`;
+          })
+          .join('');
 
+      desktopContainer.querySelectorAll('[data-main-view]').forEach((tab) => {
+        tab.addEventListener('click', () => selectMainView(tab.dataset.mainView));
+      });
       desktopContainer.querySelectorAll('[data-kind]').forEach((tab) => {
         tab.addEventListener('click', () => selectKind(tab.dataset.kind));
       });
@@ -2264,18 +2308,27 @@
 
     if (mobileNav) {
       const prevScrollLeft = mobileNav.scrollLeft;
-      mobileNav.innerHTML = TAXONOMY.kinds
-        .map((k) => {
-          const isActive = selectedKinds.includes(k.id);
-          const isLand = k.id !== 'all' && k.id !== 'marine';
-          const activeCls = isActive ? (isLand ? 'active-land' : 'active') : '';
-          const label = I18N ? I18N.tKind(state.lang, k.id) : k.label;
-          return `<button type="button" class="mobile-nav-btn ${activeCls}" aria-current="${isActive ? 'page' : 'false'}" data-mobile-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(label)}</span></button>`;
-        })
-        .join('');
+      const mapBtnHtml = `<button type="button" class="mobile-nav-btn ${isMapView ? 'active' : ''}" aria-current="${isMapView ? 'page' : 'false'}" data-mobile-view="map">${mapSvg}<span>マップ</span></button>`;
+      mobileNav.innerHTML =
+        mapBtnHtml +
+        TAXONOMY.kinds
+          .map((k) => {
+            const isActive = !isMapView && selectedKinds.includes(k.id);
+            const isLand = k.id !== 'all' && k.id !== 'marine';
+            const activeCls = isActive ? (isLand ? 'active-land' : 'active') : '';
+            const label = I18N ? I18N.tKind(state.lang, k.id) : k.label;
+            return `<button type="button" class="mobile-nav-btn ${activeCls}" aria-current="${isActive ? 'page' : 'false'}" data-mobile-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(label)}</span></button>`;
+          })
+          .join('');
 
       mobileNav.scrollLeft = prevScrollLeft;
 
+      mobileNav.querySelectorAll('[data-mobile-view]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectMainView(btn.dataset.mobileView);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
       mobileNav.querySelectorAll('[data-mobile-kind]').forEach((btn) => {
         btn.addEventListener('click', () => {
           selectKind(btn.dataset.mobileKind);
@@ -3063,8 +3116,11 @@
   function renderAll() {
     renderFilterChips();
     renderSpeciesGrid();
-    renderDiscoveryMap();
-    renderDiscovererRanking();
+    updateMainViewVisibility();
+    if (state.activeMainView === 'map') {
+      renderDiscoveryMap();
+      renderDiscovererRanking();
+    }
     applyRubyToPage();
   }
 
@@ -11313,21 +11369,35 @@
     const pins = [];
     state.species.forEach((sp) => {
       (sp.comments || []).forEach((c) => {
-        if (typeof c.lat === 'number' && typeof c.lng === 'number' && Number.isFinite(c.lat) && Number.isFinite(c.lng)) {
+        const lat = c.lat !== null && c.lat !== '' && c.lat !== undefined ? Number(c.lat) : NaN;
+        const lng = c.lng !== null && c.lng !== '' && c.lng !== undefined ? Number(c.lng) : NaN;
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
           pins.push({
             speciesId: sp.id,
             speciesName: sp.name || sp.id,
             thumb: getThumbnailMedia(sp)?.src || './assets/icons/icon.svg',
             author: c.author || '探検家',
             locationName: c.locationName || c.spot || '発見地点',
-            lat: c.lat,
-            lng: c.lng,
+            lat,
+            lng,
             createdAt: c.createdAt || ''
           });
         }
       });
     });
     return pins;
+  }
+
+  function createDiscoveryPinDivIcon(title = '') {
+    if (!window.L || typeof window.L.divIcon !== 'function') return undefined;
+    const safeTitle = escapeHtml(title || '発見地点');
+    return window.L.divIcon({
+      className: 'discovery-leaflet-pin',
+      html: `<svg class="discovery-leaflet-pin-svg" width="26" height="32" viewBox="0 0 26 32" role="img" aria-label="${safeTitle}"><path d="M13 0C5.8 0 0 5.8 0 13c0 9.8 13 19 13 19s13-9.2 13-19C26 5.8 19.2 0 13 0z" fill="#e11d48" stroke="#ffffff" stroke-width="2"/><circle cx="13" cy="12" r="4.5" fill="#ffffff"/></svg>`,
+      iconSize: [26, 32],
+      iconAnchor: [13, 32],
+      popupAnchor: [0, -28]
+    });
   }
 
   function createLeafletTileLayer(layerType = 'standard') {
@@ -11418,16 +11488,17 @@
     const section = document.getElementById('discovery-map-section');
     const canvasEl = document.getElementById('discovery-map-canvas');
     if (!section || !canvasEl) return;
+    if (section.classList.contains('hidden') || state.discoveryMap.collapsed) return;
 
     const pins = collectAllDiscoveryPins();
-    if (state.discoveryMap.collapsed) return;
 
     if (!state.discoveryMap.leafletMap) {
       renderDiscoverySvgMap(canvasEl, pins);
     }
 
     ensureLeafletLoaded().then((ok) => {
-      if (!ok || state.discoveryMap.collapsed) return;
+      if (!ok || state.discoveryMap.collapsed || section.classList.contains('hidden')) return;
+      const latestPins = collectAllDiscoveryPins();
       if (!state.discoveryMap.leafletMap) {
         canvasEl.innerHTML = '';
         // 石垣島中心 (24.340, 124.155)
@@ -11439,14 +11510,16 @@
       const layer = state.discoveryMap.markersLayer;
       if (layer) {
         layer.clearLayers();
-        pins.forEach((p) => {
-          const marker = window.L.marker([p.lat, p.lng]);
+        latestPins.forEach((p) => {
+          const pinIcon = createDiscoveryPinDivIcon(p.speciesName);
+          const marker = window.L.marker([p.lat, p.lng], pinIcon ? { icon: pinIcon } : undefined);
           marker.bindPopup(
             `<div style="min-width:140px;"><strong>${escapeHtml(p.speciesName)}</strong><br/><small>📍 ${escapeHtml(p.locationName)}<br/>👤 ${escapeHtml(p.author)}</small><br/><button type="button" onclick="window.__openSpeciesFromMap && window.__openSpeciesFromMap('${escapeHtml(p.speciesId)}')" style="margin-top:4px;padding:3px 8px;border-radius:6px;border:1px solid #0e7c7b;background:#0e7c7b;color:#fff;cursor:pointer;font-size:11px;">詳細を見る</button></div>`
           );
           layer.addLayer(marker);
         });
       }
+      setTimeout(() => state.discoveryMap.leafletMap?.invalidateSize(), 60);
     });
   }
 
@@ -12905,9 +12978,11 @@
       if (state.mapPicker.leafletMarker) {
         state.mapPicker.leafletMarker.setLatLng([state.mapPicker.lat, state.mapPicker.lng]);
       } else {
-        state.mapPicker.leafletMarker = window.L.marker([state.mapPicker.lat, state.mapPicker.lng]).addTo(
-          state.mapPicker.leafletMap
-        );
+        const pinIcon = createDiscoveryPinDivIcon('選択地点');
+        state.mapPicker.leafletMarker = window.L.marker(
+          [state.mapPicker.lat, state.mapPicker.lng],
+          pinIcon ? { icon: pinIcon } : undefined
+        ).addTo(state.mapPicker.leafletMap);
       }
       if (pan) {
         state.mapPicker.leafletMap.setView([state.mapPicker.lat, state.mapPicker.lng], 14);
@@ -12936,7 +13011,11 @@
       state.mapPicker.leafletMap = map;
       state.mapPicker.leafletMarker = null;
       if (state.mapPicker.hasPin) {
-        state.mapPicker.leafletMarker = window.L.marker([state.mapPicker.lat, state.mapPicker.lng]).addTo(map);
+        const pinIcon = createDiscoveryPinDivIcon('選択地点');
+        state.mapPicker.leafletMarker = window.L.marker(
+          [state.mapPicker.lat, state.mapPicker.lng],
+          pinIcon ? { icon: pinIcon } : undefined
+        ).addTo(map);
       }
     } else {
       applyLeafletLayer(state.mapPicker.leafletMap, state.mapPicker, state.mapPicker.layer);

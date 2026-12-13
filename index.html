@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v8.0</span>
+              <span class="version-badge" data-app-version>v8.1</span>
               <button type="button" id="ui-mode-pill-btn" class="ui-mode-pill hidden" title="表示モードを切り替え" aria-label="表示モード"></button>
               <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -291,7 +291,7 @@
         </div>
 
         <!-- Top Discovery Map Section (石垣島中心・全発見地点表示・実写レイヤー切替) -->
-        <section id="discovery-map-section" class="discovery-map-section" aria-label="発見地点マップ">
+        <section id="discovery-map-section" class="discovery-map-section hidden" aria-label="発見地点マップ">
           <div class="discovery-map-header">
             <div class="map-layer-toggle" role="radiogroup" aria-label="地図レイヤー切替">
               <button type="button" id="discovery-map-layer-std" class="map-layer-btn active" data-map-layer="standard" aria-pressed="true">🗺️ 地図</button>
@@ -299,7 +299,7 @@
             </div>
             <div class="discovery-map-actions">
               <a class="btn btn-sm" href="https://www.google.com/maps/@24.340,124.155,11z" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Googleマップ ↗</a>
-              <button type="button" id="discovery-map-toggle-btn" class="btn btn-sm" aria-expanded="true">▲ たたむ</button>
+              <button type="button" id="discovery-map-toggle-btn" class="btn btn-sm hidden" aria-expanded="true">▲ たたむ</button>
             </div>
           </div>
           <div id="discovery-map-body" class="discovery-map-body">
@@ -308,7 +308,7 @@
         </section>
 
         <!-- Discoverer Ranking Section (マップのすぐ下に表示: TOP 10) -->
-        <section id="discoverer-ranking-section" class="discoverer-ranking-section" aria-label="発見者ランキング">
+        <section id="discoverer-ranking-section" class="discoverer-ranking-section hidden" aria-label="発見者ランキング">
           <div class="discoverer-ranking-header">
             <h2 class="discoverer-ranking-title"><span aria-hidden="true">🏆 </span>発見者ランキング（TOP 10）</h2>
             <span id="discoverer-ranking-sub" class="discoverer-ranking-sub"></span>
@@ -333,7 +333,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v8.0</span>
+        <span class="version-badge" data-app-version>v8.1</span>
         <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>

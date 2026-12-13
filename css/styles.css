@@ -7387,6 +7387,16 @@ body[data-ruby-active="true"] .mobile-bottom-nav-label {
   z-index: 1;
 }
 
+.discovery-leaflet-pin {
+  background: transparent;
+  border: none;
+}
+
+.discovery-leaflet-pin-svg {
+  display: block;
+  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.45));
+}
+
 @media (max-width: 600px) {
   .discovery-map-section {
     margin: 8px 10px 6px;
