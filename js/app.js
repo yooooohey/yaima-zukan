@@ -37,8 +37,75 @@
     statusBadges: CONFIG.storagePrefix + 'status_badges_v1',
     statusPresetsVersion: CONFIG.storagePrefix + 'status_presets_ver',
     sortBy: CONFIG.storagePrefix + 'sort_by',
-    userSession: CONFIG.storagePrefix + 'user_session_v1'
+    userSession: CONFIG.storagePrefix + 'user_session_v1',
+    deletedComments: CONFIG.storagePrefix + 'deleted_comments_v1'
   };
+
+  function getDeletedCommentSignatureSet() {
+    try {
+      const raw = localStorage.getItem(KEYS.deletedComments);
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function recordDeletedComment(comment) {
+    if (!comment) return;
+    try {
+      const set = getDeletedCommentSignatureSet();
+      if (comment.id) set.add(`id:${comment.id}`);
+      if (comment.text) set.add(`ta:${comment.author || ''}::${comment.text}`);
+      const trimmed = Array.from(set).slice(-200);
+      localStorage.setItem(KEYS.deletedComments, JSON.stringify(trimmed));
+    } catch {}
+  }
+
+  function mergeRemoteCommentsWithLocal(remoteComments, localComments) {
+    const deleted = getDeletedCommentSignatureSet();
+    const isDeleted = (c) =>
+      (c?.id && deleted.has(`id:${c.id}`)) ||
+      (c?.text && deleted.has(`ta:${c.author || ''}::${c.text}`));
+
+    const remoteList = Array.isArray(remoteComments) ? remoteComments : [];
+    const localList = Array.isArray(localComments) ? localComments : [];
+
+    const merged = remoteList
+      .filter((rc) => !isDeleted(rc))
+      .map((rc) => {
+        if (typeof rc.lat === 'number' && typeof rc.lng === 'number') return rc;
+        const match = localList.find(
+          (lc) =>
+            (lc.id && rc.id && lc.id === rc.id) ||
+            (lc.text === rc.text && (lc.author || '') === (rc.author || ''))
+        );
+        if (!match) return rc;
+        return {
+          ...rc,
+          locationName: rc.locationName || match.locationName || '',
+          lat: typeof rc.lat === 'number' ? rc.lat : match.lat ?? null,
+          lng: typeof rc.lng === 'number' ? rc.lng : match.lng ?? null,
+          mapUrl: rc.mapUrl || match.mapUrl || '',
+          media: Array.isArray(rc.media) && rc.media.length > 0 ? rc.media : match.media || []
+        };
+      });
+
+    // Preserve local-only comments (e.g. posted while offline / non-admin / before DB schema migration)
+    localList.forEach((lc) => {
+      if (!lc || isDeleted(lc)) return;
+      const alreadyInRemote = merged.some(
+        (rc) =>
+          (lc.id && rc.id && lc.id === rc.id) ||
+          (lc.text === rc.text && (lc.author || '') === (rc.author || ''))
+      );
+      if (!alreadyInRemote) {
+        merged.unshift(lc);
+      }
+    });
+
+    return merged;
+  }
 
   const MARINE_TAXONOMY_VERSION = '2026-12-v5.8';
   const STATUS_PRESETS_VERSION = '2026-12-v7.5';
@@ -3965,6 +4032,8 @@
     body.querySelectorAll('[data-del-comment]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const cid = btn.dataset.delComment;
+        const target = (sp.comments || []).find((c) => c.id === cid);
+        if (target) recordDeletedComment(target);
         sp.comments = (sp.comments || []).filter((c) => c.id !== cid);
         persistSpecies({ type: 'upsert', species: sp });
         renderDetailModal(sp);
@@ -10592,7 +10661,18 @@
         state.categoryThumbnails = { ...meta.categoryThumbnails };
         saveCategoryThumbnails({ skipCloud: true });
       }
-      state.species = list.map(normalizeSpeciesItem);
+      const localCommentsBySlug = new Map(
+        state.species
+          .filter((s) => Array.isArray(s.comments) && s.comments.length > 0)
+          .map((s) => [s.id, s.comments])
+      );
+      state.species = list.map((item) => {
+        const localComments = localCommentsBySlug.get(item.id) || [];
+        return normalizeSpeciesItem({
+          ...item,
+          comments: mergeRemoteCommentsWithLocal(item.comments, localComments)
+        });
+      });
       safeStorageSet(KEYS.species, JSON.stringify(state.species));
       renderAll();
       updateDataSummary();
@@ -10730,25 +10810,7 @@
         );
         state.species = remote.map((r) => {
           const localComments = localCommentsBySlug.get(r.id) || [];
-          const mergedComments = Array.isArray(r.comments)
-            ? r.comments.map((rc) => {
-                if (typeof rc.lat === 'number' && typeof rc.lng === 'number') return rc;
-                const match = localComments.find(
-                  (lc) =>
-                    (lc.id && rc.id && lc.id === rc.id) ||
-                    (lc.text === rc.text && (lc.author || '') === (rc.author || ''))
-                );
-                if (!match) return rc;
-                return {
-                  ...rc,
-                  locationName: rc.locationName || match.locationName || '',
-                  lat: typeof rc.lat === 'number' ? rc.lat : match.lat ?? null,
-                  lng: typeof rc.lng === 'number' ? rc.lng : match.lng ?? null,
-                  mapUrl: rc.mapUrl || match.mapUrl || '',
-                  media: Array.isArray(rc.media) && rc.media.length > 0 ? rc.media : match.media || []
-                };
-              })
-            : localComments;
+          const mergedComments = mergeRemoteCommentsWithLocal(r.comments, localComments);
           return normalizeSpeciesItem({
             ...r,
             comments: mergedComments,
@@ -11527,11 +11589,19 @@
     if (emptyHint) emptyHint.classList.toggle('hidden', pins.length > 0);
 
     if (!state.discoveryMap.leafletMap) {
-      renderDiscoverySvgMap(canvasEl, pins);
+      canvasEl.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#334155;font-size:0.86rem;font-weight:700;padding:16px;text-align:center;">🗺️ 地図を読み込み中...</div>';
     }
 
     ensureLeafletLoaded().then((ok) => {
-      if (!ok || state.discoveryMap.collapsed || section.classList.contains('hidden')) return;
+      if (state.discoveryMap.collapsed || section.classList.contains('hidden')) return;
+      if (!ok) {
+        if (!state.discoveryMap.leafletMap) {
+          canvasEl.innerHTML =
+            '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#475569;font-size:0.84rem;padding:20px;text-align:center;">地図タイルを読み込めませんでした。通信状態をご確認のうえ、右上の「Googleマップ ↗」をご利用ください。</div>';
+        }
+        return;
+      }
       const latestPins = collectAllDiscoveryPins();
       if (emptyHint) emptyHint.classList.toggle('hidden', latestPins.length > 0);
       if (!state.discoveryMap.leafletMap) {
@@ -11794,6 +11864,8 @@
             const sid = btn.dataset.mypageDelSp;
             const targetSp = state.species.find((s) => s.id === sid);
             if (!targetSp) return;
+            const target = (targetSp.comments || []).find((c) => c.id === cid);
+            if (target) recordDeletedComment(target);
             targetSp.comments = (targetSp.comments || []).filter((c) => c.id !== cid);
             persistSpecies({ type: 'upsert', species: targetSp });
             renderFavoritesModal();
@@ -12908,62 +12980,8 @@
   const YAEYAMA_MAP_BOUNDS = { minLat: 23.95, maxLat: 24.65, minLng: 122.85, maxLng: 124.45 };
 
   function renderFallbackYaeyamaSvgMap(canvasEl) {
-    const { minLat, maxLat, minLng, maxLng } = YAEYAMA_MAP_BOUNDS;
-    const toX = (lng) => ((lng - minLng) / (maxLng - minLng)) * 400;
-    const toY = (lat) => ((maxLat - lat) / (maxLat - minLat)) * 220;
-
-    const islands = [
-      { name: '与那国島', lat: 24.468, lng: 123.004, r: 9 },
-      { name: '西表島', lat: 24.335, lng: 123.818, r: 19 },
-      { name: '波照間島', lat: 24.060, lng: 123.778, r: 8 },
-      { name: '小浜島', lat: 24.342, lng: 123.979, r: 7 },
-      { name: '黒島', lat: 24.237, lng: 124.012, r: 7 },
-      { name: '竹富島', lat: 24.328, lng: 124.088, r: 6 },
-      { name: '石垣島', lat: 24.406, lng: 124.175, r: 17 }
-    ];
-
-    const pinHtml = state.mapPicker.hasPin
-      ? (() => {
-          const px = Math.max(8, Math.min(392, toX(state.mapPicker.lng)));
-          const py = Math.max(8, Math.min(212, toY(state.mapPicker.lat)));
-          return `<g transform="translate(${px.toFixed(1)},${py.toFixed(1)})"><circle r="7" fill="#ef4444" stroke="#fff" stroke-width="2"/><circle r="2.2" fill="#fff"/></g>`;
-        })()
-      : '';
-
-    const isSat = state.mapPicker.layer === 'satellite';
-    const oceanTop = isSat ? '#082f49' : '#bae6fd';
-    const oceanBot = isSat ? '#0c4a6e' : '#7dd3fc';
-    const islandFill = isSat ? '#166534' : '#34d399';
-    const islandStroke = isSat ? '#4ade80' : '#047857';
-    const labelColor = isSat ? '#f8fafc' : '#0f172a';
-
-    canvasEl.innerHTML = `
-      <svg class="yaeyama-svg-map" viewBox="0 0 400 220" preserveAspectRatio="none" role="img" aria-label="八重山諸島マップ（タップして場所を指定）">
-        <defs>
-          <linearGradient id="ymOcean" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="${oceanTop}"/>
-            <stop offset="100%" stop-color="${oceanBot}"/>
-          </linearGradient>
-        </defs>
-        <rect width="400" height="220" fill="url(#ymOcean)"/>
-        ${islands
-          .map(
-            (isl) =>
-              `<g><circle cx="${toX(isl.lng).toFixed(1)}" cy="${toY(isl.lat).toFixed(1)}" r="${isl.r}" fill="${islandFill}" stroke="${islandStroke}" stroke-width="1.5" opacity="0.88"/><text x="${toX(isl.lng).toFixed(1)}" y="${(toY(isl.lat) + isl.r + 11).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${labelColor}">${isl.name}</text></g>`
-          )
-          .join('')}
-        ${pinHtml}
-      </svg>`;
-
-    const svgEl = canvasEl.querySelector('svg');
-    svgEl?.addEventListener('click', (e) => {
-      const rect = svgEl.getBoundingClientRect();
-      const rx = (e.clientX - rect.left) / rect.width;
-      const ry = (e.clientY - rect.top) / rect.height;
-      const lng = minLng + rx * (maxLng - minLng);
-      const lat = maxLat - ry * (maxLat - minLat);
-      setMapPickerPoint(lat, lng);
-    });
+    canvasEl.innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#334155;font-size:0.84rem;font-weight:700;padding:16px;text-align:center;">🗺️ 地図を読み込み中...（現在地やGoogleマップURLからも指定できます）</div>';
   }
 
   let leafletLoadPromise = null;
@@ -12976,28 +12994,55 @@
         return;
       }
       let settled = false;
-      let cssDone = false;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        resolve(Boolean(ok));
+      };
+
+      const existingScript = document.querySelector('script[src*="leaflet"]');
+      if (existingScript) {
+        const start = Date.now();
+        const checkReady = () => {
+          if (settled) return;
+          if (window.L && typeof window.L.map === 'function') {
+            finish(true);
+            return;
+          }
+          if (Date.now() - start > 8000) {
+            finish(false);
+            return;
+          }
+          setTimeout(checkReady, 50);
+        };
+        existingScript.addEventListener('error', () => finish(false), { once: true });
+        checkReady();
+        return;
+      }
+
+      let cssDone = Boolean(document.querySelector('link[href*="leaflet.css"]'));
       let jsDone = false;
       const tryResolve = () => {
         if (settled) return;
         if (cssDone && jsDone) {
-          settled = true;
-          resolve(Boolean(window.L && typeof window.L.map === 'function'));
+          finish(window.L && typeof window.L.map === 'function');
         }
       };
 
-      const css = document.createElement('link');
-      css.rel = 'stylesheet';
-      css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-      css.onload = () => {
-        cssDone = true;
-        tryResolve();
-      };
-      css.onerror = () => {
-        cssDone = true;
-        tryResolve();
-      };
-      document.head.appendChild(css);
+      if (!cssDone) {
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+        css.onload = () => {
+          cssDone = true;
+          tryResolve();
+        };
+        css.onerror = () => {
+          cssDone = true;
+          tryResolve();
+        };
+        document.head.appendChild(css);
+      }
 
       const script = document.createElement('script');
       script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
@@ -13006,16 +13051,10 @@
         jsDone = true;
         tryResolve();
       };
-      script.onerror = () => {
-        settled = true;
-        resolve(false);
-      };
+      script.onerror = () => finish(false);
       setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          resolve(Boolean(window.L && typeof window.L.map === 'function'));
-        }
-      }, 2500);
+        finish(window.L && typeof window.L.map === 'function');
+      }, 8000);
       document.head.appendChild(script);
     });
     return leafletLoadPromise;
