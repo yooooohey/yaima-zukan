@@ -1000,7 +1000,8 @@ window.YAEYAMA_SERVICES = (function () {
       rarity: typeof r.rarity === 'number' && Number.isFinite(r.rarity) ? Math.max(0, Math.min(5, Math.round(r.rarity))) : 0,
       media,
       tags: Array.isArray(r.tags) ? r.tags : [],
-      comments
+      comments,
+      updatedAt: r.updated_at || r.created_at || ''
     };
   }
 

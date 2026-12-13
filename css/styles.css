@@ -797,6 +797,7 @@ img {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
   gap: 18px;
+  touch-action: pan-y;
 }
 
 .species-card {
@@ -7339,6 +7340,54 @@ body[data-ruby-active="true"] .mobile-bottom-nav-label {
   object-fit: cover;
   border: 1.5px solid var(--accent-marine);
   flex-shrink: 0;
+}
+
+html:has(body.is-map-view),
+body.is-map-view {
+  overflow: hidden;
+  height: 100dvh;
+  overscroll-behavior: none;
+}
+
+body.is-map-view #app-shell {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+body.is-map-view .app-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+body.is-map-view .app-main {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+body.is-map-view .discovery-map-section {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+body.is-map-view .discovery-map-body,
+body.is-map-view .discovery-map-canvas {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+@media (max-width: 900px) {
+  body.is-map-view .app-main {
+    padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 .discovery-map-section {

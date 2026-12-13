@@ -1101,7 +1101,7 @@
     state.lang = I18N ? I18N.normalizeLang(savedLang) : 'ja';
 
     const savedSort = safeStorageGet(KEYS.sortBy, 'category');
-    state.sortBy = ['category', 'rarity-desc', 'likes-desc', 'name-asc', 'name-desc', 'default'].includes(savedSort) ? savedSort : 'category';
+    state.sortBy = ['category', 'updated-desc', 'rarity-desc', 'likes-desc', 'name-asc', 'name-desc'].includes(savedSort) ? savedSort : 'category';
 
     // 開発者モード（開発者アカウントログイン or 設定JSON読み込み済み or PIN認証済みの端末で有効）
     state.deviceVerified = safeStorageGet(KEYS.deviceVerified, 'false') === 'true';
@@ -1244,7 +1244,7 @@
   }
 
   function renderUiModeControls() {
-    const isDev = hasDeveloperCapability();
+    const isDevLoggedIn = isDeveloperUser(state.userAuth.user);
     const devSection = document.getElementById('dev-ui-mode-section');
     const gradeWrap = document.getElementById('dev-elementary-grade-wrap');
     const gradeSelect = document.getElementById('dev-elementary-grade-select');
@@ -1254,7 +1254,7 @@
     const rubyOffBtn = document.getElementById('ruby-off-btn');
     const pillBtn = document.getElementById('ui-mode-pill-btn');
 
-    if (devSection) devSection.classList.toggle('hidden', !isDev);
+    if (devSection) devSection.classList.toggle('hidden', !isDevLoggedIn);
     document.querySelectorAll('[data-ui-mode-choice]').forEach((btn) => {
       const active = btn.dataset.uiModeChoice === state.uiMode;
       btn.classList.toggle('active', active);
@@ -1287,8 +1287,7 @@
 
     if (pillBtn) {
       pillBtn.classList.remove('is-elementary', 'is-identifier');
-      const isDevLoggedIn = isDeveloperUser(state.userAuth.user);
-      if (isDevLoggedIn || isDev) {
+      if (isDevLoggedIn) {
         const meta = {
           developer: { icon: '🛠️', label: '開発者', cls: '' },
           identifier: { icon: '🔬', label: '同定者', cls: 'is-identifier' },
@@ -1544,6 +1543,14 @@
   }
 
   function persistSpecies(syncOp = { type: 'all' }) {
+    const nowIso = new Date().toISOString();
+    if (syncOp && syncOp.type === 'upsert' && syncOp.species) {
+      syncOp.species.updatedAt = nowIso;
+    } else if (syncOp && syncOp.type === 'batch' && Array.isArray(syncOp.speciesList)) {
+      syncOp.speciesList.forEach((s) => {
+        if (s) s.updatedAt = nowIso;
+      });
+    }
     safeStorageSet(KEYS.species, JSON.stringify(state.species));
     updateDataSummary();
     if (syncOp !== null) {
@@ -1911,9 +1918,9 @@
           aria: '一覧の並び替え',
           options: [
             { value: 'category', label: '分類順' },
+            { value: 'updated-desc', label: '更新順' },
             { value: 'name-asc', label: '五十音順（あ→ん）' },
-            { value: 'name-desc', label: '五十音逆順（ん→あ）' },
-            { value: 'default', label: '登録順' }
+            { value: 'name-desc', label: '五十音逆順（ん→あ）' }
           ]
         };
     sel.setAttribute('aria-label', cfg.aria);
@@ -1938,9 +1945,22 @@
     return (loc.displayName || sp.scientificName || sp.name || '').trim();
   }
 
+  function getSpeciesUpdatedTimestamp(sp) {
+    const candidates = [sp?.updatedAt];
+    if (Array.isArray(sp?.comments) && sp.comments.length > 0) {
+      candidates.push(sp.comments[0]?.createdAt);
+    }
+    for (const raw of candidates) {
+      if (!raw) continue;
+      const ms = Date.parse(String(raw).replace(' ', 'T'));
+      if (Number.isFinite(ms)) return ms;
+    }
+    return 0;
+  }
+
   function sortSpeciesList(list) {
     const mode = state.sortBy || 'category';
-    if (mode === 'default' || list.length <= 1) return list;
+    if (list.length <= 1) return list;
 
     const locale = I18N ? I18N.getSortLocale(state.lang) : 'ja-JP';
     let collator;
@@ -1957,6 +1977,14 @@
       if (primary !== 0) return primary;
       return collator.compare(a.name || '', b.name || '');
     };
+
+    if (mode === 'updated-desc') {
+      return [...list].sort((a, b) => {
+        const diff = getSpeciesUpdatedTimestamp(b) - getSpeciesUpdatedTimestamp(a);
+        if (diff !== 0) return diff;
+        return compareNames(a, b);
+      });
+    }
 
     if (mode === 'rarity-desc') {
       return [...list].sort((a, b) => {
@@ -2048,7 +2076,7 @@
 
   function getSpeciesDividerGroup(sp) {
     const mode = state.sortBy || 'category';
-    if (mode === 'default' || mode === 'likes-desc' || mode === 'rarity-desc') return null;
+    if (mode === 'updated-desc' || mode === 'likes-desc' || mode === 'rarity-desc') return null;
 
     if (mode === 'category') {
       const cc = (sp.commonCategory || '').trim();
@@ -2227,6 +2255,7 @@
 
   function updateMainViewVisibility() {
     const isMap = state.activeMainView === 'map';
+    document.body.classList.toggle('is-map-view', isMap);
     const mapSection = document.getElementById('discovery-map-section');
     const gridEl = document.getElementById('species-grid');
     const resultsBar = document.querySelector('.results-bar');
@@ -3062,7 +3091,7 @@
     };
 
     const activeSort = state.sortBy || 'category';
-    if (activeSort === 'default' || activeSort === 'likes-desc' || activeSort === 'rarity-desc') {
+    if (activeSort === 'updated-desc' || activeSort === 'likes-desc' || activeSort === 'rarity-desc') {
       grid.innerHTML = list.map(renderCardHtml).join('');
     } else {
       const sections = [];
@@ -5683,11 +5712,12 @@
       'touchstart',
       (e) => {
         if (e.touches && e.touches.length === 2) {
+          e.preventDefault();
           pinching = true;
           startDist = touchDistance(e.touches);
         }
       },
-      { passive: true }
+      { passive: false }
     );
 
     grid.addEventListener(
@@ -5703,14 +5733,15 @@
         const visualScale = Math.max(0.94, Math.min(1.06, 1 + (ratio - 1) * 0.25));
         grid.style.transform = `scale(${visualScale.toFixed(3)})`;
 
-        if (ratio >= 1.22) {
+        const curCols = state.gridCols || loadSavedGridCols();
+        if (ratio >= 1.15) {
           // Pinch out (spread fingers) -> larger thumbnails (fewer columns)
-          const changed = applyGridCols((state.gridCols || 2) - 1, { persist: true, announce: true });
+          const changed = applyGridCols(curCols - 1, { persist: true, announce: true });
           startDist = dist;
           if (changed) clearVisualScale();
-        } else if (ratio <= 0.8) {
+        } else if (ratio <= 0.85) {
           // Pinch in (squeeze fingers) -> smaller thumbnails (more columns)
-          const changed = applyGridCols((state.gridCols || 2) + 1, { persist: true, announce: true });
+          const changed = applyGridCols(curCols + 1, { persist: true, announce: true });
           startDist = dist;
           if (changed) clearVisualScale();
         }
@@ -9887,7 +9918,7 @@
 
     document.getElementById('sort-select')?.addEventListener('change', (e) => {
       const next = e.target.value;
-      if (['category', 'rarity-desc', 'likes-desc', 'name-asc', 'name-desc', 'default'].includes(next)) {
+      if (['category', 'updated-desc', 'rarity-desc', 'likes-desc', 'name-asc', 'name-desc'].includes(next)) {
         state.sortBy = next;
         safeStorageSet(KEYS.sortBy, state.sortBy);
         renderSpeciesGrid();

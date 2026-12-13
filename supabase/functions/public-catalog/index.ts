@@ -127,7 +127,8 @@ function mapSpeciesRow(r: RawSpeciesRow) {
     rarity: typeof r.rarity === 'number' && Number.isFinite(r.rarity) ? Math.max(0, Math.min(5, Math.round(r.rarity))) : 0,
     media,
     tags: Array.isArray(r.tags) ? r.tags : [],
-    comments
+    comments,
+    updatedAt: (r as Record<string, unknown>).updated_at || ''
   };
 }
 
