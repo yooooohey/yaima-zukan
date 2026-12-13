@@ -3441,19 +3441,42 @@
         ? t('ttsBrowser')
         : t('ttsOff');
 
+    const getForeignFlag = (f) => {
+      const country = String(f?.country || '');
+      const lang = String(f?.language || '');
+      const code = String(f?.langCode || (SERVICES.inferLangCode ? SERVICES.inferLangCode(lang, country) : '') || '').toLowerCase();
+      if (/イギリス|英国|uk|britain|gb/i.test(country) || code === 'en-gb') return '🇬🇧';
+      if (/オーストラリア|豪|au/i.test(country) || code === 'en-au') return '🇦🇺';
+      if (/ブラジル|brazil|br/i.test(country) || code === 'pt-br') return '🇧🇷';
+      if (/台湾|taiwan|tw/i.test(country) || code === 'zh-tw') return '🇹🇼';
+      if (/英語|english/i.test(lang) || code.startsWith('en')) return '🇺🇸';
+      if (/フランス|french|fr/i.test(lang + country) || code.startsWith('fr')) return '🇫🇷';
+      if (/イタリア|italian|it/i.test(lang + country) || code.startsWith('it')) return '🇮🇹';
+      if (/ドイツ|german|de/i.test(lang + country) || code.startsWith('de')) return '🇩🇪';
+      if (/ロシア|russian|ru/i.test(lang + country) || code.startsWith('ru')) return '🇷🇺';
+      if (/中国|chinese|zh/i.test(lang + country) || code.startsWith('zh')) return '🇨🇳';
+      if (/韓国|朝鮮|korean|ko/i.test(lang + country) || code.startsWith('ko')) return '🇰🇷';
+      if (/ポルトガル|portuguese|pt/i.test(lang + country) || code.startsWith('pt')) return '🇵🇹';
+      if (/スペイン|spanish|es/i.test(lang + country) || code.startsWith('es')) return '🇪🇸';
+      if (/タイ|thai|th/i.test(lang + country) || code.startsWith('th')) return '🇹🇭';
+      if (/インドネシア|indonesia|id/i.test(lang + country) || code.startsWith('id')) return '🇮🇩';
+      if (/ベトナム|vietnam|vi/i.test(lang + country) || code.startsWith('vi')) return '🇻🇳';
+      if (/オランダ|dutch|nl/i.test(lang + country) || code.startsWith('nl')) return '🇳🇱';
+      if (/日本|japanese|ja/i.test(lang + country) || code.startsWith('ja')) return '🇯🇵';
+      return '🌐';
+    };
+
     const foreignHtml = (sp.foreignNames || []).length > 0
-      ? sp.foreignNames
-          .map(
-            (f, idx) => `
-            <button type="button" class="foreign-name-btn" data-tts-idx="${idx}" title="${escapeHtml(ttsModeLabel)}">
-              <div class="foreign-name-text">
-                <span class="foreign-country">${escapeHtml(f.language)}${f.country ? `（${escapeHtml(f.country)}）` : ''}</span>
-                <span class="foreign-word">${escapeHtml(f.name)}</span>
-              </div>
-              <span class="foreign-tts-icon">${ICONS.get('speaker')}</span>
-            </button>`
-          )
-          .join('')
+      ? `<div class="foreign-flags-row">${sp.foreignNames
+          .map((f, idx) => {
+            const flag = getForeignFlag(f);
+            const label = `${f.language || ''}${f.country ? `（${f.country}）` : ''}`;
+            return `
+            <button type="button" class="foreign-flag-btn" data-tts-idx="${idx}" data-flag="${escapeHtml(flag)}" title="${escapeHtml(label)}: ${escapeHtml(f.name)}（${escapeHtml(ttsModeLabel)}）" aria-label="${escapeHtml(label)} ${escapeHtml(f.name)}">
+              <span class="foreign-flag-emoji" aria-hidden="true">${flag}</span>
+            </button>`;
+          })
+          .join('')}</div>`
       : `<p class="detail-text">${escapeHtml(t('detailUnregistered'))}</p>`;
 
     const isAdmin = state.adminMode;
@@ -3805,16 +3828,17 @@
       });
     });
 
-    // Foreign Name TTS tap playback
+    // Foreign Name Flag tap: open popup + play TTS audio
     body.querySelectorAll('[data-tts-idx]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const item = sp.foreignNames[Number(btn.dataset.ttsIdx)];
         if (!item || !item.name) return;
+        const flag = btn.dataset.flag || '🌐';
+        openForeignNamePopup(item, flag);
         if (state.settings.ttsEngine === 'off') {
-          showToast('音声再生がオフになっています（設定から変更できます）');
           return;
         }
-        body.querySelectorAll('.foreign-name-btn.playing, .sci-tts-btn.playing').forEach((b) => b.classList.remove('playing'));
+        body.querySelectorAll('.foreign-flag-btn.playing, .foreign-name-btn.playing, .sci-tts-btn.playing').forEach((b) => b.classList.remove('playing'));
         btn.classList.add('playing');
         try {
           const langCode = item.langCode || SERVICES.inferLangCode(item.language, item.country);
@@ -11870,6 +11894,8 @@
       editAv.classList.toggle('hidden', !draftAv);
       editFb.classList.toggle('hidden', Boolean(draftAv));
     }
+    const recropBtn = document.getElementById('mypage-avatar-recrop-btn');
+    if (recropBtn) recropBtn.classList.toggle('hidden', !draftAv);
 
     const nameInput = document.getElementById('mypage-username-input');
     if (nameInput && document.activeElement !== nameInput) {
@@ -12250,35 +12276,38 @@
       });
     });
 
-    document.getElementById('mypage-avatar-input')?.addEventListener('change', async (e) => {
+    document.getElementById('mypage-avatar-input')?.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      try {
-        const uploaded = await SERVICES.uploadMediaFile(file, state.settings, formatNow());
-        if (uploaded?.src) {
-          state.myPage.draftAvatar = uploaded.src;
-          const prevEl = document.getElementById('mypage-edit-avatar-preview');
-          const fbEl = document.getElementById('mypage-edit-avatar-fallback');
-          if (prevEl && fbEl) {
-            prevEl.src = uploaded.src;
-            prevEl.classList.remove('hidden');
-            fbEl.classList.add('hidden');
-          }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string' && reader.result) {
+          openAvatarCropModal(reader.result);
+        } else {
+          showToast('画像の読み込みに失敗しました');
         }
-      } catch {
-        showToast('画像の読み込みに失敗しました');
-      }
+      };
+      reader.onerror = () => showToast('画像の読み込みに失敗しました');
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('mypage-avatar-recrop-btn')?.addEventListener('click', () => {
+      const src = state.myPage.draftAvatar || state.userAuth.user?.avatarUrl || '';
+      if (src) openAvatarCropModal(src);
     });
 
     document.getElementById('mypage-avatar-clear-btn')?.addEventListener('click', () => {
       state.myPage.draftAvatar = '';
       const prevEl = document.getElementById('mypage-edit-avatar-preview');
       const fbEl = document.getElementById('mypage-edit-avatar-fallback');
+      const recropBtn = document.getElementById('mypage-avatar-recrop-btn');
       if (prevEl && fbEl) {
         prevEl.src = '';
         prevEl.classList.add('hidden');
         fbEl.classList.remove('hidden');
       }
+      if (recropBtn) recropBtn.classList.add('hidden');
     });
 
     document.getElementById('mypage-profile-form')?.addEventListener('submit', async (e) => {
@@ -13429,6 +13458,185 @@
     });
   }
 
+  let activeForeignPopupItem = null;
+  function openForeignNamePopup(item, flag = '🌐') {
+    if (!item) return;
+    activeForeignPopupItem = item;
+    const modal = document.getElementById('foreign-name-popup');
+    const flagEl = document.getElementById('foreign-popup-flag');
+    const langEl = document.getElementById('foreign-popup-lang');
+    const wordEl = document.getElementById('foreign-popup-word');
+    if (flagEl) flagEl.textContent = flag || '🌐';
+    if (langEl) langEl.textContent = `${item.language || ''}${item.country ? `（${item.country}）` : ''}`;
+    if (wordEl) wordEl.textContent = item.name || '';
+    modal?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeForeignNamePopup() {
+    document.getElementById('foreign-name-popup')?.classList.add('hidden');
+    restoreBodyOverflowIfNoModal();
+  }
+
+  const avatarCropState = {
+    img: null,
+    zoom: 1,
+    offsetX: 0,
+    offsetY: 0,
+    dragging: false,
+    lastX: 0,
+    lastY: 0
+  };
+
+  function drawAvatarCropCanvas() {
+    const canvas = document.getElementById('avatar-crop-canvas');
+    if (!canvas || !avatarCropState.img) return;
+    const ctx = canvas.getContext('2d');
+    const size = canvas.width;
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, size, size);
+
+    const img = avatarCropState.img;
+    const baseScale = Math.max(size / img.width, size / img.height);
+    const scale = baseScale * avatarCropState.zoom;
+    const drawW = img.width * scale;
+    const drawH = img.height * scale;
+    const x = (size - drawW) / 2 + avatarCropState.offsetX;
+    const y = (size - drawH) / 2 + avatarCropState.offsetY;
+    ctx.drawImage(img, x, y, drawW, drawH);
+  }
+
+  function openAvatarCropModal(imgSrc) {
+    if (!imgSrc) return;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      avatarCropState.img = img;
+      avatarCropState.zoom = 1;
+      avatarCropState.offsetX = 0;
+      avatarCropState.offsetY = 0;
+      const zoomEl = document.getElementById('avatar-crop-zoom');
+      if (zoomEl) zoomEl.value = '1';
+      drawAvatarCropCanvas();
+      document.getElementById('avatar-crop-modal')?.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+    };
+    img.onerror = () => showToast('画像の読み込みに失敗しました');
+    img.src = imgSrc;
+  }
+
+  function closeAvatarCropModal() {
+    document.getElementById('avatar-crop-modal')?.classList.add('hidden');
+    restoreBodyOverflowIfNoModal();
+  }
+
+  function bindAvatarCropAndForeignPopupEvents() {
+    // Foreign name popup
+    document.getElementById('close-foreign-popup-btn')?.addEventListener('click', closeForeignNamePopup);
+    document.getElementById('foreign-name-popup')?.addEventListener('click', (e) => {
+      if (e.target.id === 'foreign-name-popup') closeForeignNamePopup();
+    });
+    document.getElementById('foreign-popup-replay-btn')?.addEventListener('click', async () => {
+      const item = activeForeignPopupItem;
+      if (!item || !item.name) return;
+      if (state.settings.ttsEngine === 'off') {
+        showToast('音声再生がオフになっています（設定から変更できます）');
+        return;
+      }
+      try {
+        const langCode = item.langCode || SERVICES.inferLangCode(item.language, item.country);
+        const result = await SERVICES.speak(item.name, langCode, state.settings);
+        if (result.fallback && result.fallbackReason) {
+          showToast(result.fallbackReason);
+        }
+      } catch (err) {
+        showToast(`音声再生できませんでした: ${err.message}`);
+      }
+    });
+
+    // Avatar circular crop modal
+    document.getElementById('close-avatar-crop-btn')?.addEventListener('click', closeAvatarCropModal);
+    document.getElementById('avatar-crop-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'avatar-crop-modal') closeAvatarCropModal();
+    });
+    document.getElementById('avatar-crop-zoom')?.addEventListener('input', (e) => {
+      avatarCropState.zoom = Math.max(1, Math.min(3, Number(e.target.value) || 1));
+      drawAvatarCropCanvas();
+    });
+    document.getElementById('avatar-crop-reset-btn')?.addEventListener('click', () => {
+      avatarCropState.zoom = 1;
+      avatarCropState.offsetX = 0;
+      avatarCropState.offsetY = 0;
+      const zoomEl = document.getElementById('avatar-crop-zoom');
+      if (zoomEl) zoomEl.value = '1';
+      drawAvatarCropCanvas();
+    });
+
+    const stage = document.querySelector('.avatar-crop-stage-wrap');
+    if (stage) {
+      stage.addEventListener('pointerdown', (e) => {
+        avatarCropState.dragging = true;
+        avatarCropState.lastX = e.clientX;
+        avatarCropState.lastY = e.clientY;
+        try {
+          stage.setPointerCapture(e.pointerId);
+        } catch {}
+      });
+      stage.addEventListener('pointermove', (e) => {
+        if (!avatarCropState.dragging) return;
+        avatarCropState.offsetX += e.clientX - avatarCropState.lastX;
+        avatarCropState.offsetY += e.clientY - avatarCropState.lastY;
+        avatarCropState.lastX = e.clientX;
+        avatarCropState.lastY = e.clientY;
+        drawAvatarCropCanvas();
+      });
+      const stopDrag = () => {
+        avatarCropState.dragging = false;
+      };
+      stage.addEventListener('pointerup', stopDrag);
+      stage.addEventListener('pointercancel', stopDrag);
+    }
+
+    document.getElementById('avatar-crop-confirm-btn')?.addEventListener('click', () => {
+      if (!avatarCropState.img) return;
+      const outSize = 256;
+      const previewSize = 240;
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outSize;
+      outCanvas.height = outSize;
+      const octx = outCanvas.getContext('2d');
+      octx.beginPath();
+      octx.arc(outSize / 2, outSize / 2, outSize / 2, 0, Math.PI * 2);
+      octx.closePath();
+      octx.clip();
+
+      const img = avatarCropState.img;
+      const baseScale = Math.max(previewSize / img.width, previewSize / img.height);
+      const scale = baseScale * avatarCropState.zoom * (outSize / previewSize);
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      const ratio = outSize / previewSize;
+      const x = (outSize - drawW) / 2 + avatarCropState.offsetX * ratio;
+      const y = (outSize - drawH) / 2 + avatarCropState.offsetY * ratio;
+      octx.drawImage(img, x, y, drawW, drawH);
+
+      const croppedDataUrl = outCanvas.toDataURL('image/png');
+      state.myPage.draftAvatar = croppedDataUrl;
+      const prevEl = document.getElementById('mypage-edit-avatar-preview');
+      const fbEl = document.getElementById('mypage-edit-avatar-fallback');
+      const recropBtn = document.getElementById('mypage-avatar-recrop-btn');
+      if (prevEl && fbEl) {
+        prevEl.src = croppedDataUrl;
+        prevEl.classList.remove('hidden');
+        fbEl.classList.add('hidden');
+      }
+      if (recropBtn) recropBtn.classList.remove('hidden');
+      closeAvatarCropModal();
+      showToast('丸形で切り抜きました（「保存」でプロフィールに反映されます）');
+    });
+  }
+
   function init() {
     loadState();
     loadCachedLikesOnBoot();
@@ -13452,6 +13660,7 @@
     bindUserAuthAndFavoritesEvents();
     bindBadgeManagerEvents();
     bindMapPickerEvents();
+    bindAvatarCropAndForeignPopupEvents();
     bindMainEvents();
     initGridPinchZoom();
 
