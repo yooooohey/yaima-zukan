@@ -5505,11 +5505,13 @@ window.YAEYAMA_SERVICES = (function () {
     const email = String(u.email || '').trim().toLowerCase();
     const rawBirth = String(u.birthDate || u.birth_date || '').trim();
     const birthDate = /^\d{4}-\d{2}-\d{2}$/.test(rawBirth) ? rawBirth : '';
+    const avatarUrl = String(u.avatarUrl || u.avatar_url || '').trim();
     return {
       id: String(u.id || ''),
       username: String(u.username || ''),
       email,
       birthDate,
+      avatarUrl,
       isDeveloper: Boolean(u.isDeveloper === true || isDeveloperEmail(email))
     };
   }
@@ -5839,6 +5841,82 @@ window.YAEYAMA_SERVICES = (function () {
     };
   }
 
+  async function userUpdateProfile(token, { username, avatarUrl }, settings = {}) {
+    const cleanName = username !== undefined ? String(username || '').trim() : undefined;
+    const cleanAvatar = avatarUrl !== undefined ? String(avatarUrl || '').trim() : undefined;
+    if (cleanName !== undefined && (cleanName.length < 1 || cleanName.length > 40)) {
+      return { ok: false, error: '名前は1〜40文字で入力してください' };
+    }
+
+    const endpoint = getUserAuthEndpoint(settings);
+    if (token && !String(token).startsWith('local:') && endpoint) {
+      const remote = await callUserAuthRemote(endpoint, {
+        action: 'update_profile',
+        token,
+        username: cleanName,
+        avatarUrl: cleanAvatar
+      });
+      if (!remote.unavailable) {
+        if (remote.ok && remote.data?.user) {
+          return { ok: true, mode: 'cloud', user: normalizeAuthUser(remote.data.user) };
+        }
+        return { ok: false, error: remote.data?.error || 'プロフィールの更新に失敗しました' };
+      }
+    }
+
+    const uid = String(token || '').startsWith('local:') ? String(token).slice(6) : '';
+    const users = loadLocalUsersDb();
+    const idx = users.findIndex((u) => u.id === uid);
+    if (idx < 0) {
+      return { ok: true, mode: 'local', user: null };
+    }
+    if (
+      cleanName !== undefined &&
+      users.some((u, i) => i !== idx && String(u.username || '').toLowerCase() === cleanName.toLowerCase())
+    ) {
+      return { ok: false, error: 'この名前はすでに使われています' };
+    }
+    if (cleanName !== undefined) users[idx].username = cleanName;
+    if (cleanAvatar !== undefined) users[idx].avatarUrl = cleanAvatar;
+    saveLocalUsersDb(users);
+    return { ok: true, mode: 'local', user: normalizeAuthUser(users[idx]) };
+  }
+
+  async function userChangePassword(token, { currentPassword, newPassword }, settings = {}) {
+    const curPw = String(currentPassword || '');
+    const nextPw = String(newPassword || '');
+    if (nextPw.length < 4 || nextPw.length > 100) {
+      return { ok: false, error: '新しいパスワードは4文字以上で入力してください' };
+    }
+
+    const endpoint = getUserAuthEndpoint(settings);
+    if (token && !String(token).startsWith('local:') && endpoint) {
+      const remote = await callUserAuthRemote(endpoint, {
+        action: 'change_password',
+        token,
+        currentPassword: curPw,
+        newPassword: nextPw
+      });
+      if (!remote.unavailable) {
+        if (remote.ok) return { ok: true, mode: 'cloud' };
+        return { ok: false, error: remote.data?.error || 'パスワードの変更に失敗しました' };
+      }
+    }
+
+    const uid = String(token || '').startsWith('local:') ? String(token).slice(6) : '';
+    const users = loadLocalUsersDb();
+    const idx = users.findIndex((u) => u.id === uid);
+    if (idx < 0) {
+      return { ok: false, error: 'ユーザー情報が見つかりません' };
+    }
+    if (!(await verifyPasswordClient(curPw, users[idx].passwordHash))) {
+      return { ok: false, error: '現在のパスワードが正しくありません' };
+    }
+    users[idx].passwordHash = await hashPasswordClient(nextPw);
+    saveLocalUsersDb(users);
+    return { ok: true, mode: 'local' };
+  }
+
   return {
     TARGET_FOREIGN_LANGS,
     extractINaturalistForeignNames,
@@ -5887,6 +5965,8 @@ window.YAEYAMA_SERVICES = (function () {
     userLogin,
     userCheckSession,
     userLogout,
+    userUpdateProfile,
+    userChangePassword,
     userSyncFavoriteFolders,
     getCachedLikeCounts,
     userFetchLikesSummary,

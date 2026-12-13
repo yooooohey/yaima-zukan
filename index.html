@@ -73,7 +73,7 @@
             <img class="brand-logo" src="./assets/icons/icon.svg" alt="" width="34" height="34" />
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v7.7</span>
+              <span class="version-badge" data-app-version>v7.8</span>
               <button type="button" id="ui-mode-pill-btn" class="ui-mode-pill hidden" title="表示モードを切り替え" aria-label="表示モード"></button>
               <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -92,8 +92,9 @@
             </svg>
             <span id="header-fav-dot" class="filter-active-dot hidden" aria-hidden="true"></span>
           </button>
-          <button type="button" id="account-btn" class="icon-btn header-account-btn" title="ログイン / 新規登録" aria-label="ログインまたはアカウント管理">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <button type="button" id="account-btn" class="icon-btn header-account-btn" title="マイページ / ログイン" aria-label="マイページまたはログイン">
+            <img id="header-account-avatar" class="header-account-avatar hidden" src="" alt="" />
+            <svg id="header-account-default-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
               <circle cx="12" cy="7" r="4"/>
             </svg>
@@ -289,8 +290,35 @@
           </div>
         </div>
 
+        <!-- Top Discovery Map Section (石垣島中心・全発見地点表示) -->
+        <section id="discovery-map-section" class="discovery-map-section" aria-label="石垣島・八重山 発見地点マップ">
+          <div class="discovery-map-header">
+            <div class="discovery-map-title-wrap">
+              <span aria-hidden="true">🗺️</span>
+              <h2 class="discovery-map-title">石垣島・八重山 発見地点マップ</h2>
+              <span id="discovery-map-pin-count" class="discovery-map-count">0地点</span>
+            </div>
+            <div class="discovery-map-actions">
+              <a class="btn btn-sm" href="https://www.google.com/maps/@24.340,124.155,11z" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Googleマップ ↗</a>
+              <button type="button" id="discovery-map-toggle-btn" class="btn btn-sm" aria-expanded="true">▲ たたむ</button>
+            </div>
+          </div>
+          <div id="discovery-map-body" class="discovery-map-body">
+            <div id="discovery-map-canvas" class="discovery-map-canvas"></div>
+          </div>
+        </section>
+
         <!-- Species Grid (Thumbnails & Names Only — Pinch In/Out supported on mobile) -->
         <section id="species-grid" class="species-grid" aria-label="生き物一覧"></section>
+
+        <!-- Bottom Discoverer Ranking Section (発見者ランキング TOP 10) -->
+        <section id="discoverer-ranking-section" class="discoverer-ranking-section" aria-label="発見者ランキング">
+          <div class="discoverer-ranking-header">
+            <h2 class="discoverer-ranking-title"><span aria-hidden="true">🏆 </span>発見者ランキング（TOP 10）</h2>
+            <span id="discoverer-ranking-sub" class="discoverer-ranking-sub"></span>
+          </div>
+          <div id="discoverer-ranking-list" class="discoverer-ranking-list"></div>
+        </section>
       </main>
     </div>
 
@@ -306,7 +334,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v7.7</span>
+        <span class="version-badge" data-app-version>v7.8</span>
         <span class="admin-mode-badge admin-only" title="開発者モード" aria-label="開発者モード">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -1485,21 +1513,25 @@
   </div>
 
   <!-- ======================================================================
-       Favorite Folders Manager & Account Modal (ログイン後のお気に入りフォルダ管理)
+       My Page & Favorites Manager Modal (マイページ: プロフィール・お気に入り・いいね・コメント)
        ====================================================================== -->
   <div id="favorites-modal" class="modal-backdrop modal-backdrop-elevated hidden" role="dialog" aria-modal="true" aria-labelledby="favorites-modal-title">
-    <div class="modal-panel fav-modal-panel">
+    <div class="modal-panel fav-modal-panel mypage-modal-panel">
       <div class="modal-header">
-        <h2 id="favorites-modal-title" class="modal-title modal-title-truncate">お気に入りフォルダ・アカウント</h2>
+        <h2 id="favorites-modal-title" class="modal-title modal-title-truncate">👤 マイページ</h2>
         <button type="button" id="close-favorites-btn" class="icon-btn" aria-label="閉じる">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body">
         <div class="fav-account-card">
-          <div class="fav-account-meta">
-            <span id="fav-account-username" class="fav-account-user"></span>
-            <span id="fav-account-email" class="fav-account-sub"></span>
+          <div class="mypage-account-left">
+            <img id="mypage-header-avatar" class="mypage-avatar-img hidden" src="" alt="" />
+            <span id="mypage-header-avatar-fallback" class="mypage-avatar-fallback" aria-hidden="true">👤</span>
+            <div class="fav-account-meta">
+              <span id="fav-account-username" class="fav-account-user"></span>
+              <span id="fav-account-email" class="fav-account-sub"></span>
+            </div>
           </div>
           <button type="button" id="user-logout-btn" class="btn btn-sm">ログアウト</button>
         </div>
@@ -1508,12 +1540,84 @@
           <button type="button" id="fav-toggle-ruby-btn" class="btn btn-sm" aria-pressed="true">🔤 ルビあり</button>
         </div>
 
-        <form id="fav-create-folder-form" class="fav-create-form" autocomplete="off">
-          <input type="text" id="fav-new-folder-name" class="input" maxlength="50" required placeholder="新しいお気に入りフォルダ名（例: 川平で見たい魚）" />
-          <button type="submit" class="btn btn-primary btn-sm" style="white-space:nowrap;">+ 作成</button>
-        </form>
+        <div class="mypage-tabs" role="tablist" aria-label="マイページメニュー">
+          <button type="button" class="mypage-tab active" data-mypage-tab="profile" role="tab" aria-selected="true">👤 プロフィール</button>
+          <button type="button" class="mypage-tab" data-mypage-tab="favorites" role="tab" aria-selected="false">♥ お気に入り</button>
+          <button type="button" class="mypage-tab" data-mypage-tab="likes" role="tab" aria-selected="false">👍 いいね</button>
+          <button type="button" class="mypage-tab" data-mypage-tab="comments" role="tab" aria-selected="false">💬 コメント</button>
+        </div>
 
-        <div id="fav-folder-list" class="fav-folder-list" aria-label="お気に入りフォルダ一覧"></div>
+        <!-- Tab 1: プロフィール・アチーブメント・名前/パスワード/サムネイル変更 -->
+        <div id="mypage-panel-profile" class="mypage-tab-panel">
+          <div id="mypage-stats-grid" class="mypage-stats-grid"></div>
+
+          <section class="mypage-section">
+            <h3 class="mypage-section-title">🏅 アチーブメント</h3>
+            <div id="mypage-achievements-list" class="mypage-achievements-list"></div>
+          </section>
+
+          <section class="mypage-section">
+            <h3 class="mypage-section-title">✎ プロフィール・サムネイル変更</h3>
+            <form id="mypage-profile-form" class="mypage-edit-form" autocomplete="off">
+              <div class="mypage-avatar-edit-row">
+                <img id="mypage-edit-avatar-preview" class="mypage-avatar-img hidden" src="" alt="" />
+                <span id="mypage-edit-avatar-fallback" class="mypage-avatar-fallback" aria-hidden="true">👤</span>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  <label class="btn btn-sm" style="margin:0;cursor:pointer;">
+                    📷 サムネイルを変更
+                    <input type="file" id="mypage-avatar-input" accept="image/*" class="sr-only" />
+                  </label>
+                  <button type="button" id="mypage-avatar-clear-btn" class="btn btn-sm">初期アイコンに戻す</button>
+                </div>
+              </div>
+              <div class="field-stack">
+                <label class="field-label" for="mypage-username-input">名前（ユーザー名）</label>
+                <div style="display:flex;gap:6px;">
+                  <input type="text" id="mypage-username-input" class="input" required maxlength="40" />
+                  <button type="submit" id="mypage-profile-save-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;">保存</button>
+                </div>
+              </div>
+            </form>
+          </section>
+
+          <section class="mypage-section">
+            <h3 class="mypage-section-title">🔑 パスワード変更</h3>
+            <form id="mypage-password-form" class="mypage-edit-form" autocomplete="off">
+              <div class="field-stack">
+                <label class="field-label" for="mypage-cur-pw">現在のパスワード</label>
+                <input type="password" id="mypage-cur-pw" class="input" required autocomplete="current-password" />
+              </div>
+              <div class="field-stack">
+                <label class="field-label" for="mypage-new-pw">新しいパスワード（4文字以上）</label>
+                <input type="password" id="mypage-new-pw" class="input" required minlength="4" maxlength="100" autocomplete="new-password" />
+              </div>
+              <div class="field-stack">
+                <label class="field-label" for="mypage-new-pw2">新しいパスワード（確認）</label>
+                <input type="password" id="mypage-new-pw2" class="input" required minlength="4" maxlength="100" autocomplete="new-password" />
+              </div>
+              <button type="submit" id="mypage-pw-save-btn" class="btn btn-sm">パスワードを変更</button>
+            </form>
+          </section>
+        </div>
+
+        <!-- Tab 2: お気に入りフォルダ -->
+        <div id="mypage-panel-favorites" class="mypage-tab-panel hidden">
+          <form id="fav-create-folder-form" class="fav-create-form" autocomplete="off">
+            <input type="text" id="fav-new-folder-name" class="input" maxlength="50" required placeholder="新しいお気に入りフォルダ名（例: 川平で見たい魚）" />
+            <button type="submit" class="btn btn-primary btn-sm" style="white-space:nowrap;">+ 作成</button>
+          </form>
+          <div id="fav-folder-list" class="fav-folder-list" aria-label="お気に入りフォルダ一覧"></div>
+        </div>
+
+        <!-- Tab 3: いいねした生き物 -->
+        <div id="mypage-panel-likes" class="mypage-tab-panel hidden">
+          <div id="mypage-likes-list" class="mypage-items-list"></div>
+        </div>
+
+        <!-- Tab 4: 投稿したコメント・観察メモ -->
+        <div id="mypage-panel-comments" class="mypage-tab-panel hidden">
+          <div id="mypage-comments-list" class="mypage-items-list"></div>
+        </div>
       </div>
     </div>
   </div>

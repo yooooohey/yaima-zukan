@@ -88,6 +88,15 @@
       leafletMap: null,
       leafletMarker: null
     },
+    discoveryMap: {
+      collapsed: false,
+      leafletMap: null,
+      markersLayer: null
+    },
+    myPage: {
+      activeTab: 'profile',
+      draftAvatar: ''
+    },
     unlocked: true,
     pinBuffer: '',
     userAuth: {
@@ -3050,6 +3059,8 @@
   function renderAll() {
     renderFilterChips();
     renderSpeciesGrid();
+    renderDiscoveryMap();
+    renderDiscovererRanking();
     applyRubyToPage();
   }
 
@@ -3862,6 +3873,8 @@
       sp.comments.unshift({
         id: 'c-' + Date.now(),
         author,
+        authorId: state.userAuth.user?.id || '',
+        authorAvatar: state.userAuth.user?.avatarUrl || '',
         spot,
         locationName,
         lat,
@@ -3875,6 +3888,8 @@
       persistSpecies({ type: 'upsert', species: sp });
       renderDetailModal(sp);
       renderSpeciesGrid();
+      renderDiscoveryMap();
+      renderDiscovererRanking();
       showToast('観察メモを投稿しました');
     });
     body.querySelectorAll('[data-del-comment]').forEach((btn) => {
@@ -3884,6 +3899,8 @@
         persistSpecies({ type: 'upsert', species: sp });
         renderDetailModal(sp);
         renderSpeciesGrid();
+        renderDiscoveryMap();
+        renderDiscovererRanking();
         showToast('コメントを削除しました');
       });
     });
@@ -10967,6 +10984,8 @@
     const loggedIn = Boolean(state.userAuth.user);
     const accBtn = document.getElementById('account-btn');
     const accName = document.getElementById('header-account-name');
+    const accAvatar = document.getElementById('header-account-avatar');
+    const accDefaultIcon = document.getElementById('header-account-default-icon');
     const favBtn = document.getElementById('favorites-btn');
     const favDot = document.getElementById('header-fav-dot');
     const favFilterGroup = document.getElementById('favorite-folder-filter-group');
@@ -10974,8 +10993,20 @@
     if (accBtn) {
       accBtn.classList.toggle('is-logged-in', loggedIn);
       accBtn.title = loggedIn
-        ? `${state.userAuth.user.username}（お気に入り・アカウント管理）`
+        ? `${state.userAuth.user.username}（マイページ・お気に入り）`
         : 'ログイン / 新規登録';
+    }
+    if (accAvatar && accDefaultIcon) {
+      const avUrl = loggedIn ? state.userAuth.user.avatarUrl || '' : '';
+      if (avUrl) {
+        accAvatar.src = avUrl;
+        accAvatar.classList.remove('hidden');
+        accDefaultIcon.classList.add('hidden');
+      } else {
+        accAvatar.src = '';
+        accAvatar.classList.add('hidden');
+        accDefaultIcon.classList.remove('hidden');
+      }
     }
     if (accName) {
       if (loggedIn) {
@@ -11111,6 +11142,310 @@
     showUserAuthError('');
   }
 
+  const ACHIEVEMENT_DEFS = [
+    { id: 'first_post', icon: '🌱', title: '初発見レポート', desc: 'はじめて観察メモを投稿' },
+    { id: 'media_poster', icon: '📷', title: 'メディア投稿者', desc: '写真・動画を添付して投稿' },
+    { id: 'daily_champion', icon: '👑', title: 'デイリーチャンピオン', desc: 'その日の投稿数ランキング1位' },
+    { id: 'streak_3', icon: '🔥', title: '3日連続ハンター', desc: '3日連続で観察メモを投稿' },
+    { id: 'map_pioneer', icon: '📍', title: 'マップ開拓者', desc: '発見地点座標つきで3回以上投稿' },
+    { id: 'species_5', icon: '🧭', title: '八重山マスター', desc: '5種以上の生き物に観察メモを投稿' },
+    { id: 'likes_5', icon: '👍', title: 'ナイスサポーター', desc: '5種以上にいいね！' },
+    { id: 'fav_5', icon: '♥', title: 'コレクター', desc: 'お気に入りフォルダに5種以上登録' }
+  ];
+
+  function hasThreeConsecutiveDays(dateSet) {
+    if (!dateSet || dateSet.size < 3) return false;
+    const days = Array.from(dateSet)
+      .map((d) => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+        if (!m) return NaN;
+        return Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000);
+      })
+      .filter((n) => Number.isFinite(n))
+      .sort((a, b) => a - b);
+    for (let i = 0; i <= days.length - 3; i++) {
+      if (days[i + 1] === days[i] + 1 && days[i + 2] === days[i + 1] + 1) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function computeDiscovererStatsAndAchievements() {
+    const byAuthor = new Map();
+    const dailyAuthorCounts = new Map(); // dateStr -> Map<key, count>
+    const nameToIdKey = new Map();
+
+    state.species.forEach((sp) => {
+      (sp.comments || []).forEach((c) => {
+        const authorName = String(c.author || '探検家').trim() || '探検家';
+        if (c.authorId && authorName !== '探検家' && !nameToIdKey.has(authorName)) {
+          nameToIdKey.set(authorName, `id:${c.authorId}`);
+        }
+      });
+    });
+
+    state.species.forEach((sp) => {
+      (sp.comments || []).forEach((c) => {
+        const authorName = String(c.author || '探検家').trim() || '探検家';
+        const key = c.authorId
+          ? `id:${c.authorId}`
+          : authorName !== '探検家' && nameToIdKey.has(authorName)
+          ? nameToIdKey.get(authorName)
+          : `name:${authorName}`;
+        if (!byAuthor.has(key)) {
+          byAuthor.set(key, {
+            key,
+            authorId: c.authorId || '',
+            name: authorName,
+            avatarUrl: c.authorAvatar || '',
+            posts: 0,
+            mediaPosts: 0,
+            mapPinPosts: 0,
+            speciesIds: new Set(),
+            dates: new Set(),
+            earnedIds: new Set()
+          });
+        }
+        const entry = byAuthor.get(key);
+        if (c.authorAvatar && !entry.avatarUrl) entry.avatarUrl = c.authorAvatar;
+        entry.posts += 1;
+        entry.speciesIds.add(sp.id);
+        const hasMedia = Array.isArray(c.media) && c.media.some((m) => m && m.src);
+        if (hasMedia) entry.mediaPosts += 1;
+        if (typeof c.lat === 'number' && typeof c.lng === 'number') entry.mapPinPosts += 1;
+
+        const dateStr = String(c.createdAt || '').slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+          entry.dates.add(dateStr);
+          if (!dailyAuthorCounts.has(dateStr)) dailyAuthorCounts.set(dateStr, new Map());
+          const dMap = dailyAuthorCounts.get(dateStr);
+          dMap.set(key, (dMap.get(key) || 0) + 1);
+        }
+      });
+    });
+
+    // その日一番投稿数が多かった人を判定
+    dailyAuthorCounts.forEach((dMap) => {
+      let maxCnt = 0;
+      dMap.forEach((cnt) => {
+        if (cnt > maxCnt) maxCnt = cnt;
+      });
+      if (maxCnt > 0) {
+        dMap.forEach((cnt, key) => {
+          if (cnt === maxCnt && byAuthor.has(key)) {
+            byAuthor.get(key).earnedIds.add('daily_champion');
+          }
+        });
+      }
+    });
+
+    byAuthor.forEach((entry) => {
+      if (entry.posts >= 1) entry.earnedIds.add('first_post');
+      if (entry.mediaPosts >= 1) entry.earnedIds.add('media_poster');
+      if (hasThreeConsecutiveDays(entry.dates)) entry.earnedIds.add('streak_3');
+      if (entry.mapPinPosts >= 3) entry.earnedIds.add('map_pioneer');
+      if (entry.speciesIds.size >= 5) entry.earnedIds.add('species_5');
+    });
+
+    const ranking = Array.from(byAuthor.values()).sort((a, b) => {
+      if (b.posts !== a.posts) return b.posts - a.posts;
+      if (b.mediaPosts !== a.mediaPosts) return b.mediaPosts - a.mediaPosts;
+      return b.speciesIds.size - a.speciesIds.size;
+    });
+
+    return { byAuthor, ranking };
+  }
+
+  function getUserEarnedAchievements(user) {
+    if (!user) return { stats: { posts: 0, mediaPosts: 0, likes: 0, favs: 0 }, earnedIds: new Set() };
+    const { byAuthor } = computeDiscovererStatsAndAchievements();
+    const matchedEntries = Array.from(byAuthor.values()).filter(
+      (e) => (e.authorId && e.authorId === user.id) || e.name === user.username
+    );
+    let posts = 0;
+    let mediaPosts = 0;
+    const speciesSet = new Set();
+    const earnedIds = new Set();
+    matchedEntries.forEach((e) => {
+      posts += e.posts;
+      mediaPosts += e.mediaPosts;
+      e.speciesIds.forEach((id) => speciesSet.add(id));
+      e.earnedIds.forEach((aid) => earnedIds.add(aid));
+    });
+    const likes = state.likes.myLikedIds.size;
+    const favs = getAllFavoritedSpeciesIdSet().size;
+    if (likes >= 5) earnedIds.add('likes_5');
+    if (favs >= 5) earnedIds.add('fav_5');
+    return {
+      stats: { posts, mediaPosts, likes, favs, speciesCount: speciesSet.size },
+      earnedIds
+    };
+  }
+
+  function collectAllDiscoveryPins() {
+    const pins = [];
+    state.species.forEach((sp) => {
+      (sp.comments || []).forEach((c) => {
+        if (typeof c.lat === 'number' && typeof c.lng === 'number' && Number.isFinite(c.lat) && Number.isFinite(c.lng)) {
+          pins.push({
+            speciesId: sp.id,
+            speciesName: sp.name || sp.id,
+            thumb: getThumbnailMedia(sp)?.src || './assets/icons/icon.svg',
+            author: c.author || '探検家',
+            locationName: c.locationName || c.spot || '発見地点',
+            lat: c.lat,
+            lng: c.lng,
+            createdAt: c.createdAt || ''
+          });
+        }
+      });
+    });
+    return pins;
+  }
+
+  function renderDiscoverySvgMap(canvasEl, pins) {
+    const { minLat, maxLat, minLng, maxLng } = YAEYAMA_MAP_BOUNDS;
+    const toX = (lng) => ((lng - minLng) / (maxLng - minLng)) * 600;
+    const toY = (lat) => ((maxLat - lat) / (maxLat - minLat)) * 230;
+    const islands = [
+      { name: '与那国島', lat: 24.468, lng: 123.004, r: 10 },
+      { name: '西表島', lat: 24.335, lng: 123.818, r: 22 },
+      { name: '波照間島', lat: 24.060, lng: 123.778, r: 9 },
+      { name: '小浜島', lat: 24.342, lng: 123.979, r: 8 },
+      { name: '黒島', lat: 24.237, lng: 124.012, r: 8 },
+      { name: '竹富島', lat: 24.328, lng: 124.088, r: 7 },
+      { name: '石垣島（中心）', lat: 24.406, lng: 124.175, r: 21 }
+    ];
+
+    const pinsHtml = pins
+      .map((p, idx) => {
+        const px = Math.max(10, Math.min(590, toX(p.lng)));
+        const py = Math.max(10, Math.min(220, toY(p.lat)));
+        return `<g class="discovery-svg-pin" data-discovery-pin-sp="${escapeHtml(p.speciesId)}" style="cursor:pointer;"><title>${escapeHtml(p.speciesName)}（${escapeHtml(p.locationName)} / ${escapeHtml(p.author)}）</title><circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="7" fill="#e11d48" stroke="#fff" stroke-width="2"/><text x="${px.toFixed(1)}" y="${(py - 10).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="#881337">${escapeHtml(p.speciesName.slice(0, 8))}</text></g>`;
+      })
+      .join('');
+
+    canvasEl.innerHTML = `
+      <svg class="yaeyama-svg-map" viewBox="0 0 600 230" preserveAspectRatio="xMidYMid slice" role="img" aria-label="石垣島中心・八重山発見地点マップ">
+        <defs>
+          <linearGradient id="ymMainOcean" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#bae6fd"/>
+            <stop offset="100%" stop-color="#7dd3fc"/>
+          </linearGradient>
+        </defs>
+        <rect width="600" height="230" fill="url(#ymMainOcean)"/>
+        ${islands
+          .map(
+            (isl) =>
+              `<g><circle cx="${toX(isl.lng).toFixed(1)}" cy="${toY(isl.lat).toFixed(1)}" r="${isl.r}" fill="#34d399" stroke="#047857" stroke-width="1.5" opacity="0.88"/><text x="${toX(isl.lng).toFixed(1)}" y="${(toY(isl.lat) + isl.r + 12).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">${isl.name}</text></g>`
+          )
+          .join('')}
+        ${pinsHtml}
+      </svg>`;
+
+    canvasEl.querySelectorAll('[data-discovery-pin-sp]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const spId = el.getAttribute('data-discovery-pin-sp');
+        if (spId) openDetailModal(spId);
+      });
+    });
+  }
+
+  function renderDiscoveryMap() {
+    const section = document.getElementById('discovery-map-section');
+    const canvasEl = document.getElementById('discovery-map-canvas');
+    const countEl = document.getElementById('discovery-map-pin-count');
+    if (!section || !canvasEl) return;
+
+    const pins = collectAllDiscoveryPins();
+    if (countEl) countEl.textContent = `${pins.length}地点`;
+
+    if (state.discoveryMap.collapsed) return;
+
+    if (!state.discoveryMap.leafletMap) {
+      renderDiscoverySvgMap(canvasEl, pins);
+    }
+
+    ensureLeafletLoaded().then((ok) => {
+      if (!ok || state.discoveryMap.collapsed) return;
+      if (!state.discoveryMap.leafletMap) {
+        canvasEl.innerHTML = '';
+        // 石垣島中心 (24.340, 124.155)
+        const map = window.L.map(canvasEl).setView([24.34, 124.155], 11);
+        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap',
+          maxZoom: 19
+        }).addTo(map);
+        state.discoveryMap.leafletMap = map;
+        state.discoveryMap.markersLayer = window.L.layerGroup().addTo(map);
+      }
+      const layer = state.discoveryMap.markersLayer;
+      if (layer) {
+        layer.clearLayers();
+        pins.forEach((p) => {
+          const marker = window.L.marker([p.lat, p.lng]);
+          marker.bindPopup(
+            `<div style="min-width:140px;"><strong>${escapeHtml(p.speciesName)}</strong><br/><small>📍 ${escapeHtml(p.locationName)}<br/>👤 ${escapeHtml(p.author)}</small><br/><button type="button" onclick="window.__openSpeciesFromMap && window.__openSpeciesFromMap('${escapeHtml(p.speciesId)}')" style="margin-top:4px;padding:3px 8px;border-radius:6px;border:1px solid #0e7c7b;background:#0e7c7b;color:#fff;cursor:pointer;font-size:11px;">詳細を見る</button></div>`
+          );
+          layer.addLayer(marker);
+        });
+      }
+    });
+  }
+
+  window.__openSpeciesFromMap = (speciesId) => {
+    if (speciesId) openDetailModal(speciesId);
+  };
+
+  function renderDiscovererRanking() {
+    const listEl = document.getElementById('discoverer-ranking-list');
+    const subEl = document.getElementById('discoverer-ranking-sub');
+    if (!listEl) return;
+
+    const { ranking } = computeDiscovererStatsAndAchievements();
+    const top10 = ranking.slice(0, 10);
+    if (subEl) {
+      subEl.textContent = ranking.length > 0 ? `全${ranking.length}名の観察記録より` : '観察メモを投稿するとランキングに表示されます';
+    }
+    if (top10.length === 0) {
+      listEl.innerHTML = '<p class="auth-note" style="margin:4px 0;">まだ観察メモの投稿がありません。生き物の詳細画面から発見地点や写真を投稿してみましょう！</p>';
+      return;
+    }
+
+    const medals = ['🥇', '🥈', '🥉'];
+    listEl.innerHTML = top10
+      .map((entry, idx) => {
+        const rankLabel = idx < 3 ? medals[idx] : `${idx + 1}位`;
+        const isCurrentUser =
+          state.userAuth.user &&
+          ((entry.authorId && entry.authorId === state.userAuth.user.id) || entry.name === state.userAuth.user.username);
+        const avatarSrc = isCurrentUser && state.userAuth.user?.avatarUrl ? state.userAuth.user.avatarUrl : entry.avatarUrl;
+        const avatarHtml = avatarSrc
+          ? `<img class="ranking-avatar" src="${escapeHtml(avatarSrc)}" alt="" />`
+          : `<span class="ranking-avatar" aria-hidden="true">${entry.name === '探検家' ? '🧭' : '👤'}</span>`;
+        const achIcons = ACHIEVEMENT_DEFS.filter((a) => entry.earnedIds.has(a.id))
+          .map((a) => `<span title="${escapeHtml(a.title)}">${a.icon}</span>`)
+          .join('');
+        return `
+        <div class="ranking-row ${idx < 3 ? 'is-top3' : ''}">
+          <div class="ranking-left">
+            <span class="ranking-rank">${rankLabel}</span>
+            ${avatarHtml}
+            <div class="ranking-name-wrap">
+              <span class="ranking-name">${escapeHtml(entry.name)}${isCurrentUser ? '（あなた）' : ''}</span>
+              ${achIcons ? `<span class="ranking-ach-icons">${achIcons}</span>` : ''}
+            </div>
+          </div>
+          <div class="ranking-stats">
+            <div>${entry.posts}件投稿</div>
+            <div style="font-size:0.68rem;color:var(--text-muted);">${entry.speciesIds.size}種 / 📷${entry.mediaPosts}</div>
+          </div>
+        </div>`;
+      })
+      .join('');
+  }
+
   function openUserAuthModal(tab = 'login', notice = '') {
     switchUserAuthTab(tab);
     if (notice) showUserAuthError(notice);
@@ -11130,11 +11465,26 @@
     restoreBodyOverflowIfNoModal();
   }
 
-  function openFavoritesModal() {
+  function switchMyPageTab(tab = 'profile') {
+    const valid = ['profile', 'favorites', 'likes', 'comments'].includes(tab) ? tab : 'profile';
+    state.myPage.activeTab = valid;
+    document.querySelectorAll('[data-mypage-tab]').forEach((btn) => {
+      const active = btn.dataset.mypageTab === valid;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    ['profile', 'favorites', 'likes', 'comments'].forEach((t) => {
+      document.getElementById(`mypage-panel-${t}`)?.classList.toggle('hidden', t !== valid);
+    });
+  }
+
+  function openFavoritesModal(initialTab = 'profile') {
     if (!state.userAuth.user) {
       openUserAuthModal('login');
       return;
     }
+    state.myPage.draftAvatar = state.userAuth.user.avatarUrl || '';
+    switchMyPageTab(initialTab);
     renderFavoritesModal();
     document.getElementById('favorites-modal')?.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
@@ -11143,6 +11493,150 @@
   function closeFavoritesModal() {
     document.getElementById('favorites-modal')?.classList.add('hidden');
     restoreBodyOverflowIfNoModal();
+  }
+
+  function renderMyPageProfileAndLists(user) {
+    const headerAv = document.getElementById('mypage-header-avatar');
+    const headerFb = document.getElementById('mypage-header-avatar-fallback');
+    const editAv = document.getElementById('mypage-edit-avatar-preview');
+    const editFb = document.getElementById('mypage-edit-avatar-fallback');
+    const avUrl = user.avatarUrl || '';
+    const draftAv = state.myPage.draftAvatar !== undefined ? state.myPage.draftAvatar : avUrl;
+
+    if (headerAv && headerFb) {
+      headerAv.src = avUrl;
+      headerAv.classList.toggle('hidden', !avUrl);
+      headerFb.classList.toggle('hidden', Boolean(avUrl));
+    }
+    if (editAv && editFb) {
+      editAv.src = draftAv;
+      editAv.classList.toggle('hidden', !draftAv);
+      editFb.classList.toggle('hidden', Boolean(draftAv));
+    }
+
+    const nameInput = document.getElementById('mypage-username-input');
+    if (nameInput && document.activeElement !== nameInput) {
+      nameInput.value = user.username || '';
+    }
+
+    const { stats, earnedIds } = getUserEarnedAchievements(user);
+    const statsEl = document.getElementById('mypage-stats-grid');
+    if (statsEl) {
+      statsEl.innerHTML = `
+        <div class="mypage-stat-card"><span class="mypage-stat-val">${stats.posts}</span><span class="mypage-stat-lbl">投稿数</span></div>
+        <div class="mypage-stat-card"><span class="mypage-stat-val">${stats.mediaPosts}</span><span class="mypage-stat-lbl">メディア</span></div>
+        <div class="mypage-stat-card"><span class="mypage-stat-val">${stats.likes}</span><span class="mypage-stat-lbl">いいね</span></div>
+        <div class="mypage-stat-card"><span class="mypage-stat-val">${stats.favs}</span><span class="mypage-stat-lbl">お気に入り</span></div>
+      `;
+    }
+
+    const achEl = document.getElementById('mypage-achievements-list');
+    if (achEl) {
+      achEl.innerHTML = ACHIEVEMENT_DEFS.map((a) => {
+        const earned = earnedIds.has(a.id);
+        return `
+          <div class="ach-card ${earned ? 'is-earned' : 'is-locked'}">
+            <span class="ach-icon" aria-hidden="true">${a.icon}</span>
+            <div class="ach-meta">
+              <span class="ach-title">${escapeHtml(a.title)} ${earned ? '✓' : ''}</span>
+              <span class="ach-desc">${escapeHtml(a.desc)}</span>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // Likes tab
+    const likesEl = document.getElementById('mypage-likes-list');
+    if (likesEl) {
+      const likedIds = Array.from(state.likes.myLikedIds);
+      const likedSpecies = likedIds.map((id) => state.species.find((s) => s.id === id)).filter(Boolean);
+      if (likedSpecies.length === 0) {
+        likesEl.innerHTML = '<p class="auth-note">まだ「いいね」した生き物がいません。</p>';
+      } else {
+        likesEl.innerHTML = likedSpecies
+          .map((sp) => {
+            const thumb = getThumbnailMedia(sp)?.src || './assets/icons/icon.svg';
+            return `
+            <div class="mypage-item-row">
+              <button type="button" class="mypage-item-main" data-mypage-open-sp="${escapeHtml(sp.id)}">
+                <img class="mypage-item-thumb" src="${escapeHtml(thumb)}" alt="" />
+                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:0.86rem;">${escapeHtml(sp.name)}</span>
+              </button>
+              <button type="button" class="btn btn-sm" data-mypage-unlike="${escapeHtml(sp.id)}">解除</button>
+            </div>`;
+          })
+          .join('');
+        likesEl.querySelectorAll('[data-mypage-open-sp]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.mypageOpenSp;
+            closeFavoritesModal();
+            if (id) openDetailModal(id);
+          });
+        });
+        likesEl.querySelectorAll('[data-mypage-unlike]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const id = btn.dataset.mypageUnlike;
+            if (id) {
+              await toggleSpeciesLike(id);
+              renderFavoritesModal();
+            }
+          });
+        });
+      }
+    }
+
+    // Comments tab
+    const commentsEl = document.getElementById('mypage-comments-list');
+    if (commentsEl) {
+      const myComments = [];
+      state.species.forEach((sp) => {
+        (sp.comments || []).forEach((c) => {
+          if ((c.authorId && c.authorId === user.id) || c.author === user.username) {
+            myComments.push({ sp, c });
+          }
+        });
+      });
+      if (myComments.length === 0) {
+        commentsEl.innerHTML = '<p class="auth-note">まだ投稿したコメント・観察メモがありません。</p>';
+      } else {
+        commentsEl.innerHTML = myComments
+          .map(({ sp, c }) => {
+            const loc = c.locationName || c.spot || '';
+            return `
+            <div class="mypage-item-row">
+              <button type="button" class="mypage-item-main" data-mypage-open-sp="${escapeHtml(sp.id)}" style="flex-direction:column;align-items:flex-start;gap:2px;">
+                <span style="font-weight:800;font-size:0.84rem;">${escapeHtml(sp.name)} ${loc ? `・ 📍 ${escapeHtml(loc)}` : ''}</span>
+                <span style="font-size:0.78rem;color:var(--text-secondary);">${escapeHtml(c.text)}</span>
+                <span style="font-size:0.68rem;color:var(--text-muted);">${escapeHtml(c.createdAt || '')}</span>
+              </button>
+              <button type="button" class="btn btn-danger btn-sm" data-mypage-del-comment="${escapeHtml(c.id)}" data-mypage-del-sp="${escapeHtml(sp.id)}">削除</button>
+            </div>`;
+          })
+          .join('');
+        commentsEl.querySelectorAll('[data-mypage-open-sp]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.mypageOpenSp;
+            closeFavoritesModal();
+            if (id) openDetailModal(id);
+          });
+        });
+        commentsEl.querySelectorAll('[data-mypage-del-comment]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const cid = btn.dataset.mypageDelComment;
+            const sid = btn.dataset.mypageDelSp;
+            const targetSp = state.species.find((s) => s.id === sid);
+            if (!targetSp) return;
+            targetSp.comments = (targetSp.comments || []).filter((c) => c.id !== cid);
+            persistSpecies({ type: 'upsert', species: targetSp });
+            renderFavoritesModal();
+            renderDiscoveryMap();
+            renderDiscovererRanking();
+            renderSpeciesGrid();
+            showToast('コメントを削除しました');
+          });
+        });
+      }
+    }
   }
 
   function renderFavoritesModal() {
@@ -11155,7 +11649,7 @@
       const devPill = isDeveloperUser(user)
         ? ' <span class="dev-role-pill">開発者モード</span>'
         : '';
-      nameEl.innerHTML = `👤 ${escapeHtml(user.username)}${devPill}`;
+      nameEl.innerHTML = `${escapeHtml(user.username)}${devPill}`;
     }
     if (emailEl) {
       const syncHint = state.userAuth.mode === 'cloud' ? 'クラウド同期ON' : 'この端末で自動ログイン保存中';
@@ -11179,6 +11673,8 @@
       rubyToggleBtn.textContent = on ? '🔤 ルビあり' : '📖 ルビなし';
       rubyToggleBtn.setAttribute('aria-pressed', String(on));
     }
+
+    renderMyPageProfileAndLists(user);
     if (!listEl) return;
 
     const folders = state.userAuth.folders || [];
@@ -11368,16 +11864,126 @@
   function bindUserAuthAndFavoritesEvents() {
     document.getElementById('account-btn')?.addEventListener('click', () => {
       if (state.userAuth.user) {
-        openFavoritesModal();
+        openFavoritesModal('profile');
       } else {
         openUserAuthModal('login');
       }
     });
 
-    document.getElementById('favorites-btn')?.addEventListener('click', openFavoritesModal);
+    document.getElementById('favorites-btn')?.addEventListener('click', () => openFavoritesModal('favorites'));
     document.getElementById('open-favorites-from-search-btn')?.addEventListener('click', () => {
       closeSearchDrawer();
-      openFavoritesModal();
+      openFavoritesModal('favorites');
+    });
+
+    document.querySelectorAll('[data-mypage-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchMyPageTab(btn.dataset.mypageTab);
+      });
+    });
+
+    document.getElementById('mypage-avatar-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const uploaded = await SERVICES.uploadMediaFile(file, state.settings, formatNow());
+        if (uploaded?.src) {
+          state.myPage.draftAvatar = uploaded.src;
+          const prevEl = document.getElementById('mypage-edit-avatar-preview');
+          const fbEl = document.getElementById('mypage-edit-avatar-fallback');
+          if (prevEl && fbEl) {
+            prevEl.src = uploaded.src;
+            prevEl.classList.remove('hidden');
+            fbEl.classList.add('hidden');
+          }
+        }
+      } catch {
+        showToast('画像の読み込みに失敗しました');
+      }
+    });
+
+    document.getElementById('mypage-avatar-clear-btn')?.addEventListener('click', () => {
+      state.myPage.draftAvatar = '';
+      const prevEl = document.getElementById('mypage-edit-avatar-preview');
+      const fbEl = document.getElementById('mypage-edit-avatar-fallback');
+      if (prevEl && fbEl) {
+        prevEl.src = '';
+        prevEl.classList.add('hidden');
+        fbEl.classList.remove('hidden');
+      }
+    });
+
+    document.getElementById('mypage-profile-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.userAuth.user) return;
+      const nextName = document.getElementById('mypage-username-input')?.value.trim() || '';
+      const nextAvatar = state.myPage.draftAvatar !== undefined ? state.myPage.draftAvatar : (state.userAuth.user.avatarUrl || '');
+      const btn = document.getElementById('mypage-profile-save-btn');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await SERVICES.userUpdateProfile(
+          state.userAuth.token,
+          { username: nextName, avatarUrl: nextAvatar },
+          state.settings
+        );
+        if (!res.ok) {
+          showToast(res.error || 'プロフィールの更新に失敗しました');
+          return;
+        }
+        const prevName = state.userAuth.user.username;
+        state.userAuth.user = {
+          ...state.userAuth.user,
+          ...(res.user || {}),
+          username: res.user?.username || nextName,
+          avatarUrl: res.user?.avatarUrl !== undefined ? res.user.avatarUrl : nextAvatar
+        };
+        // ローカル投稿済みコメントの表示名・アイコンも最新化
+        state.species.forEach((sp) => {
+          (sp.comments || []).forEach((c) => {
+            if ((c.authorId && c.authorId === state.userAuth.user.id) || c.author === prevName) {
+              c.author = state.userAuth.user.username;
+              c.authorAvatar = state.userAuth.user.avatarUrl || '';
+              c.authorId = state.userAuth.user.id;
+            }
+          });
+        });
+        saveUserSessionToDevice();
+        applyUserAuthUI();
+        renderFavoritesModal();
+        renderDiscovererRanking();
+        showToast('プロフィールを更新しました');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    document.getElementById('mypage-password-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.userAuth.user) return;
+      const currentPassword = document.getElementById('mypage-cur-pw')?.value || '';
+      const newPassword = document.getElementById('mypage-new-pw')?.value || '';
+      const newPassword2 = document.getElementById('mypage-new-pw2')?.value || '';
+      if (newPassword !== newPassword2) {
+        showToast('新しいパスワードが一致しません');
+        return;
+      }
+      const btn = document.getElementById('mypage-pw-save-btn');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await SERVICES.userChangePassword(
+          state.userAuth.token,
+          { currentPassword, newPassword },
+          state.settings
+        );
+        if (!res.ok) {
+          showToast(res.error || 'パスワードの変更に失敗しました');
+          return;
+        }
+        e.target.reset();
+        showToast('パスワードを変更しました');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     });
 
     document.getElementById('detail-like-btn')?.addEventListener('click', () => {
@@ -12377,6 +12983,21 @@
       }
       closeMapPickerModal();
       showToast('発見地点をセットしました');
+    });
+
+    document.getElementById('discovery-map-toggle-btn')?.addEventListener('click', () => {
+      state.discoveryMap.collapsed = !state.discoveryMap.collapsed;
+      const bodyEl = document.getElementById('discovery-map-body');
+      const btn = document.getElementById('discovery-map-toggle-btn');
+      if (bodyEl) bodyEl.classList.toggle('is-collapsed', state.discoveryMap.collapsed);
+      if (btn) {
+        btn.textContent = state.discoveryMap.collapsed ? '▼ 地図を開く' : '▲ たたむ';
+        btn.setAttribute('aria-expanded', String(!state.discoveryMap.collapsed));
+      }
+      if (!state.discoveryMap.collapsed) {
+        renderDiscoveryMap();
+        setTimeout(() => state.discoveryMap.leafletMap?.invalidateSize(), 60);
+      }
     });
   }
 

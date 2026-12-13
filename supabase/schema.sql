@@ -164,12 +164,14 @@ create table if not exists public.app_users (
   username text not null,
   email text not null,
   birth_date date,
+  avatar_url text default '',
   password_hash text not null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
 alter table public.app_users add column if not exists birth_date date;
+alter table public.app_users add column if not exists avatar_url text default '';
 
 create unique index if not exists idx_app_users_username_lower on public.app_users (lower(username));
 create unique index if not exists idx_app_users_email_lower on public.app_users (lower(email));

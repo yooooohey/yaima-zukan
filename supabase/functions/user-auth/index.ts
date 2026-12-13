@@ -225,7 +225,7 @@ async function resolveSessionUser(supabaseUrl: string, serviceKey: string, token
   const userRes = await sbFetch(
     supabaseUrl,
     serviceKey,
-    `app_users?id=eq.${encodeURIComponent(session.user_id)}&select=id,username,email,birth_date,created_at`
+    `app_users?id=eq.${encodeURIComponent(session.user_id)}&select=id,username,email,birth_date,avatar_url,created_at`
   );
   if (!userRes.ok) return null;
   const users = await userRes.json();
@@ -356,7 +356,7 @@ serve(async (req) => {
       const lookupRes = await sbFetch(
         supabaseUrl,
         serviceKey,
-        `app_users?select=id,username,email,birth_date,password_hash&or=(username.ilike.${encodeURIComponent(identifier)},email.ilike.${encodeURIComponent(identifier)})`
+        `app_users?select=id,username,email,birth_date,avatar_url,password_hash&or=(username.ilike.${encodeURIComponent(identifier)},email.ilike.${encodeURIComponent(identifier)})`
       );
       if (!lookupRes.ok) {
         return jsonRes({ ok: false, error: 'ログイン照会に失敗しました' }, 500);
@@ -387,6 +387,7 @@ serve(async (req) => {
           username: user.username,
           email: user.email,
           birthDate: user.birth_date || null,
+          avatarUrl: user.avatar_url || '',
           isDeveloper: isDeveloperEmail(user.email)
         },
         folders,
@@ -412,6 +413,7 @@ serve(async (req) => {
           username: user.username,
           email: user.email,
           birthDate: user.birth_date || null,
+          avatarUrl: user.avatar_url || '',
           isDeveloper: isDeveloperEmail(user.email)
         },
         folders,
@@ -427,6 +429,88 @@ serve(async (req) => {
         await sbFetch(supabaseUrl, serviceKey, `app_user_sessions?token_hash=eq.${encodeURIComponent(tokenHash)}`, {
           method: 'DELETE'
         }).catch(() => {});
+      }
+      return jsonRes({ ok: true });
+    }
+
+    if (action === 'update_profile') {
+      const token = getBearerToken(req) || String(body?.token || '').trim();
+      const user = await resolveSessionUser(supabaseUrl, serviceKey, token);
+      if (!user) {
+        return jsonRes({ ok: false, error: 'ログインが必要です' }, 401);
+      }
+      const nextName = body?.username !== undefined ? String(body.username || '').trim() : user.username;
+      const nextAvatar = body?.avatarUrl !== undefined ? String(body.avatarUrl || '').trim() : (user.avatar_url || '');
+      if (nextName.length < 1 || nextName.length > 40) {
+        return jsonRes({ ok: false, error: '名前は1〜40文字で入力してください' }, 400);
+      }
+      if (nextName.toLowerCase() !== String(user.username || '').toLowerCase()) {
+        const dupRes = await sbFetch(
+          supabaseUrl,
+          serviceKey,
+          `app_users?select=id&username=ilike.${encodeURIComponent(nextName)}&id=neq.${encodeURIComponent(user.id)}`
+        );
+        if (dupRes.ok) {
+          const dups = await dupRes.json();
+          if (Array.isArray(dups) && dups.length > 0) {
+            return jsonRes({ ok: false, error: 'この名前はすでに使われています' }, 409);
+          }
+        }
+      }
+      const patchRes = await sbFetch(
+        supabaseUrl,
+        serviceKey,
+        `app_users?id=eq.${encodeURIComponent(user.id)}&select=id,username,email,birth_date,avatar_url`,
+        {
+          method: 'PATCH',
+          headers: { Prefer: 'return=representation' },
+          body: JSON.stringify({ username: nextName, avatar_url: nextAvatar })
+        }
+      );
+      if (!patchRes.ok) {
+        return jsonRes({ ok: false, error: 'プロフィールの更新に失敗しました' }, 500);
+      }
+      const updated = (await patchRes.json())?.[0] || { ...user, username: nextName, avatar_url: nextAvatar };
+      return jsonRes({
+        ok: true,
+        user: {
+          id: updated.id,
+          username: updated.username,
+          email: updated.email,
+          birthDate: updated.birth_date || null,
+          avatarUrl: updated.avatar_url || '',
+          isDeveloper: isDeveloperEmail(updated.email)
+        }
+      });
+    }
+
+    if (action === 'change_password') {
+      const token = getBearerToken(req) || String(body?.token || '').trim();
+      const user = await resolveSessionUser(supabaseUrl, serviceKey, token);
+      if (!user) {
+        return jsonRes({ ok: false, error: 'ログインが必要です' }, 401);
+      }
+      const currentPw = String(body?.currentPassword || '');
+      const nextPw = String(body?.newPassword || '');
+      if (nextPw.length < 4 || nextPw.length > 100) {
+        return jsonRes({ ok: false, error: '新しいパスワードは4文字以上で入力してください' }, 400);
+      }
+      const pwLookup = await sbFetch(
+        supabaseUrl,
+        serviceKey,
+        `app_users?id=eq.${encodeURIComponent(user.id)}&select=id,password_hash`
+      );
+      const pwRow = pwLookup.ok ? (await pwLookup.json())?.[0] : null;
+      if (!pwRow || !(await verifyPassword(currentPw, pwRow.password_hash))) {
+        return jsonRes({ ok: false, error: '現在のパスワードが正しくありません' }, 401);
+      }
+      const nextHash = await hashPassword(nextPw);
+      const patchRes = await sbFetch(supabaseUrl, serviceKey, `app_users?id=eq.${encodeURIComponent(user.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ password_hash: nextHash })
+      });
+      if (!patchRes.ok) {
+        return jsonRes({ ok: false, error: 'パスワードの変更に失敗しました' }, 500);
       }
       return jsonRes({ ok: true });
     }
