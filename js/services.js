@@ -5582,8 +5582,9 @@ window.YAEYAMA_SERVICES = (function () {
       return { ok: false, error: remote.data?.error || '新規登録に失敗しました' };
     }
 
+    const normalizeUsernameKey = (s) => String(s || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
     const users = loadLocalUsersDb();
-    if (users.some((u) => String(u.username || '').toLowerCase() === cleanName.toLowerCase())) {
+    if (users.some((u) => normalizeUsernameKey(u.username) === normalizeUsernameKey(cleanName))) {
       return { ok: false, error: 'この名前はすでに登録されています。別の名前かログインをお試しください。' };
     }
     if (cleanEmail && users.some((u) => String(u.email || '').toLowerCase() === cleanEmail.toLowerCase())) {
@@ -5899,9 +5900,10 @@ window.YAEYAMA_SERVICES = (function () {
     if (idx < 0) {
       return { ok: true, mode: 'local', user: null };
     }
+    const normalizeUsernameKey = (s) => String(s || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
     if (
       cleanName !== undefined &&
-      users.some((u, i) => i !== idx && String(u.username || '').toLowerCase() === cleanName.toLowerCase())
+      users.some((u, i) => i !== idx && normalizeUsernameKey(u.username) === normalizeUsernameKey(cleanName))
     ) {
       return { ok: false, error: 'この名前はすでに使われています' };
     }

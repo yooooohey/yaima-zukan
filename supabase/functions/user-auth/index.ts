@@ -460,11 +460,12 @@ serve(async (req) => {
           serviceKey,
           `app_users?select=id&username=ilike.${encodeURIComponent(nextName)}&id=neq.${encodeURIComponent(user.id)}`
         );
-        if (dupRes.ok) {
-          const dups = await dupRes.json();
-          if (Array.isArray(dups) && dups.length > 0) {
-            return jsonRes({ ok: false, error: 'この名前はすでに使われています' }, 409);
-          }
+        if (!dupRes.ok) {
+          return jsonRes({ ok: false, error: '名前の重複確認に失敗しました' }, 500);
+        }
+        const dups = await dupRes.json();
+        if (Array.isArray(dups) && dups.length > 0) {
+          return jsonRes({ ok: false, error: 'この名前はすでに使われています' }, 409);
         }
       }
       if (hasEmail && nextEmail && nextEmail !== String(user.email || '').toLowerCase()) {

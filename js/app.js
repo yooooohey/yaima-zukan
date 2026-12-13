@@ -157,7 +157,7 @@
       leafletMarker: null,
       tileLayer: null
     },
-    activeMainView: 'species',
+    activeMainView: 'map',
     discoveryMap: {
       collapsed: false,
       layer: 'standard',
@@ -12343,9 +12343,18 @@
       hintEl.classList.remove('hidden');
     });
 
+    const showMyPageProfileError = (msg) => {
+      const errEl = document.getElementById('mypage-profile-error');
+      if (!errEl) return;
+      errEl.textContent = msg || '';
+      errEl.classList.toggle('hidden', !msg);
+    };
+    document.getElementById('mypage-username-input')?.addEventListener('input', () => showMyPageProfileError(''));
+
     document.getElementById('mypage-profile-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!state.userAuth.user) return;
+      showMyPageProfileError('');
       const nextName = document.getElementById('mypage-username-input')?.value.trim() || '';
       const nextEmail = document.getElementById('mypage-email-input')?.value.trim() || '';
       const nextBirthDate = document.getElementById('mypage-birthdate-input')?.value.trim() || '';
@@ -12359,7 +12368,9 @@
           state.settings
         );
         if (!res.ok) {
-          showToast(res.error || 'プロフィールの更新に失敗しました');
+          const errMsg = res.error || 'プロフィールの更新に失敗しました';
+          showMyPageProfileError(errMsg);
+          showToast(errMsg);
           return;
         }
         const prevName = state.userAuth.user.username;
