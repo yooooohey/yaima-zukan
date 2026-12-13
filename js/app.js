@@ -709,7 +709,26 @@
       foreignNames,
       media,
       tags: Array.isArray(sp.tags) ? sp.tags : [],
-      comments: Array.isArray(sp.comments) ? sp.comments : []
+      comments: Array.isArray(sp.comments)
+        ? sp.comments.map((c) => {
+            if (!c || typeof c !== 'object') return c;
+            const decoded =
+              typeof SERVICES?.decodeSpotWithCoords === 'function'
+                ? SERVICES.decodeSpotWithCoords(c.spot)
+                : { locationName: String(c.spot || ''), lat: NaN, lng: NaN };
+            const lat = typeof c.lat === 'number' && Number.isFinite(c.lat) ? c.lat : Number.isFinite(decoded.lat) ? decoded.lat : null;
+            const lng = typeof c.lng === 'number' && Number.isFinite(c.lng) ? c.lng : Number.isFinite(decoded.lng) ? decoded.lng : null;
+            const locationName = c.locationName || decoded.locationName || '';
+            return {
+              ...c,
+              spot: decoded.locationName || '',
+              locationName,
+              lat,
+              lng,
+              mapUrl: c.mapUrl || (lat !== null && lng !== null ? `https://www.google.com/maps?q=${lat},${lng}` : '')
+            };
+          })
+        : []
     };
   }
 
@@ -4101,7 +4120,7 @@
       const mapUrl = state.commentDraft.mapUrl || (lat !== null && lng !== null ? `https://www.google.com/maps?q=${lat},${lng}` : '');
       const media = Array.isArray(state.commentDraft.media) ? [...state.commentDraft.media] : [];
       sp.comments = sp.comments || [];
-      sp.comments.unshift({
+      const newComment = {
         id: 'c-' + Date.now(),
         author,
         authorId: state.userAuth.user?.id || '',
@@ -4114,9 +4133,18 @@
         media,
         createdAt: formatNow(),
         text
-      });
+      };
+      sp.comments.unshift(newComment);
       state.commentDraft = { locationName: '', lat: null, lng: null, mapUrl: '', media: [] };
       persistSpecies({ type: 'upsert', species: sp });
+      if (!state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
+        SERVICES.postDiscoveryComment(sp.id, newComment, state.settings).then((res) => {
+          if (res?.ok && res.comment?.id) {
+            newComment.id = res.comment.id;
+            safeStorageSet(KEYS.species, JSON.stringify(state.species));
+          }
+        }).catch(() => {});
+      }
       renderDetailModal(sp);
       renderSpeciesGrid();
       renderDiscoveryMap();
@@ -4130,6 +4158,9 @@
         if (target) recordDeletedComment(target);
         sp.comments = (sp.comments || []).filter((c) => c.id !== cid);
         persistSpecies({ type: 'upsert', species: sp });
+        if (!state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
+          SERVICES.deleteDiscoveryComment(sp.id, cid, state.settings).catch(() => {});
+        }
         renderDetailModal(sp);
         renderSpeciesGrid();
         renderDiscoveryMap();
@@ -12030,6 +12061,9 @@
             if (target) recordDeletedComment(target);
             targetSp.comments = (targetSp.comments || []).filter((c) => c.id !== cid);
             persistSpecies({ type: 'upsert', species: targetSp });
+            if (!state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
+              SERVICES.deleteDiscoveryComment(sid, cid, state.settings).catch(() => {});
+            }
             renderFavoritesModal();
             renderDiscoveryMap();
             renderDiscovererRanking();

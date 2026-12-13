@@ -652,6 +652,71 @@ serve(async (req) => {
       });
     }
 
+    if (action === 'post_discovery') {
+      const slug = String(body?.speciesSlug || '').trim();
+      const text = String(body?.text || '').trim();
+      if (!slug || !text) {
+        return jsonRes({ ok: false, error: '対象種と内容が必要です' }, 400);
+      }
+      const spRes = await sbFetch(supabaseUrl, serviceKey, `species?slug=eq.${encodeURIComponent(slug)}&select=id`);
+      if (!spRes.ok) return jsonRes({ ok: false, error: '対象種の取得に失敗しました' }, 500);
+      const spRows = await spRes.json();
+      const speciesUuid = Array.isArray(spRows) && spRows[0]?.id ? spRows[0].id : null;
+      if (!speciesUuid) {
+        return jsonRes({ ok: false, error: '対象の生き物がDBに未登録です' }, 404);
+      }
+      const author = String(body?.author || '探検家').trim().slice(0, 60) || '探検家';
+      const spot = String(body?.spot || '').trim().slice(0, 200);
+      const locationName = String(body?.locationName || '').trim().slice(0, 120);
+      const lat = typeof body?.lat === 'number' && Number.isFinite(body.lat) ? body.lat : null;
+      const lng = typeof body?.lng === 'number' && Number.isFinite(body.lng) ? body.lng : null;
+      const mapUrl = String(body?.mapUrl || '').trim().slice(0, 400);
+      const media = Array.isArray(body?.media) ? body.media : [];
+
+      const extRow = {
+        species_id: speciesUuid,
+        author,
+        spot,
+        body: text,
+        location_name: locationName,
+        lat,
+        lng,
+        map_url: mapUrl,
+        media
+      };
+      let insRes = await sbFetch(supabaseUrl, serviceKey, 'species_comments?select=*', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify(extRow)
+      });
+      if (insRes.status === 400) {
+        insRes = await sbFetch(supabaseUrl, serviceKey, 'species_comments?select=*', {
+          method: 'POST',
+          headers: { Prefer: 'return=representation' },
+          body: JSON.stringify({ species_id: speciesUuid, author, spot, body: text })
+        });
+      }
+      if (!insRes.ok) {
+        return jsonRes({ ok: false, error: '発見のDB保存に失敗しました' }, 500);
+      }
+      const inserted = await insRes.json();
+      const row = Array.isArray(inserted) ? inserted[0] : inserted;
+      return jsonRes({ ok: true, comment: row || null });
+    }
+
+    if (action === 'delete_discovery') {
+      const commentId = String(body?.commentId || '').trim();
+      if (!commentId) return jsonRes({ ok: false, error: 'commentIdが必要です' }, 400);
+      const delRes = await sbFetch(
+        supabaseUrl,
+        serviceKey,
+        `species_comments?id=eq.${encodeURIComponent(commentId)}`,
+        { method: 'DELETE' }
+      );
+      if (!delRes.ok) return jsonRes({ ok: false, error: '発見の削除に失敗しました' }, 500);
+      return jsonRes({ ok: true });
+    }
+
     return jsonRes({ ok: false, error: '不明なアクションです' }, 400);
   } catch (err) {
     return jsonRes({ ok: false, error: String(err instanceof Error ? err.message : err) }, 500);

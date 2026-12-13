@@ -84,18 +84,25 @@ function mapSpeciesRow(r: RawSpeciesRow) {
   const comments = (r.species_comments || [])
     .slice()
     .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
-    .map((c: Record<string, unknown>) => ({
-      id: c.id,
-      author: c.author || '探検家',
-      spot: c.spot || '',
-      locationName: c.location_name || '',
-      lat: typeof c.lat === 'number' ? c.lat : null,
-      lng: typeof c.lng === 'number' ? c.lng : null,
-      mapUrl: c.map_url || '',
-      media: Array.isArray(c.media) ? c.media : [],
-      createdAt: c.created_at ? String(c.created_at).slice(0, 16).replace('T', ' ') : '',
-      text: c.body || ''
-    }));
+    .map((c: Record<string, unknown>) => {
+      const rawSpot = String(c.spot || '').trim();
+      const spotMatch = rawSpot.match(/@(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+      const spotLoc = rawSpot.replace(/@-?\d+(?:\.\d+)?\s*,\s*(-?\d+(?:\.\d+)?)/g, '').trim();
+      const lat = typeof c.lat === 'number' ? c.lat : (spotMatch ? Number(spotMatch[1]) : null);
+      const lng = typeof c.lng === 'number' ? c.lng : (spotMatch ? Number(spotMatch[2]) : null);
+      return {
+        id: c.id,
+        author: c.author || '探検家',
+        spot: spotLoc,
+        locationName: String(c.location_name || spotLoc || ''),
+        lat: typeof lat === 'number' && Number.isFinite(lat) ? lat : null,
+        lng: typeof lng === 'number' && Number.isFinite(lng) ? lng : null,
+        mapUrl: String(c.map_url || (typeof lat === 'number' && typeof lng === 'number' ? `https://www.google.com/maps?q=${lat},${lng}` : '')),
+        media: Array.isArray(c.media) ? c.media : [],
+        createdAt: c.created_at ? String(c.created_at).slice(0, 16).replace('T', ' ') : '',
+        text: c.body || ''
+      };
+    });
 
   return {
     id: r.slug,

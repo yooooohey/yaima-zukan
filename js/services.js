@@ -698,18 +698,45 @@ window.YAEYAMA_SERVICES = (function () {
     });
   }
 
+  function encodeSpotWithCoords(c) {
+    const rawLoc = String(c?.locationName || c?.spot || '')
+      .replace(/@-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?/g, '')
+      .trim();
+    const lat = c?.lat !== null && c?.lat !== '' && c?.lat !== undefined ? Number(c.lat) : NaN;
+    const lng = c?.lng !== null && c?.lng !== '' && c?.lng !== undefined ? Number(c.lng) : NaN;
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      return rawLoc ? `${rawLoc} @${lat.toFixed(6)},${lng.toFixed(6)}` : `@${lat.toFixed(6)},${lng.toFixed(6)}`;
+    }
+    return rawLoc;
+  }
+
+  function decodeSpotWithCoords(rawSpot) {
+    const str = String(rawSpot || '').trim();
+    const m = str.match(/@(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+    if (!m) return { locationName: str, lat: NaN, lng: NaN };
+    const lat = Number(m[1]);
+    const lng = Number(m[2]);
+    const locationName = str.replace(/@-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?/g, '').trim();
+    return {
+      locationName,
+      lat: Number.isFinite(lat) ? lat : NaN,
+      lng: Number.isFinite(lng) ? lng : NaN
+    };
+  }
+
   function buildCommentRowsForSpecies(speciesUuid, sp, includeExtended = true) {
     return (sp.comments || []).map((c) => {
+      const encodedSpot = encodeSpotWithCoords(c);
       const baseRow = {
         species_id: speciesUuid,
         author: c.author || '探検家',
-        spot: c.spot || '',
+        spot: encodedSpot,
         body: c.text || ''
       };
       if (!includeExtended) return baseRow;
       return {
         ...baseRow,
-        location_name: c.locationName || '',
+        location_name: c.locationName || decodeSpotWithCoords(encodedSpot).locationName || '',
         lat: typeof c.lat === 'number' && Number.isFinite(c.lat) ? c.lat : null,
         lng: typeof c.lng === 'number' && Number.isFinite(c.lng) ? c.lng : null,
         map_url: c.mapUrl || '',
@@ -942,9 +969,14 @@ window.YAEYAMA_SERVICES = (function () {
       .slice()
       .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
       .map((c) => {
+        const decodedSpot = decodeSpotWithCoords(c.spot);
         let lat = c.lat !== null && c.lat !== '' && c.lat !== undefined ? Number(c.lat) : NaN;
         let lng = c.lng !== null && c.lng !== '' && c.lng !== undefined ? Number(c.lng) : NaN;
         const mapUrl = c.map_url || '';
+        if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && Number.isFinite(decodedSpot.lat) && Number.isFinite(decodedSpot.lng)) {
+          lat = decodedSpot.lat;
+          lng = decodedSpot.lng;
+        }
         if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && mapUrl) {
           const m = mapUrl.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
           if (m) {
@@ -956,14 +988,15 @@ window.YAEYAMA_SERVICES = (function () {
             }
           }
         }
+        const locName = c.location_name || decodedSpot.locationName || '';
         return {
           id: c.id,
           author: c.author || '探検家',
-          spot: c.spot || '',
-          locationName: c.location_name || '',
+          spot: decodedSpot.locationName || '',
+          locationName: locName,
           lat: Number.isFinite(lat) ? lat : null,
           lng: Number.isFinite(lng) ? lng : null,
-          mapUrl,
+          mapUrl: mapUrl || (Number.isFinite(lat) && Number.isFinite(lng) ? `https://www.google.com/maps?q=${lat},${lng}` : ''),
           media: Array.isArray(c.media) ? c.media : [],
           createdAt: c.created_at ? c.created_at.slice(0, 16).replace('T', ' ') : '',
           text: c.body || ''
@@ -5957,6 +5990,39 @@ window.YAEYAMA_SERVICES = (function () {
     return { ok: true, mode: 'local' };
   }
 
+  async function postDiscoveryComment(speciesSlug, comment, settings = {}) {
+    const endpoint = getUserAuthEndpoint(settings);
+    if (!endpoint) return { ok: false, unavailable: true };
+    const encodedSpot = encodeSpotWithCoords(comment);
+    const remote = await callUserAuthRemote(endpoint, {
+      action: 'post_discovery',
+      speciesSlug: String(speciesSlug || '').trim(),
+      author: comment?.author || '探検家',
+      spot: encodedSpot,
+      locationName: comment?.locationName || '',
+      lat: typeof comment?.lat === 'number' && Number.isFinite(comment.lat) ? comment.lat : null,
+      lng: typeof comment?.lng === 'number' && Number.isFinite(comment.lng) ? comment.lng : null,
+      mapUrl: comment?.mapUrl || '',
+      media: Array.isArray(comment?.media) ? comment.media : [],
+      text: comment?.text || ''
+    });
+    if (remote.unavailable) return { ok: false, unavailable: true };
+    if (!remote.ok) return { ok: false, error: remote.data?.error || '発見の保存に失敗しました' };
+    return { ok: true, comment: remote.data?.comment || null };
+  }
+
+  async function deleteDiscoveryComment(speciesSlug, commentId, settings = {}) {
+    const endpoint = getUserAuthEndpoint(settings);
+    if (!endpoint) return { ok: false, unavailable: true };
+    const remote = await callUserAuthRemote(endpoint, {
+      action: 'delete_discovery',
+      speciesSlug: String(speciesSlug || '').trim(),
+      commentId: String(commentId || '').trim()
+    });
+    if (remote.unavailable) return { ok: false, unavailable: true };
+    return { ok: Boolean(remote.ok) };
+  }
+
   return {
     TARGET_FOREIGN_LANGS,
     extractINaturalistForeignNames,
@@ -6010,6 +6076,9 @@ window.YAEYAMA_SERVICES = (function () {
     userSyncFavoriteFolders,
     getCachedLikeCounts,
     userFetchLikesSummary,
-    userToggleSpeciesLike
+    userToggleSpeciesLike,
+    postDiscoveryComment,
+    deleteDiscoveryComment,
+    decodeSpotWithCoords
   };
 })();
