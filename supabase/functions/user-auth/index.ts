@@ -260,8 +260,8 @@ serve(async (req) => {
       if (username.length < 1 || username.length > 40) {
         return jsonRes({ ok: false, error: '名前は1〜40文字で入力してください' }, 400);
       }
-      if (!email || !isValidEmail(email)) {
-        return jsonRes({ ok: false, error: '有効なメールアドレスを入力してください（初期登録では必須です）' }, 400);
+      if (email && !isValidEmail(email)) {
+        return jsonRes({ ok: false, error: '有効なメールアドレスを入力してください' }, 400);
       }
       if (password.length < 4 || password.length > 100) {
         return jsonRes({ ok: false, error: 'パスワードは4文字以上で入力してください' }, 400);
@@ -271,11 +271,10 @@ serve(async (req) => {
       }
 
       // 名前・メール重複確認（大文字小文字区別なし）
-      const checkRes = await sbFetch(
-        supabaseUrl,
-        serviceKey,
-        `app_users?select=id,username,email&or=(username.ilike.${encodeURIComponent(username)},email.ilike.${encodeURIComponent(email)})`
-      );
+      const checkQuery = email
+        ? `app_users?select=id,username,email&or=(username.ilike.${encodeURIComponent(username)},email.ilike.${encodeURIComponent(email)})`
+        : `app_users?select=id,username,email&username=ilike.${encodeURIComponent(username)}`;
+      const checkRes = await sbFetch(supabaseUrl, serviceKey, checkQuery);
       if (!checkRes.ok) {
         const errText = await checkRes.text();
         if (errText.includes('does not exist') || checkRes.status === 404) {
@@ -298,7 +297,7 @@ serve(async (req) => {
       }
 
       const passwordHash = await hashPassword(password);
-      const insertBody: Record<string, unknown> = { username, email, password_hash: passwordHash };
+      const insertBody: Record<string, unknown> = { username, email: email || '', password_hash: passwordHash };
       if (birthDate) insertBody.birth_date = birthDate;
       const createRes = await sbFetch(supabaseUrl, serviceKey, 'app_users?select=id,username,email,birth_date', {
         method: 'POST',
@@ -441,8 +440,19 @@ serve(async (req) => {
       }
       const nextName = body?.username !== undefined ? String(body.username || '').trim() : user.username;
       const nextAvatar = body?.avatarUrl !== undefined ? String(body.avatarUrl || '').trim() : (user.avatar_url || '');
+      const hasEmail = body?.email !== undefined;
+      const nextEmail = hasEmail ? String(body.email || '').trim().toLowerCase() : (user.email || '');
+      const hasBirth = body?.birthDate !== undefined || body?.birth_date !== undefined;
+      const rawBirth = hasBirth ? String(body?.birthDate ?? body?.birth_date ?? '').trim() : '';
+      const nextBirth = /^\d{4}-\d{2}-\d{2}$/.test(rawBirth) ? rawBirth : null;
       if (nextName.length < 1 || nextName.length > 40) {
         return jsonRes({ ok: false, error: '名前は1〜40文字で入力してください' }, 400);
+      }
+      if (hasEmail && nextEmail !== '' && !isValidEmail(nextEmail)) {
+        return jsonRes({ ok: false, error: '有効なメールアドレスを入力してください' }, 400);
+      }
+      if (hasBirth && rawBirth !== '' && !nextBirth) {
+        return jsonRes({ ok: false, error: '生年月日を正しく入力してください' }, 400);
       }
       if (nextName.toLowerCase() !== String(user.username || '').toLowerCase()) {
         const dupRes = await sbFetch(
@@ -457,6 +467,22 @@ serve(async (req) => {
           }
         }
       }
+      if (hasEmail && nextEmail && nextEmail !== String(user.email || '').toLowerCase()) {
+        const dupEmailRes = await sbFetch(
+          supabaseUrl,
+          serviceKey,
+          `app_users?select=id&email=ilike.${encodeURIComponent(nextEmail)}&id=neq.${encodeURIComponent(user.id)}`
+        );
+        if (dupEmailRes.ok) {
+          const dups = await dupEmailRes.json();
+          if (Array.isArray(dups) && dups.length > 0) {
+            return jsonRes({ ok: false, error: 'このメールアドレスはすでに使われています' }, 409);
+          }
+        }
+      }
+      const patchBody: Record<string, unknown> = { username: nextName, avatar_url: nextAvatar };
+      if (hasEmail) patchBody.email = nextEmail;
+      if (hasBirth) patchBody.birth_date = nextBirth;
       const patchRes = await sbFetch(
         supabaseUrl,
         serviceKey,
@@ -464,7 +490,7 @@ serve(async (req) => {
         {
           method: 'PATCH',
           headers: { Prefer: 'return=representation' },
-          body: JSON.stringify({ username: nextName, avatar_url: nextAvatar })
+          body: JSON.stringify(patchBody)
         }
       );
       if (!patchRes.ok) {

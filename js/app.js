@@ -3441,39 +3441,40 @@
         ? t('ttsBrowser')
         : t('ttsOff');
 
-    const getForeignFlag = (f) => {
+    const getForeignFlagKey = (f) => {
       const country = String(f?.country || '');
       const lang = String(f?.language || '');
       const code = String(f?.langCode || (SERVICES.inferLangCode ? SERVICES.inferLangCode(lang, country) : '') || '').toLowerCase();
-      if (/イギリス|英国|uk|britain|gb/i.test(country) || code === 'en-gb') return '🇬🇧';
-      if (/オーストラリア|豪|au/i.test(country) || code === 'en-au') return '🇦🇺';
-      if (/ブラジル|brazil|br/i.test(country) || code === 'pt-br') return '🇧🇷';
-      if (/台湾|taiwan|tw/i.test(country) || code === 'zh-tw') return '🇹🇼';
-      if (/英語|english/i.test(lang) || code.startsWith('en')) return '🇺🇸';
-      if (/フランス|french|fr/i.test(lang + country) || code.startsWith('fr')) return '🇫🇷';
-      if (/イタリア|italian|it/i.test(lang + country) || code.startsWith('it')) return '🇮🇹';
-      if (/ドイツ|german|de/i.test(lang + country) || code.startsWith('de')) return '🇩🇪';
-      if (/ロシア|russian|ru/i.test(lang + country) || code.startsWith('ru')) return '🇷🇺';
-      if (/中国|chinese|zh/i.test(lang + country) || code.startsWith('zh')) return '🇨🇳';
-      if (/韓国|朝鮮|korean|ko/i.test(lang + country) || code.startsWith('ko')) return '🇰🇷';
-      if (/ポルトガル|portuguese|pt/i.test(lang + country) || code.startsWith('pt')) return '🇵🇹';
-      if (/スペイン|spanish|es/i.test(lang + country) || code.startsWith('es')) return '🇪🇸';
-      if (/タイ|thai|th/i.test(lang + country) || code.startsWith('th')) return '🇹🇭';
-      if (/インドネシア|indonesia|id/i.test(lang + country) || code.startsWith('id')) return '🇮🇩';
-      if (/ベトナム|vietnam|vi/i.test(lang + country) || code.startsWith('vi')) return '🇻🇳';
-      if (/オランダ|dutch|nl/i.test(lang + country) || code.startsWith('nl')) return '🇳🇱';
-      if (/日本|japanese|ja/i.test(lang + country) || code.startsWith('ja')) return '🇯🇵';
-      return '🌐';
+      if (/イギリス|英国|uk|britain|gb/i.test(country) || code === 'en-gb') return 'gb';
+      if (/オーストラリア|豪|au/i.test(country) || code === 'en-au') return 'au';
+      if (/ブラジル|brazil|br/i.test(country) || code === 'pt-br') return 'br';
+      if (/台湾|taiwan|tw/i.test(country) || code === 'zh-tw') return 'tw';
+      if (/英語|english/i.test(lang) || code.startsWith('en')) return 'us';
+      if (/フランス|french|fr/i.test(lang + country) || code.startsWith('fr')) return 'fr';
+      if (/イタリア|italian|it/i.test(lang + country) || code.startsWith('it')) return 'it';
+      if (/ドイツ|german|de/i.test(lang + country) || code.startsWith('de')) return 'de';
+      if (/ロシア|russian|ru/i.test(lang + country) || code.startsWith('ru')) return 'ru';
+      if (/中国|chinese|zh/i.test(lang + country) || code.startsWith('zh')) return 'cn';
+      if (/韓国|朝鮮|korean|ko/i.test(lang + country) || code.startsWith('ko')) return 'kr';
+      if (/ポルトガル|portuguese|pt/i.test(lang + country) || code.startsWith('pt')) return 'pt';
+      if (/スペイン|spanish|es/i.test(lang + country) || code.startsWith('es')) return 'es';
+      if (/タイ|thai|th/i.test(lang + country) || code.startsWith('th')) return 'th';
+      if (/インドネシア|indonesia|id/i.test(lang + country) || code.startsWith('id')) return 'id';
+      if (/ベトナム|vietnam|vi/i.test(lang + country) || code.startsWith('vi')) return 'vn';
+      if (/オランダ|dutch|nl/i.test(lang + country) || code.startsWith('nl')) return 'nl';
+      if (/日本|japanese|ja/i.test(lang + country) || code.startsWith('ja')) return 'jp';
+      return 'world';
     };
 
     const foreignHtml = (sp.foreignNames || []).length > 0
       ? `<div class="foreign-flags-row">${sp.foreignNames
           .map((f, idx) => {
-            const flag = getForeignFlag(f);
+            const flagKey = getForeignFlagKey(f);
+            const flagSvg = renderForeignFlagSvg(flagKey);
             const label = `${f.language || ''}${f.country ? `（${f.country}）` : ''}`;
             return `
-            <button type="button" class="foreign-flag-btn" data-tts-idx="${idx}" data-flag="${escapeHtml(flag)}" title="${escapeHtml(label)}: ${escapeHtml(f.name)}（${escapeHtml(ttsModeLabel)}）" aria-label="${escapeHtml(label)} ${escapeHtml(f.name)}">
-              <span class="foreign-flag-emoji" aria-hidden="true">${flag}</span>
+            <button type="button" class="foreign-flag-btn" data-tts-idx="${idx}" data-flag-key="${escapeHtml(flagKey)}" title="${escapeHtml(label)}: ${escapeHtml(f.name)}" aria-label="${escapeHtml(label)} ${escapeHtml(f.name)}">
+              <span class="foreign-flag-emoji" aria-hidden="true">${flagSvg}</span>
             </button>`;
           })
           .join('')}</div>`
@@ -3698,10 +3699,7 @@
 
       <!-- Foreign Names (Tap to Speak) -->
       <section class="detail-section">
-        <div class="detail-section-head-row">
-          <h4 style="margin:0;font-size:0.92rem;font-weight:700;"><span aria-hidden="true">🌍 </span>${escapeHtml(t('detailForeignNames'))}</h4>
-          <span style="font-size:0.72rem;color:var(--text-muted);">${escapeHtml(ttsModeLabel)}</span>
-        </div>
+        <h4 class="detail-section-title"><span aria-hidden="true">🌍 </span>${escapeHtml(t('detailForeignNames'))}</h4>
         <div class="foreign-names-grid">${foreignHtml}</div>
       </section>
 
@@ -3833,8 +3831,8 @@
       btn.addEventListener('click', async () => {
         const item = sp.foreignNames[Number(btn.dataset.ttsIdx)];
         if (!item || !item.name) return;
-        const flag = btn.dataset.flag || '🌐';
-        openForeignNamePopup(item, flag);
+        const flagKey = btn.dataset.flagKey || 'world';
+        openForeignNamePopup(item, flagKey);
         if (state.settings.ttsEngine === 'off') {
           return;
         }
@@ -11901,6 +11899,25 @@
     if (nameInput && document.activeElement !== nameInput) {
       nameInput.value = user.username || '';
     }
+    const emailInput = document.getElementById('mypage-email-input');
+    if (emailInput && document.activeElement !== emailInput) {
+      emailInput.value = user.email || '';
+    }
+    const birthInput = document.getElementById('mypage-birthdate-input');
+    if (birthInput && document.activeElement !== birthInput) {
+      birthInput.value = user.birthDate || '';
+      const hintEl = document.getElementById('mypage-birth-hint');
+      if (hintEl) {
+        const info = typeof RUBY?.computeUserAgeAndGrade === 'function' && user.birthDate ? RUBY.computeUserAgeAndGrade(user.birthDate) : { valid: false };
+        if (info.valid) {
+          hintEl.textContent = info.isYoung ? `🎒 ${info.label}（小学生向けUI対象）` : `👤 ${info.label}`;
+          hintEl.classList.remove('hidden');
+        } else {
+          hintEl.textContent = '';
+          hintEl.classList.add('hidden');
+        }
+      }
+    }
 
     const { stats, earnedIds } = getUserEarnedAchievements(user);
     const statsEl = document.getElementById('mypage-stats-grid');
@@ -12310,17 +12327,35 @@
       if (recropBtn) recropBtn.classList.add('hidden');
     });
 
+    document.getElementById('mypage-birthdate-input')?.addEventListener('input', (e) => {
+      const hintEl = document.getElementById('mypage-birth-hint');
+      if (!hintEl) return;
+      const val = e.target.value || '';
+      const info = typeof RUBY?.computeUserAgeAndGrade === 'function' ? RUBY.computeUserAgeAndGrade(val) : { valid: false };
+      if (!info.valid) {
+        hintEl.textContent = '';
+        hintEl.classList.add('hidden');
+        return;
+      }
+      hintEl.textContent = info.isYoung
+        ? `🎒 ${info.label} — 小学生向けUI（習っていない漢字にふりがな）が自動で使えます`
+        : `👤 ${info.label}`;
+      hintEl.classList.remove('hidden');
+    });
+
     document.getElementById('mypage-profile-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!state.userAuth.user) return;
       const nextName = document.getElementById('mypage-username-input')?.value.trim() || '';
+      const nextEmail = document.getElementById('mypage-email-input')?.value.trim() || '';
+      const nextBirthDate = document.getElementById('mypage-birthdate-input')?.value.trim() || '';
       const nextAvatar = state.myPage.draftAvatar !== undefined ? state.myPage.draftAvatar : (state.userAuth.user.avatarUrl || '');
       const btn = document.getElementById('mypage-profile-save-btn');
       if (btn) btn.disabled = true;
       try {
         const res = await SERVICES.userUpdateProfile(
           state.userAuth.token,
-          { username: nextName, avatarUrl: nextAvatar },
+          { username: nextName, avatarUrl: nextAvatar, email: nextEmail, birthDate: nextBirthDate },
           state.settings
         );
         if (!res.ok) {
@@ -12332,8 +12367,13 @@
           ...state.userAuth.user,
           ...(res.user || {}),
           username: res.user?.username || nextName,
+          email: res.user?.email !== undefined ? res.user.email : nextEmail,
+          birthDate: res.user?.birthDate !== undefined ? res.user.birthDate : (nextBirthDate || null),
           avatarUrl: res.user?.avatarUrl !== undefined ? res.user.avatarUrl : nextAvatar
         };
+        state.userAuth.user.isDeveloper = isDeveloperUser(state.userAuth.user);
+        applyDeveloperAccountMode(state.userAuth.user, { explicitLogin: false });
+        applyAdminModeUI();
         // ローカル投稿済みコメントの表示名・アイコンも最新化
         state.species.forEach((sp) => {
           (sp.comments || []).forEach((c) => {
@@ -12477,23 +12517,17 @@
       hintEl.classList.remove('hidden');
     });
 
-    // Register form submit (email & birthDate required)
+    // Register form submit (username & password only; email & birthDate optional in profile)
     document.getElementById('user-register-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const username = document.getElementById('auth-reg-username')?.value.trim() || '';
-      const email = document.getElementById('auth-reg-email')?.value.trim() || '';
-      const birthDate = document.getElementById('auth-reg-birthdate')?.value.trim() || '';
       const password = document.getElementById('auth-reg-password')?.value || '';
       const password2 = document.getElementById('auth-reg-password2')?.value || '';
       const submitBtn = document.getElementById('auth-reg-submit-btn');
       showUserAuthError('');
 
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        showUserAuthError('有効なメールアドレスを入力してください（初期登録では必須です）');
-        return;
-      }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
-        showUserAuthError('生年月日を入力してください');
+      if (!username) {
+        showUserAuthError('名前（ユーザー名）を入力してください');
         return;
       }
       if (password !== password2) {
@@ -12506,7 +12540,7 @@
         submitBtn.textContent = '登録中...';
       }
       try {
-        const res = await SERVICES.userRegister({ username, email, birthDate, password }, state.settings);
+        const res = await SERVICES.userRegister({ username, password }, state.settings);
         if (!res.ok) {
           showUserAuthError(res.error || '新規登録に失敗しました');
           return;
@@ -13458,15 +13492,60 @@
     });
   }
 
+  function renderForeignFlagSvg(flagKey = 'world') {
+    const k = String(flagKey || 'world').toLowerCase();
+    const wrap = (inner) => `<svg class="foreign-flag-svg" viewBox="0 0 28 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${inner}</svg>`;
+    switch (k) {
+      case 'us':
+        return wrap('<rect width="28" height="20" fill="#ffffff"/><rect y="0" width="28" height="2.2" fill="#dc2626"/><rect y="4.4" width="28" height="2.2" fill="#dc2626"/><rect y="8.8" width="28" height="2.2" fill="#dc2626"/><rect y="13.2" width="28" height="2.2" fill="#dc2626"/><rect y="17.6" width="28" height="2.4" fill="#dc2626"/><rect width="12.5" height="11" fill="#1d4ed8"/><circle cx="3" cy="2.8" r="0.8" fill="#fff"/><circle cx="6.2" cy="2.8" r="0.8" fill="#fff"/><circle cx="9.4" cy="2.8" r="0.8" fill="#fff"/><circle cx="4.6" cy="5.5" r="0.8" fill="#fff"/><circle cx="7.8" cy="5.5" r="0.8" fill="#fff"/><circle cx="3" cy="8.2" r="0.8" fill="#fff"/><circle cx="6.2" cy="8.2" r="0.8" fill="#fff"/><circle cx="9.4" cy="8.2" r="0.8" fill="#fff"/>');
+      case 'gb':
+        return wrap('<rect width="28" height="20" fill="#1e3a8a"/><path d="M0 0L28 20M28 0L0 20" stroke="#ffffff" stroke-width="3.6"/><path d="M0 0L28 20M28 0L0 20" stroke="#dc2626" stroke-width="1.8"/><path d="M14 0V20M0 10H28" stroke="#ffffff" stroke-width="5.2"/><path d="M14 0V20M0 10H28" stroke="#dc2626" stroke-width="3"/>');
+      case 'au':
+        return wrap('<rect width="28" height="20" fill="#1e3a8a"/><rect width="13" height="10" fill="#1e3a8a"/><path d="M0 0L13 10M13 0L0 10" stroke="#fff" stroke-width="2"/><path d="M6.5 0V10M0 5H13" stroke="#fff" stroke-width="3"/><path d="M6.5 0V10M0 5H13" stroke="#dc2626" stroke-width="1.6"/><circle cx="21" cy="6" r="1.4" fill="#fff"/><circle cx="23.5" cy="11" r="1.2" fill="#fff"/><circle cx="19" cy="14" r="1.4" fill="#fff"/><circle cx="6.5" cy="15" r="1.8" fill="#fff"/>');
+      case 'fr':
+        return wrap('<rect width="9.34" height="20" x="0" fill="#1d4ed8"/><rect width="9.34" height="20" x="9.33" fill="#ffffff"/><rect width="9.34" height="20" x="18.66" fill="#dc2626"/>');
+      case 'it':
+        return wrap('<rect width="9.34" height="20" x="0" fill="#16a34a"/><rect width="9.34" height="20" x="9.33" fill="#ffffff"/><rect width="9.34" height="20" x="18.66" fill="#dc2626"/>');
+      case 'de':
+        return wrap('<rect width="28" height="6.67" y="0" fill="#111827"/><rect width="28" height="6.67" y="6.67" fill="#dc2626"/><rect width="28" height="6.67" y="13.33" fill="#facc15"/>');
+      case 'ru':
+        return wrap('<rect width="28" height="6.67" y="0" fill="#ffffff"/><rect width="28" height="6.67" y="6.67" fill="#2563eb"/><rect width="28" height="6.67" y="13.33" fill="#dc2626"/>');
+      case 'cn':
+        return wrap('<rect width="28" height="20" fill="#dc2626"/><polygon points="5.5,3 6.4,5.7 9.2,5.7 6.9,7.3 7.8,10 5.5,8.4 3.2,10 4.1,7.3 1.8,5.7 4.6,5.7" fill="#facc15"/><circle cx="11.2" cy="3.2" r="0.9" fill="#facc15"/><circle cx="12.8" cy="5.4" r="0.9" fill="#facc15"/><circle cx="12.6" cy="8.1" r="0.9" fill="#facc15"/><circle cx="10.8" cy="10" r="0.9" fill="#facc15"/>');
+      case 'tw':
+        return wrap('<rect width="28" height="20" fill="#dc2626"/><rect width="14" height="10" fill="#1e3a8a"/><circle cx="7" cy="5" r="2.8" fill="#ffffff"/>');
+      case 'kr':
+        return wrap('<rect width="28" height="20" fill="#ffffff"/><path d="M14 5.5a4.5 4.5 0 0 1 0 9a2.25 2.25 0 0 1 0-4.5a2.25 2.25 0 0 0 0-4.5z" fill="#dc2626"/><path d="M14 14.5a4.5 4.5 0 0 1 0-9a2.25 2.25 0 0 0 0 4.5a2.25 2.25 0 0 1 0 4.5z" fill="#2563eb"/><path d="M4.5 5L7.5 2.5M5.5 6.2L8.5 3.7M20.5 2.5L23.5 5M19.5 3.7L22.5 6.2M4.5 15L7.5 17.5M5.5 13.8L8.5 16.3M20.5 17.5L23.5 15M19.5 16.3L22.5 13.8" stroke="#111827" stroke-width="1.3"/>');
+      case 'pt':
+        return wrap('<rect width="11" height="20" x="0" fill="#15803d"/><rect width="17" height="20" x="11" fill="#dc2626"/><circle cx="11" cy="10" r="3.6" fill="#facc15" stroke="#b91c1c" stroke-width="0.9"/>');
+      case 'br':
+        return wrap('<rect width="28" height="20" fill="#16a34a"/><polygon points="14,2.5 25,10 14,17.5 3,10" fill="#facc15"/><circle cx="14" cy="10" r="3.8" fill="#1e3a8a"/>');
+      case 'es':
+        return wrap('<rect width="28" height="5" y="0" fill="#dc2626"/><rect width="28" height="10" y="5" fill="#facc15"/><rect width="28" height="5" y="15" fill="#dc2626"/><rect x="6" y="7" width="3" height="5" rx="1" fill="#b91c1c"/>');
+      case 'jp':
+        return wrap('<rect width="28" height="20" fill="#ffffff"/><circle cx="14" cy="10" r="5.5" fill="#dc2626"/>');
+      case 'th':
+        return wrap('<rect width="28" height="3.3" y="0" fill="#dc2626"/><rect width="28" height="3.3" y="3.3" fill="#ffffff"/><rect width="28" height="6.8" y="6.6" fill="#1e3a8a"/><rect width="28" height="3.3" y="13.4" fill="#ffffff"/><rect width="28" height="3.3" y="16.7" fill="#dc2626"/>');
+      case 'id':
+        return wrap('<rect width="28" height="10" y="0" fill="#dc2626"/><rect width="28" height="10" y="10" fill="#ffffff"/>');
+      case 'vn':
+        return wrap('<rect width="28" height="20" fill="#dc2626"/><polygon points="14,4.2 15.6,8.8 20.5,8.8 16.5,11.6 18,16.2 14,13.4 10,16.2 11.5,11.6 7.5,8.8 12.4,8.8" fill="#facc15"/>');
+      case 'nl':
+        return wrap('<rect width="28" height="6.67" y="0" fill="#dc2626"/><rect width="28" height="6.67" y="6.67" fill="#ffffff"/><rect width="28" height="6.67" y="13.33" fill="#1d4ed8"/>');
+      default:
+        return wrap('<rect width="28" height="20" fill="#e0f2fe"/><circle cx="14" cy="10" r="6.5" fill="none" stroke="#0284c7" stroke-width="1.4"/><ellipse cx="14" cy="10" rx="3" ry="6.5" fill="none" stroke="#0284c7" stroke-width="1.2"/><line x1="7.5" y1="10" x2="20.5" y2="10" stroke="#0284c7" stroke-width="1.2"/>');
+    }
+  }
+
   let activeForeignPopupItem = null;
-  function openForeignNamePopup(item, flag = '🌐') {
+  function openForeignNamePopup(item, flagKey = 'world') {
     if (!item) return;
     activeForeignPopupItem = item;
     const modal = document.getElementById('foreign-name-popup');
     const flagEl = document.getElementById('foreign-popup-flag');
     const langEl = document.getElementById('foreign-popup-lang');
     const wordEl = document.getElementById('foreign-popup-word');
-    if (flagEl) flagEl.textContent = flag || '🌐';
+    if (flagEl) flagEl.innerHTML = renderForeignFlagSvg(flagKey);
     if (langEl) langEl.textContent = `${item.language || ''}${item.country ? `（${item.country}）` : ''}`;
     if (wordEl) wordEl.textContent = item.name || '';
     modal?.classList.remove('hidden');

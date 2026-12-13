@@ -7385,6 +7385,9 @@ body.is-map-view .discovery-map-canvas {
 }
 
 @media (max-width: 900px) {
+  body.is-map-view .list-sticky-header {
+    display: none !important;
+  }
   body.is-map-view .app-main {
     padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px));
   }
@@ -7945,6 +7948,17 @@ body.is-map-view .discovery-map-canvas {
 .foreign-flag-emoji {
   font-size: 1.55rem;
   line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.foreign-flag-svg {
+  width: 28px;
+  height: 20px;
+  border-radius: 3px;
+  display: block;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);
 }
 
 .foreign-popup-card {
@@ -7976,6 +7990,14 @@ body.is-map-view .discovery-map-canvas {
 .foreign-popup-flag {
   font-size: 1.8rem;
   line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.foreign-popup-flag .foreign-flag-svg {
+  width: 36px;
+  height: 26px;
 }
 
 .foreign-popup-lang {

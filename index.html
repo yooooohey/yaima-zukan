@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v8.7 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v8.8 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -77,7 +77,7 @@
             </button>
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v8.7</span>
+              <span class="version-badge" data-app-version>v8.8</span>
               <button type="button" id="ui-mode-pill-btn" class="ui-mode-pill hidden" title="ログイン区分を切り替え" aria-label="ログイン区分"></button>
               <span class="admin-mode-badge admin-only" title="開発者" aria-label="開発者">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -296,7 +296,6 @@
                 <button type="button" id="discovery-map-layer-std" class="map-layer-btn active" data-map-layer="standard" aria-pressed="true">🗺️ 地図</button>
                 <button type="button" id="discovery-map-layer-sat" class="map-layer-btn" data-map-layer="satellite" aria-pressed="false">🛰️ 実写</button>
               </div>
-              <a class="btn btn-sm discovery-map-gmaps-btn" href="https://www.google.com/maps/@24.340,124.155,11z" target="_blank" rel="noopener noreferrer">Googleマップ ↗</a>
             </div>
             <div id="discovery-map-canvas" class="discovery-map-canvas"></div>
             <div id="discovery-map-empty-hint" class="discovery-map-empty-hint hidden">📍 まだ発見地点が登録されていません（生き物詳細の「発見」から地図で場所を指定できます）</div>
@@ -320,7 +319,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v8.7</span>
+        <span class="version-badge" data-app-version>v8.8</span>
         <span class="admin-mode-badge admin-only" title="開発者" aria-label="開発者">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -1493,15 +1492,6 @@
             <input type="text" id="auth-reg-username" class="input" required maxlength="40" autocomplete="username" placeholder="例: やえやま太郎" />
           </div>
           <div class="field-stack">
-            <label class="field-label" for="auth-reg-email">メールアドレス（必須）*</label>
-            <input type="email" id="auth-reg-email" class="input" required autocomplete="email" placeholder="例: name@example.com" />
-          </div>
-          <div class="field-stack">
-            <label class="field-label" for="auth-reg-birthdate">生年月日（必須）*</label>
-            <input type="date" id="auth-reg-birthdate" class="input" required autocomplete="bday" />
-            <div id="auth-reg-birth-hint" class="auth-birth-hint hidden"></div>
-          </div>
-          <div class="field-stack">
             <label class="field-label" for="auth-reg-password">パスワード（4文字以上）*</label>
             <input type="password" id="auth-reg-password" class="input" required minlength="4" maxlength="100" autocomplete="new-password" placeholder="4文字以上で設定" />
           </div>
@@ -1509,7 +1499,7 @@
             <label class="field-label" for="auth-reg-password2">パスワード（確認）*</label>
             <input type="password" id="auth-reg-password2" class="input" required minlength="4" maxlength="100" autocomplete="new-password" placeholder="もう一度パスワードを入力" />
           </div>
-          <p class="auth-note">登録するとお気に入りフォルダの作成・整理が使えるようになり、この端末では次回から自動ログインします。</p>
+          <p class="auth-note">名前とパスワードだけで登録できます。メールアドレスや生年月日は登録後にマイページから任意で設定できます。</p>
           <button type="submit" id="auth-reg-submit-btn" class="btn btn-primary" style="width:100%;">新規登録してログイン</button>
         </form>
       </div>
@@ -1577,11 +1567,18 @@
               </div>
               <div class="field-stack">
                 <label class="field-label" for="mypage-username-input">名前（ユーザー名）</label>
-                <div style="display:flex;gap:6px;">
-                  <input type="text" id="mypage-username-input" class="input" required maxlength="40" />
-                  <button type="submit" id="mypage-profile-save-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;">保存</button>
-                </div>
+                <input type="text" id="mypage-username-input" class="input" required maxlength="40" />
               </div>
+              <div class="field-stack">
+                <label class="field-label" for="mypage-email-input">メールアドレス（任意）</label>
+                <input type="email" id="mypage-email-input" class="input" autocomplete="email" placeholder="例: name@example.com" />
+              </div>
+              <div class="field-stack">
+                <label class="field-label" for="mypage-birthdate-input">生年月日（任意）</label>
+                <input type="date" id="mypage-birthdate-input" class="input" autocomplete="bday" />
+                <div id="mypage-birth-hint" class="auth-birth-hint hidden"></div>
+              </div>
+              <button type="submit" id="mypage-profile-save-btn" class="btn btn-primary btn-sm" style="width:100%;">プロフィールを保存</button>
             </form>
           </section>
 

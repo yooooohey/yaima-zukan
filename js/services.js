@@ -5543,8 +5543,8 @@ window.YAEYAMA_SERVICES = (function () {
     if (cleanName.length < 1 || cleanName.length > 40) {
       return { ok: false, error: '名前は1〜40文字で入力してください' };
     }
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      return { ok: false, error: '有効なメールアドレスを入力してください（初期登録では必須です）' };
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: '有効なメールアドレスを入力してください' };
     }
     if (rawBirth && !cleanBirth) {
       return { ok: false, error: '生年月日を正しく入力してください' };
@@ -5557,7 +5557,7 @@ window.YAEYAMA_SERVICES = (function () {
     const remote = await callUserAuthRemote(endpoint, {
       action: 'register',
       username: cleanName,
-      email: cleanEmail,
+      email: cleanEmail || undefined,
       birthDate: cleanBirth || undefined,
       password: cleanPw
     });
@@ -5586,7 +5586,7 @@ window.YAEYAMA_SERVICES = (function () {
     if (users.some((u) => String(u.username || '').toLowerCase() === cleanName.toLowerCase())) {
       return { ok: false, error: 'この名前はすでに登録されています。別の名前かログインをお試しください。' };
     }
-    if (users.some((u) => String(u.email || '').toLowerCase() === cleanEmail.toLowerCase())) {
+    if (cleanEmail && users.some((u) => String(u.email || '').toLowerCase() === cleanEmail.toLowerCase())) {
       return { ok: false, error: 'このメールアドレスはすでに登録されています。ログインをお試しください。' };
     }
     const id =
@@ -5858,11 +5858,21 @@ window.YAEYAMA_SERVICES = (function () {
     };
   }
 
-  async function userUpdateProfile(token, { username, avatarUrl }, settings = {}) {
+  async function userUpdateProfile(token, { username, avatarUrl, email, birthDate }, settings = {}) {
     const cleanName = username !== undefined ? String(username || '').trim() : undefined;
     const cleanAvatar = avatarUrl !== undefined ? String(avatarUrl || '').trim() : undefined;
+    const cleanEmail = email !== undefined ? String(email || '').trim().toLowerCase() : undefined;
+    const rawBirth = birthDate !== undefined ? String(birthDate || '').trim() : undefined;
+    const cleanBirth = rawBirth !== undefined ? (/^\d{4}-\d{2}-\d{2}$/.test(rawBirth) ? rawBirth : '') : undefined;
+
     if (cleanName !== undefined && (cleanName.length < 1 || cleanName.length > 40)) {
       return { ok: false, error: '名前は1〜40文字で入力してください' };
+    }
+    if (cleanEmail !== undefined && cleanEmail !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: '有効なメールアドレスを入力してください' };
+    }
+    if (rawBirth !== undefined && rawBirth !== '' && !cleanBirth) {
+      return { ok: false, error: '生年月日を正しく入力してください' };
     }
 
     const endpoint = getUserAuthEndpoint(settings);
@@ -5871,7 +5881,9 @@ window.YAEYAMA_SERVICES = (function () {
         action: 'update_profile',
         token,
         username: cleanName,
-        avatarUrl: cleanAvatar
+        avatarUrl: cleanAvatar,
+        email: cleanEmail,
+        birthDate: cleanBirth
       });
       if (!remote.unavailable) {
         if (remote.ok && remote.data?.user) {
@@ -5893,8 +5905,17 @@ window.YAEYAMA_SERVICES = (function () {
     ) {
       return { ok: false, error: 'この名前はすでに使われています' };
     }
+    if (
+      cleanEmail !== undefined &&
+      cleanEmail !== '' &&
+      users.some((u, i) => i !== idx && String(u.email || '').toLowerCase() === cleanEmail.toLowerCase())
+    ) {
+      return { ok: false, error: 'このメールアドレスはすでに使われています' };
+    }
     if (cleanName !== undefined) users[idx].username = cleanName;
     if (cleanAvatar !== undefined) users[idx].avatarUrl = cleanAvatar;
+    if (cleanEmail !== undefined) users[idx].email = cleanEmail;
+    if (cleanBirth !== undefined) users[idx].birthDate = cleanBirth || null;
     saveLocalUsersDb(users);
     return { ok: true, mode: 'local', user: normalizeAuthUser(users[idx]) };
   }
