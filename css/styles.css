@@ -7482,6 +7482,57 @@ body[data-ruby-active="true"] .mobile-bottom-nav-label {
   }
 }
 
+.gmaps-embed-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.gmaps-embed-pin-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 10px;
+  right: 10px;
+  z-index: 500;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 6px 4px;
+  scrollbar-width: none;
+}
+
+.gmaps-embed-pin-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.gmaps-embed-pin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.95);
+  color: #0f172a;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+  cursor: pointer;
+}
+
+.gmaps-embed-pin-chip-detail {
+  background: var(--accent-marine);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .discoverer-ranking-section {
   margin: 0;
   padding: 10px 12px;

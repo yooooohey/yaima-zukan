@@ -11497,17 +11497,16 @@
   function createLeafletTileLayer(layerType = 'standard') {
     if (!window.L) return null;
     if (layerType === 'satellite') {
-      return window.L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        {
-          attribution: 'Tiles &copy; Esri',
-          maxZoom: 19
-        }
-      );
+      return window.L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&hl=ja', {
+        subdomains: ['0', '1', '2', '3'],
+        attribution: '&copy; Google Maps',
+        maxZoom: 20
+      });
     }
-    return window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap',
-      maxZoom: 19
+    return window.L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=ja', {
+      subdomains: ['0', '1', '2', '3'],
+      attribution: '&copy; Google Maps',
+      maxZoom: 20
     });
   }
 
@@ -11578,6 +11577,42 @@
     });
   }
 
+  function renderGoogleMapsEmbedFallback(canvasEl, pins = [], { lat = 24.34, lng = 124.155, zoom = 11, layer = 'standard', showPinBar = true } = {}) {
+    const tParam = layer === 'satellite' ? 'k' : 'm';
+    const focusLat = pins.length > 0 ? pins[0].lat : lat;
+    const focusLng = pins.length > 0 ? pins[0].lng : lng;
+    const embedUrl = `https://maps.google.com/maps?q=${Number(focusLat).toFixed(6)},${Number(focusLng).toFixed(6)}&z=${zoom}&t=${tParam}&hl=ja&output=embed`;
+    const pinBarHtml =
+      showPinBar && pins.length > 0
+        ? `<div class="gmaps-embed-pin-bar">${pins
+            .map(
+              (p) =>
+                `<div class="gmaps-embed-pin-chip" data-gmaps-focus-lat="${p.lat}" data-gmaps-focus-lng="${p.lng}"><span>📍 ${escapeHtml(p.speciesName)}（${escapeHtml(p.locationName)}）</span><button type="button" class="gmaps-embed-pin-chip-detail" data-gmaps-open-sp="${escapeHtml(p.speciesId)}">詳細</button></div>`
+            )
+            .join('')}</div>`
+        : '';
+    canvasEl.innerHTML = `<iframe class="gmaps-embed-frame" title="Googleマップ" src="${embedUrl}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>${pinBarHtml}`;
+
+    canvasEl.querySelectorAll('[data-gmaps-focus-lat]').forEach((chip) => {
+      chip.addEventListener('click', (e) => {
+        if (e.target && e.target.closest && e.target.closest('[data-gmaps-open-sp]')) return;
+        const fLat = Number(chip.getAttribute('data-gmaps-focus-lat'));
+        const fLng = Number(chip.getAttribute('data-gmaps-focus-lng'));
+        const frame = canvasEl.querySelector('.gmaps-embed-frame');
+        if (frame && Number.isFinite(fLat) && Number.isFinite(fLng)) {
+          frame.src = `https://maps.google.com/maps?q=${fLat.toFixed(6)},${fLng.toFixed(6)}&z=14&t=${tParam}&hl=ja&output=embed`;
+        }
+      });
+    });
+    canvasEl.querySelectorAll('[data-gmaps-open-sp]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const spId = btn.getAttribute('data-gmaps-open-sp');
+        if (spId) openDetailModal(spId);
+      });
+    });
+  }
+
   function renderDiscoveryMap() {
     const section = document.getElementById('discovery-map-section');
     const canvasEl = document.getElementById('discovery-map-canvas');
@@ -11588,20 +11623,7 @@
     const pins = collectAllDiscoveryPins();
     if (emptyHint) emptyHint.classList.toggle('hidden', pins.length > 0);
 
-    if (!state.discoveryMap.leafletMap) {
-      canvasEl.innerHTML =
-        '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#334155;font-size:0.86rem;font-weight:700;padding:16px;text-align:center;">🗺️ 地図を読み込み中...</div>';
-    }
-
-    ensureLeafletLoaded().then((ok) => {
-      if (state.discoveryMap.collapsed || section.classList.contains('hidden')) return;
-      if (!ok) {
-        if (!state.discoveryMap.leafletMap) {
-          canvasEl.innerHTML =
-            '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#475569;font-size:0.84rem;padding:20px;text-align:center;">地図タイルを読み込めませんでした。通信状態をご確認のうえ、右上の「Googleマップ ↗」をご利用ください。</div>';
-        }
-        return;
-      }
+    const drawLeaflet = () => {
       const latestPins = collectAllDiscoveryPins();
       if (emptyHint) emptyHint.classList.toggle('hidden', latestPins.length > 0);
       if (!state.discoveryMap.leafletMap) {
@@ -11629,6 +11651,29 @@
         }
       }
       setTimeout(() => state.discoveryMap.leafletMap?.invalidateSize(), 60);
+    };
+
+    if (window.L && typeof window.L.map === 'function') {
+      drawLeaflet();
+      return;
+    }
+
+    if (!state.discoveryMap.leafletMap) {
+      canvasEl.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#334155;font-size:0.86rem;font-weight:700;padding:16px;text-align:center;">🗺️ Googleマップを読み込み中...</div>';
+    }
+
+    ensureLeafletLoaded().then((ok) => {
+      if (state.discoveryMap.collapsed || section.classList.contains('hidden')) return;
+      if (!ok) {
+        if (!state.discoveryMap.leafletMap) {
+          const latestPins = collectAllDiscoveryPins();
+          if (emptyHint) emptyHint.classList.toggle('hidden', latestPins.length > 0);
+          renderGoogleMapsEmbedFallback(canvasEl, latestPins, { layer: state.discoveryMap.layer });
+        }
+        return;
+      }
+      drawLeaflet();
     });
   }
 
@@ -12980,8 +13025,13 @@
   const YAEYAMA_MAP_BOUNDS = { minLat: 23.95, maxLat: 24.65, minLng: 122.85, maxLng: 124.45 };
 
   function renderFallbackYaeyamaSvgMap(canvasEl) {
-    canvasEl.innerHTML =
-      '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#334155;font-size:0.84rem;font-weight:700;padding:16px;text-align:center;">🗺️ 地図を読み込み中...（現在地やGoogleマップURLからも指定できます）</div>';
+    renderGoogleMapsEmbedFallback(canvasEl, [], {
+      lat: state.mapPicker.lat,
+      lng: state.mapPicker.lng,
+      zoom: state.mapPicker.hasPin ? 14 : 11,
+      layer: state.mapPicker.layer,
+      showPinBar: false
+    });
   }
 
   let leafletLoadPromise = null;
@@ -12997,11 +13047,27 @@
       const finish = (ok) => {
         if (settled) return;
         settled = true;
+        if (!ok) leafletLoadPromise = null;
         resolve(Boolean(ok));
       };
 
+      const loadFromCdn = (cssHref, jsSrc, onFail) => {
+        if (!document.querySelector('link[href*="leaflet.css"]')) {
+          const css = document.createElement('link');
+          css.rel = 'stylesheet';
+          css.href = cssHref;
+          document.head.appendChild(css);
+        }
+        const script = document.createElement('script');
+        script.src = jsSrc;
+        script.async = true;
+        script.onload = () => finish(window.L && typeof window.L.map === 'function');
+        script.onerror = () => onFail();
+        document.head.appendChild(script);
+      };
+
       const existingScript = document.querySelector('script[src*="leaflet"]');
-      if (existingScript) {
+      if (existingScript && existingScript.dataset.loadError !== '1') {
         const start = Date.now();
         const checkReady = () => {
           if (settled) return;
@@ -13009,53 +13075,39 @@
             finish(true);
             return;
           }
-          if (Date.now() - start > 8000) {
+          if (existingScript.dataset.loadError === '1') {
+            loadFromCdn(
+              'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css',
+              'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js',
+              () => finish(false)
+            );
+            return;
+          }
+          if (Date.now() - start > 2500) {
             finish(false);
             return;
           }
           setTimeout(checkReady, 50);
         };
-        existingScript.addEventListener('error', () => finish(false), { once: true });
+        existingScript.addEventListener(
+          'error',
+          () => {
+            existingScript.dataset.loadError = '1';
+          },
+          { once: true }
+        );
         checkReady();
         return;
       }
 
-      let cssDone = Boolean(document.querySelector('link[href*="leaflet.css"]'));
-      let jsDone = false;
-      const tryResolve = () => {
-        if (settled) return;
-        if (cssDone && jsDone) {
-          finish(window.L && typeof window.L.map === 'function');
-        }
-      };
-
-      if (!cssDone) {
-        const css = document.createElement('link');
-        css.rel = 'stylesheet';
-        css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-        css.onload = () => {
-          cssDone = true;
-          tryResolve();
-        };
-        css.onerror = () => {
-          cssDone = true;
-          tryResolve();
-        };
-        document.head.appendChild(css);
-      }
-
-      const script = document.createElement('script');
-      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-      script.async = true;
-      script.onload = () => {
-        jsDone = true;
-        tryResolve();
-      };
-      script.onerror = () => finish(false);
+      loadFromCdn(
+        'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css',
+        'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js',
+        () => finish(false)
+      );
       setTimeout(() => {
         finish(window.L && typeof window.L.map === 'function');
-      }, 8000);
-      document.head.appendChild(script);
+      }, 2500);
     });
     return leafletLoadPromise;
   }
@@ -13104,10 +13156,20 @@
   async function initMapPickerVisual() {
     const canvasEl = document.getElementById('map-picker-canvas');
     if (!canvasEl) return;
-    renderFallbackYaeyamaSvgMap(canvasEl);
 
-    const ok = await ensureLeafletLoaded();
-    if (!ok || document.getElementById('map-picker-modal')?.classList.contains('hidden')) return;
+    if (!window.L || typeof window.L.map !== 'function') {
+      if (!state.mapPicker.leafletMap) {
+        canvasEl.innerHTML =
+          '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#334155;font-size:0.84rem;font-weight:700;padding:16px;text-align:center;">🗺️ Googleマップを読み込み中...</div>';
+      }
+      const ok = await ensureLeafletLoaded();
+      if (document.getElementById('map-picker-modal')?.classList.contains('hidden')) return;
+      if (!ok) {
+        renderFallbackYaeyamaSvgMap(canvasEl);
+        return;
+      }
+    }
+    if (document.getElementById('map-picker-modal')?.classList.contains('hidden')) return;
 
     if (!state.mapPicker.leafletMap) {
       canvasEl.innerHTML = '';
