@@ -320,13 +320,56 @@
     }
   }
 
+  function cleanupOldPreviewStorageKeys() {
+    try {
+      const currentPrefix = String(CONFIG.storagePrefix || '');
+      const toRemove = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (k.startsWith('yaeyama_zukan_preview_') && (!currentPrefix || !k.startsWith(currentPrefix))) {
+          toRemove.push(k);
+        }
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
+      return toRemove.length;
+    } catch {
+      return 0;
+    }
+  }
+
+  let storageQuotaWarned = false;
   function safeStorageSet(key, value) {
     try {
       localStorage.setItem(key, value);
     } catch {
-      showToast('端末保存容量の上限のため一部保存できませんでした');
+      cleanupOldPreviewStorageKeys();
+      try {
+        localStorage.setItem(key, value);
+      } catch {
+        // Also prune any legacy species_v1 / large stale cache if present
+        try {
+          const toRemove = [];
+          for (let i = 0; i < localStorage.length; i += 1) {
+            const k = localStorage.key(i);
+            if (k && k !== key && (k.endsWith('species_v1') || k.startsWith('yaeyama_zukan_preview_'))) {
+              if (!k.startsWith(String(CONFIG.storagePrefix || ''))) toRemove.push(k);
+            }
+          }
+          toRemove.forEach((k) => localStorage.removeItem(k));
+          localStorage.setItem(key, value);
+          return;
+        } catch {}
+        if (!storageQuotaWarned) {
+          storageQuotaWarned = true;
+          showToast('端末保存容量の上限のため一部保存できませんでした');
+        }
+      }
     }
   }
+
+  // Clean up stale preview caches on boot
+  cleanupOldPreviewStorageKeys();
 
   function getDefaultCommonCategory(sp) {
     if (!sp) return '';
