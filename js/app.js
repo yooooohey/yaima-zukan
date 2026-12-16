@@ -4136,15 +4136,25 @@
       };
       sp.comments.unshift(newComment);
       state.commentDraft = { locationName: '', lat: null, lng: null, mapUrl: '', media: [] };
-      persistSpecies({ type: 'upsert', species: sp });
-      if (!state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
-        SERVICES.postDiscoveryComment(sp.id, newComment, state.settings).then((res) => {
-          if (res?.ok && res.comment?.id) {
+      persistSpecies(null);
+      SERVICES.postDiscoveryComment(sp.id, newComment, state.settings).then((res) => {
+        if (res?.ok) {
+          if (res.comment?.id) {
             newComment.id = res.comment.id;
             safeStorageSet(KEYS.species, JSON.stringify(state.species));
           }
-        }).catch(() => {});
-      }
+        } else if (res?.unavailable) {
+          autoSyncSupabase({ type: 'upsert', species: sp });
+        } else {
+          showToast(res?.error || '発見のDB保存に失敗しました');
+        }
+      }).catch(() => {
+        if (state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
+          autoSyncSupabase({ type: 'upsert', species: sp });
+        } else {
+          showToast('発見のDB保存に失敗しました');
+        }
+      });
       renderDetailModal(sp);
       renderSpeciesGrid();
       renderDiscoveryMap();
@@ -4157,10 +4167,16 @@
         const target = (sp.comments || []).find((c) => c.id === cid);
         if (target) recordDeletedComment(target);
         sp.comments = (sp.comments || []).filter((c) => c.id !== cid);
-        persistSpecies({ type: 'upsert', species: sp });
-        if (!state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
-          SERVICES.deleteDiscoveryComment(sp.id, cid, state.settings).catch(() => {});
-        }
+        persistSpecies(null);
+        SERVICES.deleteDiscoveryComment(sp.id, cid, state.settings).then((res) => {
+          if (res?.unavailable) {
+            autoSyncSupabase({ type: 'upsert', species: sp });
+          }
+        }).catch(() => {
+          if (state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
+            autoSyncSupabase({ type: 'upsert', species: sp });
+          }
+        });
         renderDetailModal(sp);
         renderSpeciesGrid();
         renderDiscoveryMap();
@@ -12060,10 +12076,16 @@
             const target = (targetSp.comments || []).find((c) => c.id === cid);
             if (target) recordDeletedComment(target);
             targetSp.comments = (targetSp.comments || []).filter((c) => c.id !== cid);
-            persistSpecies({ type: 'upsert', species: targetSp });
-            if (!state.settings.supabaseUrl || !state.settings.supabaseAnonKey) {
-              SERVICES.deleteDiscoveryComment(sid, cid, state.settings).catch(() => {});
-            }
+            persistSpecies(null);
+            SERVICES.deleteDiscoveryComment(sid, cid, state.settings).then((res) => {
+              if (res?.unavailable) {
+                autoSyncSupabase({ type: 'upsert', species: targetSp });
+              }
+            }).catch(() => {
+              if (state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
+                autoSyncSupabase({ type: 'upsert', species: targetSp });
+              }
+            });
             renderFavoritesModal();
             renderDiscoveryMap();
             renderDiscovererRanking();
