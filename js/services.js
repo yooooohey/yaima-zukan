@@ -5693,7 +5693,7 @@ window.YAEYAMA_SERVICES = (function () {
           myLikedIds
         };
       }
-      if (remote.status === 401) {
+      if (remote.status === 401 || remote.status >= 500) {
         const localUsers = loadLocalUsersDb();
         const localMatch = localUsers.find(
           (u) =>

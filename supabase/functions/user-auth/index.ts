@@ -225,7 +225,7 @@ async function resolveSessionUser(supabaseUrl: string, serviceKey: string, token
   const userRes = await sbFetch(
     supabaseUrl,
     serviceKey,
-    `app_users?id=eq.${encodeURIComponent(session.user_id)}&select=id,username,email,birth_date,avatar_url,created_at`
+    `app_users?id=eq.${encodeURIComponent(session.user_id)}&select=*`
   );
   if (!userRes.ok) return null;
   const users = await userRes.json();
@@ -299,11 +299,19 @@ serve(async (req) => {
       const passwordHash = await hashPassword(password);
       const insertBody: Record<string, unknown> = { username, email: email || '', password_hash: passwordHash };
       if (birthDate) insertBody.birth_date = birthDate;
-      const createRes = await sbFetch(supabaseUrl, serviceKey, 'app_users?select=id,username,email,birth_date', {
+      let createRes = await sbFetch(supabaseUrl, serviceKey, 'app_users?select=*', {
         method: 'POST',
         headers: { Prefer: 'return=representation' },
         body: JSON.stringify(insertBody)
       });
+      if (createRes.status === 400 && insertBody.birth_date) {
+        const fallbackBody = { username, email: email || '', password_hash: passwordHash };
+        createRes = await sbFetch(supabaseUrl, serviceKey, 'app_users?select=*', {
+          method: 'POST',
+          headers: { Prefer: 'return=representation' },
+          body: JSON.stringify(fallbackBody)
+        });
+      }
       if (!createRes.ok) {
         return jsonRes({ ok: false, error: 'アカウント登録に失敗しました' }, 500);
       }
@@ -355,7 +363,7 @@ serve(async (req) => {
       const lookupRes = await sbFetch(
         supabaseUrl,
         serviceKey,
-        `app_users?select=id,username,email,birth_date,avatar_url,password_hash&or=(username.ilike.${encodeURIComponent(identifier)},email.ilike.${encodeURIComponent(identifier)})`
+        `app_users?select=*&or=(username.ilike.${encodeURIComponent(identifier)},email.ilike.${encodeURIComponent(identifier)})`
       );
       if (!lookupRes.ok) {
         return jsonRes({ ok: false, error: 'ログイン照会に失敗しました' }, 500);
@@ -484,16 +492,30 @@ serve(async (req) => {
       const patchBody: Record<string, unknown> = { username: nextName, avatar_url: nextAvatar };
       if (hasEmail) patchBody.email = nextEmail;
       if (hasBirth) patchBody.birth_date = nextBirth;
-      const patchRes = await sbFetch(
+      let patchRes = await sbFetch(
         supabaseUrl,
         serviceKey,
-        `app_users?id=eq.${encodeURIComponent(user.id)}&select=id,username,email,birth_date,avatar_url`,
+        `app_users?id=eq.${encodeURIComponent(user.id)}&select=*`,
         {
           method: 'PATCH',
           headers: { Prefer: 'return=representation' },
           body: JSON.stringify(patchBody)
         }
       );
+      if (patchRes.status === 400) {
+        const minPatch: Record<string, unknown> = { username: nextName };
+        if (hasEmail) minPatch.email = nextEmail;
+        patchRes = await sbFetch(
+          supabaseUrl,
+          serviceKey,
+          `app_users?id=eq.${encodeURIComponent(user.id)}&select=*`,
+          {
+            method: 'PATCH',
+            headers: { Prefer: 'return=representation' },
+            body: JSON.stringify(minPatch)
+          }
+        );
+      }
       if (!patchRes.ok) {
         return jsonRes({ ok: false, error: 'プロフィールの更新に失敗しました' }, 500);
       }
