@@ -158,6 +158,13 @@
       tileLayer: null
     },
     activeMainView: 'map',
+    zukanSubView: 'search',
+    notebook: {
+      entries: [],
+      draftPhotos: [],
+      formOpen: false,
+      searchQuery: ''
+    },
     discoveryMap: {
       collapsed: false,
       layer: 'standard',
@@ -2316,38 +2323,84 @@
   }
 
   function updateMainViewVisibility() {
-    const isMap = state.activeMainView === 'map';
+    const view = ['zukan', 'notebook', 'map', 'awards', 'profile'].includes(state.activeMainView)
+      ? state.activeMainView
+      : 'map';
+    const isMap = view === 'map';
+    const isZukanSearch = view === 'zukan' && state.zukanSubView !== 'list';
+    const isZukanList = view === 'zukan' && state.zukanSubView === 'list';
+
     document.body.classList.toggle('is-map-view', isMap);
+
+    const zukanSearchEl = document.getElementById('zukan-search-section');
+    const notebookEl = document.getElementById('notebook-section');
     const mapSection = document.getElementById('discovery-map-section');
+    const awardsEl = document.getElementById('awards-section');
+    const profileEl = document.getElementById('profile-section');
     const gridEl = document.getElementById('species-grid');
     const resultsBar = document.querySelector('.results-bar');
     const bulkBar = document.getElementById('bulk-edit-bar');
     const mapBody = document.getElementById('discovery-map-body');
 
+    if (zukanSearchEl) zukanSearchEl.classList.toggle('hidden', !isZukanSearch);
+    if (gridEl) gridEl.classList.toggle('hidden', !isZukanList);
+    if (resultsBar) resultsBar.classList.toggle('hidden', !isZukanList);
+    if (notebookEl) notebookEl.classList.toggle('hidden', view !== 'notebook');
     if (mapSection) mapSection.classList.toggle('hidden', !isMap);
-    if (gridEl) gridEl.classList.toggle('hidden', isMap);
-    if (resultsBar) resultsBar.classList.toggle('hidden', isMap);
+    if (awardsEl) awardsEl.classList.toggle('hidden', view !== 'awards');
+    if (profileEl) profileEl.classList.toggle('hidden', view !== 'profile');
+
     if (isMap) {
       state.discoveryMap.collapsed = false;
       if (mapBody) mapBody.classList.remove('is-collapsed');
-      if (bulkBar) bulkBar.classList.add('hidden');
+    }
+    if (!isZukanList && bulkBar) {
+      bulkBar.classList.add('hidden');
     }
   }
 
-  function selectMainView(viewName) {
-    state.activeMainView = viewName === 'map' ? 'map' : 'species';
+  function selectMainView(viewName, options = {}) {
+    const validViews = ['zukan', 'notebook', 'map', 'awards', 'profile'];
+    const target = validViews.includes(viewName) ? viewName : 'zukan';
+    state.activeMainView = target;
+
+    if (target === 'zukan') {
+      if (options.subView === 'list' || options.subView === 'search') {
+        state.zukanSubView = options.subView;
+      } else {
+        state.zukanSubView = 'search';
+      }
+    }
+    if (target === 'profile' && options.profileTab) {
+      switchMyPageTab(options.profileTab);
+    }
+
     renderKindTabs();
     updateMainViewVisibility();
-    if (state.activeMainView === 'map') {
+
+    if (target === 'map') {
       renderDiscoveryMap();
       setTimeout(() => state.discoveryMap.leafletMap?.invalidateSize(), 80);
-    } else {
-      updateBulkEditBar();
+    } else if (target === 'zukan') {
+      if (state.zukanSubView === 'search') {
+        renderFilterChips();
+        scheduleChipStripCollapseSync();
+      } else {
+        renderSpeciesGrid();
+        updateBulkEditBar();
+      }
+    } else if (target === 'notebook') {
+      renderNotebookSection();
+    } else if (target === 'awards') {
+      renderAwardsSection();
+    } else if (target === 'profile') {
+      renderProfileSection();
     }
   }
 
   function selectKind(kindId) {
-    state.activeMainView = 'species';
+    state.activeMainView = 'zukan';
+    state.zukanSubView = 'list';
     state.filters.kinds = kindId && kindId !== 'all' ? [kindId] : [];
     state.filters.habitatPlaces = [];
     state.filters.categories = [];
@@ -2363,7 +2416,7 @@
   }
 
   function toggleKindFilter(kindId) {
-    state.activeMainView = 'species';
+    state.activeMainView = 'zukan';
     if (kindId === 'all') {
       state.filters.kinds = [];
       state.filters.habitatPlaces = [];
@@ -2437,58 +2490,62 @@
   function renderKindTabs() {
     const desktopContainer = document.getElementById('kind-tabs');
     const mobileNav = document.getElementById('mobile-bottom-nav');
-    const selectedKinds = getSelectedKinds();
-    const isMapView = state.activeMainView === 'map';
-    const mapSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>`;
+    const activeView = ['zukan', 'notebook', 'map', 'awards', 'profile'].includes(state.activeMainView)
+      ? state.activeMainView
+      : 'map';
+
+    const mainTabs = [
+      {
+        id: 'zukan',
+        label: '図鑑',
+        svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>`
+      },
+      {
+        id: 'notebook',
+        label: '探検手帳',
+        svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`
+      },
+      {
+        id: 'map',
+        label: 'マップ',
+        svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>`
+      },
+      {
+        id: 'awards',
+        label: '表彰',
+        svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`
+      },
+      {
+        id: 'profile',
+        label: 'プロフィール',
+        svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`
+      }
+    ];
 
     if (desktopContainer) {
-      const mapTabHtml = `<button type="button" class="kind-tab ${isMapView ? 'active' : ''}" role="tab" aria-selected="${isMapView}" data-main-view="map">${mapSvg}<span>マップ</span></button>`;
-      desktopContainer.innerHTML =
-        mapTabHtml +
-        TAXONOMY.kinds
-          .map((k) => {
-            const isActive = !isMapView && selectedKinds.includes(k.id);
-            const isLand = k.id !== 'all' && k.id !== 'marine';
-            const activeCls = isActive ? (isLand ? 'active-land' : 'active') : '';
-            const label = I18N ? I18N.tKind(state.lang, k.id) : k.label;
-            return `<button type="button" class="kind-tab ${activeCls}" role="tab" aria-selected="${isActive}" data-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(label)}</span></button>`;
-          })
-          .join('');
+      desktopContainer.innerHTML = mainTabs
+        .map((t) => {
+          const isActive = activeView === t.id;
+          return `<button type="button" class="kind-tab ${isActive ? 'active' : ''}" role="tab" aria-selected="${isActive}" data-main-view="${t.id}">${t.svg}<span>${t.label}</span></button>`;
+        })
+        .join('');
 
       desktopContainer.querySelectorAll('[data-main-view]').forEach((tab) => {
         tab.addEventListener('click', () => selectMainView(tab.dataset.mainView));
       });
-      desktopContainer.querySelectorAll('[data-kind]').forEach((tab) => {
-        tab.addEventListener('click', () => selectKind(tab.dataset.kind));
-      });
     }
 
     if (mobileNav) {
-      const prevScrollLeft = mobileNav.scrollLeft;
-      const mapBtnHtml = `<button type="button" class="mobile-nav-btn ${isMapView ? 'active' : ''}" aria-current="${isMapView ? 'page' : 'false'}" data-mobile-view="map">${mapSvg}<span>マップ</span></button>`;
-      mobileNav.innerHTML =
-        mapBtnHtml +
-        TAXONOMY.kinds
-          .map((k) => {
-            const isActive = !isMapView && selectedKinds.includes(k.id);
-            const isLand = k.id !== 'all' && k.id !== 'marine';
-            const activeCls = isActive ? (isLand ? 'active-land' : 'active') : '';
-            const label = I18N ? I18N.tKind(state.lang, k.id) : k.label;
-            return `<button type="button" class="mobile-nav-btn ${activeCls}" aria-current="${isActive ? 'page' : 'false'}" data-mobile-kind="${escapeHtml(k.id)}">${ICONS.get(k.icon)}<span>${escapeHtml(label)}</span></button>`;
-          })
-          .join('');
-
-      mobileNav.scrollLeft = prevScrollLeft;
+      mobileNav.innerHTML = mainTabs
+        .map((t) => {
+          const isActive = activeView === t.id;
+          return `<button type="button" class="mobile-nav-btn ${isActive ? 'active' : ''}" aria-current="${isActive ? 'page' : 'false'}" data-mobile-view="${t.id}">${t.svg}<span>${t.label}</span></button>`;
+        })
+        .join('');
 
       mobileNav.querySelectorAll('[data-mobile-view]').forEach((btn) => {
         btn.addEventListener('click', () => {
           selectMainView(btn.dataset.mobileView);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        });
-      });
-      mobileNav.querySelectorAll('[data-mobile-kind]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          selectKind(btn.dataset.mobileKind);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         });
       });
@@ -3276,8 +3333,15 @@
     updateMainViewVisibility();
     if (state.activeMainView === 'map') {
       renderDiscoveryMap();
+    } else if (state.activeMainView === 'awards') {
+      renderAwardsSection();
+    } else if (state.activeMainView === 'notebook') {
+      renderNotebookSection();
+    } else if (state.activeMainView === 'profile') {
+      renderProfileSection();
+    } else {
+      renderDiscovererRanking();
     }
-    renderDiscovererRanking();
     applyRubyToPage();
   }
 
@@ -5696,32 +5760,13 @@
 
   function openSearchDrawer() {
     closeDrawer();
-    if (isDesktopSplitLayout()) {
-      document.getElementById('search-input')?.focus();
-      scheduleChipStripCollapseSync();
-      return;
-    }
-    document.getElementById('search-drawer-backdrop')?.classList.add('open');
-    const drawer = document.getElementById('search-drawer');
-    if (drawer) {
-      drawer.classList.add('open');
-      drawer.setAttribute('aria-hidden', 'false');
-    }
-    document.getElementById('search-menu-btn')?.setAttribute('aria-expanded', 'true');
-    scheduleChipStripCollapseSync();
-    setTimeout(syncAllChipStripCollapses, 280);
+    selectMainView('zukan', { subView: 'search' });
+    setTimeout(() => document.getElementById('search-input')?.focus(), 60);
   }
 
   function closeSearchDrawer() {
-    document.getElementById('search-drawer-backdrop')?.classList.remove('open');
-    const drawer = document.getElementById('search-drawer');
-    if (drawer) {
-      drawer.classList.remove('open');
-      if (!isDesktopSplitLayout()) {
-        drawer.setAttribute('aria-hidden', 'true');
-      }
-    }
-    document.getElementById('search-menu-btn')?.setAttribute('aria-expanded', 'false');
+    selectMainView('zukan', { subView: 'list' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function openDrawer() {
@@ -6061,10 +6106,15 @@
     });
 
     document.getElementById('search-menu-btn')?.addEventListener('click', openSearchDrawer);
-    document.getElementById('close-search-drawer-btn')?.addEventListener('click', closeSearchDrawer);
-    document.getElementById('search-drawer-backdrop')?.addEventListener('click', closeSearchDrawer);
+    document.getElementById('zukan-back-to-search-btn')?.addEventListener('click', openSearchDrawer);
     document.getElementById('search-drawer-apply-btn')?.addEventListener('click', closeSearchDrawer);
     document.getElementById('search-drawer-reset-btn')?.addEventListener('click', resetFilters);
+    document.getElementById('search-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        closeSearchDrawer();
+      }
+    });
 
     document.querySelectorAll('[data-chip-expand]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -11249,6 +11299,7 @@
         if (!prevAdmin && state.adminMode && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
           syncFromSupabaseOnBoot();
         }
+        loadNotebookForCurrentUser();
         renderAll();
       } else if (res?.invalid) {
         clearUserSessionFromDevice();
@@ -11910,15 +11961,336 @@
       return;
     }
     state.myPage.draftAvatar = state.userAuth.user.avatarUrl || '';
-    switchMyPageTab(initialTab);
-    renderFavoritesModal();
-    document.getElementById('favorites-modal')?.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
+    selectMainView('profile', { profileTab: initialTab });
   }
 
   function closeFavoritesModal() {
-    document.getElementById('favorites-modal')?.classList.add('hidden');
-    restoreBodyOverflowIfNoModal();
+    // プロフィールタブへ統合されたためモーダル閉じは不要
+  }
+
+  function renderProfileSection() {
+    const guestEl = document.getElementById('profile-guest-card');
+    const memberEl = document.getElementById('profile-member-wrap');
+    const user = state.userAuth.user;
+    if (!user) {
+      guestEl?.classList.remove('hidden');
+      memberEl?.classList.add('hidden');
+      return;
+    }
+    guestEl?.classList.add('hidden');
+    memberEl?.classList.remove('hidden');
+    if (state.myPage.draftAvatar === undefined) {
+      state.myPage.draftAvatar = user.avatarUrl || '';
+    }
+    switchMyPageTab(state.myPage.activeTab || 'profile');
+    renderFavoritesModal();
+  }
+
+  function renderAwardsSection() {
+    renderDiscovererRanking();
+    const achListEl = document.getElementById('awards-achievements-list');
+    const achSubEl = document.getElementById('awards-achievements-sub');
+    if (!achListEl) return;
+
+    const user = state.userAuth.user;
+    const { byAuthor } = computeDiscovererStatsAndAchievements();
+    let earned = new Set();
+    if (user) {
+      const entry =
+        byAuthor.get(`id:${user.id}`) ||
+        byAuthor.get(`name:${user.username}`) ||
+        Array.from(byAuthor.values()).find((e) => e.name === user.username);
+      if (entry?.earnedIds) earned = entry.earnedIds;
+    }
+
+    let totalPosts = 0;
+    state.species.forEach((sp) => {
+      totalPosts += (sp.comments || []).length;
+    });
+
+    if (achSubEl) {
+      achSubEl.textContent = user
+        ? `${user.username} の獲得: ${earned.size} / ${ACHIEVEMENT_DEFS.length}`
+        : `全${totalPosts}件の発見記録`;
+    }
+
+    achListEl.innerHTML = ACHIEVEMENT_DEFS.map((a) => {
+      const ok = earned.has(a.id);
+      return `
+        <div class="ach-card ${ok ? 'is-earned' : 'is-locked'}">
+          <span class="ach-icon" aria-hidden="true">${a.icon}</span>
+          <div class="ach-meta">
+            <span class="ach-title">${escapeHtml(a.title)} ${ok ? '✓' : ''}</span>
+            <span class="ach-desc">${escapeHtml(a.desc)}</span>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function compressImageToDataUrl(file, maxEdge = 960, quality = 0.78) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxEdge / Math.max(img.width || 1, img.height || 1));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx?.drawImage(img, 0, 0, w, h);
+          try {
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          } catch {
+            resolve(typeof reader.result === 'string' ? reader.result : '');
+          }
+        };
+        img.onerror = () => resolve('');
+        img.src = typeof reader.result === 'string' ? reader.result : '';
+      };
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function loadNotebookForCurrentUser() {
+    const user = state.userAuth.user;
+    if (!user) {
+      state.notebook.entries = [];
+      if (state.activeMainView === 'notebook') renderNotebookSection();
+      return;
+    }
+    if (typeof SERVICES.userFetchDiaries === 'function') {
+      const res = await SERVICES.userFetchDiaries(user.id, state.userAuth.token, state.settings);
+      if (res?.ok && Array.isArray(res.diaries)) {
+        state.notebook.entries = res.diaries;
+      }
+    }
+    if (state.activeMainView === 'notebook') {
+      renderNotebookSection();
+    }
+  }
+
+  function renderNotebookPhotoPreview() {
+    const previewEl = document.getElementById('notebook-photo-preview');
+    if (!previewEl) return;
+    const photos = Array.isArray(state.notebook.draftPhotos) ? state.notebook.draftPhotos : [];
+    previewEl.innerHTML = photos
+      .map(
+        (src, idx) => `
+      <div class="notebook-photo-thumb-wrap">
+        <img src="${escapeHtml(src)}" alt="添付写真${idx + 1}" />
+        <button type="button" class="notebook-photo-remove" data-nb-rm-photo="${idx}" aria-label="写真を削除">×</button>
+      </div>`
+      )
+      .join('');
+    previewEl.querySelectorAll('[data-nb-rm-photo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.nbRmPhoto);
+        state.notebook.draftPhotos = state.notebook.draftPhotos.filter((_, i) => i !== idx);
+        renderNotebookPhotoPreview();
+      });
+    });
+  }
+
+  function syncNotebookSpeciesOptions() {
+    const sel = document.getElementById('notebook-species-select');
+    if (!sel) return;
+    const cur = sel.value;
+    const sorted = state.species.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ja'));
+    sel.innerHTML =
+      '<option value="">指定なし</option>' +
+      sorted.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
+    if (cur) sel.value = cur;
+  }
+
+  function renderNotebookSection() {
+    const guestEl = document.getElementById('notebook-guest-card');
+    const memberEl = document.getElementById('notebook-member-wrap');
+    const user = state.userAuth.user;
+    if (!user) {
+      guestEl?.classList.remove('hidden');
+      memberEl?.classList.add('hidden');
+      return;
+    }
+    guestEl?.classList.add('hidden');
+    memberEl?.classList.remove('hidden');
+
+    const subEl = document.getElementById('notebook-user-sub');
+    if (subEl) {
+      subEl.textContent = `${user.username} の調査日記（${state.notebook.entries.length}件）`;
+    }
+
+    syncNotebookSpeciesOptions();
+
+    const formEl = document.getElementById('notebook-form');
+    if (formEl) {
+      formEl.classList.toggle('hidden', !state.notebook.formOpen);
+    }
+
+    const listEl = document.getElementById('notebook-list');
+    if (!listEl) return;
+    const q = (state.notebook.searchQuery || '').trim().toLowerCase();
+    const filtered = (state.notebook.entries || []).filter((entry) => {
+      if (!q) return true;
+      const hay = `${entry.title || ''} ${entry.location || ''} ${entry.weather || ''} ${entry.speciesName || ''} ${entry.body || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<div class="empty-state" style="padding:28px 16px;">${
+        q ? '検索条件に一致する調査日記がありません。' : 'まだ調査日記がありません。「+ 日記を書く」から最初の調査を記録しましょう！'
+      }</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map((entry) => {
+        const photosHtml = Array.isArray(entry.photos) && entry.photos.length > 0
+          ? `<div class="notebook-entry-photos">${entry.photos.map((p) => `<img src="${escapeHtml(p)}" alt="調査写真" loading="lazy" />`).join('')}</div>`
+          : '';
+        const speciesBtnHtml = entry.speciesId && entry.speciesName
+          ? `<button type="button" class="inline-manage-btn" data-nb-open-sp="${escapeHtml(entry.speciesId)}">🔍 ${escapeHtml(entry.speciesName)}</button>`
+          : entry.speciesName
+          ? `<span>🐾 ${escapeHtml(entry.speciesName)}</span>`
+          : '';
+        return `
+        <article class="notebook-entry-card">
+          <div class="notebook-entry-head">
+            <div>
+              <div class="notebook-entry-meta">
+                <span>📅 ${escapeHtml(entry.date || '')}</span>
+                ${entry.weather ? `<span>🌤 ${escapeHtml(entry.weather)}</span>` : ''}
+                ${entry.location ? `<span>📍 ${escapeHtml(entry.location)}</span>` : ''}
+                ${speciesBtnHtml}
+              </div>
+              <h3 class="notebook-entry-title">${escapeHtml(entry.title || '無題の調査記録')}</h3>
+            </div>
+            <div class="notebook-entry-actions">
+              <button type="button" class="btn btn-sm" data-nb-edit="${escapeHtml(entry.id)}">編集</button>
+              <button type="button" class="btn btn-danger btn-sm" data-nb-del="${escapeHtml(entry.id)}">削除</button>
+            </div>
+          </div>
+          <p class="notebook-entry-body">${escapeHtml(entry.body || '')}</p>
+          ${photosHtml}
+        </article>`;
+      })
+      .join('');
+
+    listEl.querySelectorAll('[data-nb-open-sp]').forEach((btn) => {
+      btn.addEventListener('click', () => openDetailModal(btn.dataset.nbOpenSp));
+    });
+    listEl.querySelectorAll('[data-nb-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const entry = state.notebook.entries.find((e) => e.id === btn.dataset.nbEdit);
+        if (!entry) return;
+        document.getElementById('notebook-edit-id').value = entry.id;
+        document.getElementById('notebook-date-input').value = entry.date || new Date().toISOString().slice(0, 10);
+        document.getElementById('notebook-weather-input').value = entry.weather || '';
+        document.getElementById('notebook-title-input').value = entry.title || '';
+        document.getElementById('notebook-location-input').value = entry.location || '';
+        syncNotebookSpeciesOptions();
+        document.getElementById('notebook-species-select').value = entry.speciesId || '';
+        document.getElementById('notebook-body-input').value = entry.body || '';
+        state.notebook.draftPhotos = Array.isArray(entry.photos) ? [...entry.photos] : [];
+        state.notebook.formOpen = true;
+        renderNotebookPhotoPreview();
+        renderNotebookSection();
+      });
+    });
+    listEl.querySelectorAll('[data-nb-del]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.nbDel;
+        const user = state.userAuth.user;
+        if (!user || !id) return;
+        const res = await SERVICES.userDeleteDiary(user.id, state.userAuth.token, id, state.settings);
+        if (res?.ok && Array.isArray(res.diaries)) {
+          state.notebook.entries = res.diaries;
+        } else {
+          state.notebook.entries = state.notebook.entries.filter((e) => e.id !== id);
+        }
+        renderNotebookSection();
+        showToast('調査日記を削除しました');
+      });
+    });
+  }
+
+  function bindNotebookEvents() {
+    document.getElementById('notebook-login-btn')?.addEventListener('click', () => openUserAuthModal('login'));
+    document.getElementById('profile-login-btn')?.addEventListener('click', () => openUserAuthModal('login'));
+
+    document.getElementById('notebook-new-toggle-btn')?.addEventListener('click', () => {
+      const nextOpen = !state.notebook.formOpen;
+      state.notebook.formOpen = nextOpen;
+      if (nextOpen) {
+        document.getElementById('notebook-edit-id').value = '';
+        document.getElementById('notebook-date-input').value = new Date().toISOString().slice(0, 10);
+        document.getElementById('notebook-weather-input').value = '';
+        document.getElementById('notebook-title-input').value = '';
+        document.getElementById('notebook-location-input').value = '';
+        syncNotebookSpeciesOptions();
+        document.getElementById('notebook-species-select').value = '';
+        document.getElementById('notebook-body-input').value = '';
+        state.notebook.draftPhotos = [];
+        renderNotebookPhotoPreview();
+      }
+      renderNotebookSection();
+    });
+
+    document.getElementById('notebook-cancel-btn')?.addEventListener('click', () => {
+      state.notebook.formOpen = false;
+      state.notebook.draftPhotos = [];
+      renderNotebookSection();
+    });
+
+    document.getElementById('notebook-photo-input')?.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      for (const file of files) {
+        if (state.notebook.draftPhotos.length >= 4) break;
+        const url = await compressImageToDataUrl(file);
+        if (url) state.notebook.draftPhotos.push(url);
+      }
+      e.target.value = '';
+      renderNotebookPhotoPreview();
+    });
+
+    document.getElementById('notebook-search-input')?.addEventListener('input', (e) => {
+      state.notebook.searchQuery = e.target.value || '';
+      renderNotebookSection();
+    });
+
+    document.getElementById('notebook-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const user = state.userAuth.user;
+      if (!user) {
+        openUserAuthModal('login');
+        return;
+      }
+      const spSel = document.getElementById('notebook-species-select');
+      const speciesId = spSel?.value || '';
+      const speciesName = speciesId ? (spSel?.selectedOptions?.[0]?.textContent || '') : '';
+      const diary = {
+        id: document.getElementById('notebook-edit-id')?.value || '',
+        date: document.getElementById('notebook-date-input')?.value || new Date().toISOString().slice(0, 10),
+        weather: document.getElementById('notebook-weather-input')?.value.trim() || '',
+        title: document.getElementById('notebook-title-input')?.value.trim() || '',
+        location: document.getElementById('notebook-location-input')?.value.trim() || '',
+        speciesId,
+        speciesName,
+        body: document.getElementById('notebook-body-input')?.value.trim() || '',
+        photos: [...(state.notebook.draftPhotos || [])]
+      };
+      const res = await SERVICES.userSaveDiary(user.id, state.userAuth.token, diary, state.settings);
+      if (res?.ok && Array.isArray(res.diaries)) {
+        state.notebook.entries = res.diaries;
+      }
+      state.notebook.formOpen = false;
+      state.notebook.draftPhotos = [];
+      renderNotebookSection();
+      showToast('調査日記を保存しました');
+    });
   }
 
   function renderMyPageProfileAndLists(user) {
@@ -12547,6 +12919,7 @@
         if (devActivated && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
           syncFromSupabaseOnBoot();
         }
+        loadNotebookForCurrentUser();
         renderAll();
         showToast(
           devActivated
@@ -12633,6 +13006,7 @@
         if (devActivated && state.settings.supabaseUrl && state.settings.supabaseAnonKey) {
           syncFromSupabaseOnBoot();
         }
+        loadNotebookForCurrentUser();
         renderAll();
         const birthInfo = getUserBirthInfo(authUser);
         showToast(
@@ -12680,6 +13054,8 @@
       const wasElem = state.uiMode === 'elementary';
       await SERVICES.userLogout(prevToken, state.settings).catch(() => {});
       clearUserSessionFromDevice();
+      state.notebook.entries = [];
+      state.notebook.formOpen = false;
       if (wasDev || wasElem) {
         state.adminMode = false;
         state.uiMode = 'explorer';
@@ -13807,6 +14183,7 @@
     bindBadgeManagerEvents();
     bindMapPickerEvents();
     bindAvatarCropAndForeignPopupEvents();
+    bindNotebookEvents();
     bindMainEvents();
     initGridPinchZoom();
 
@@ -13829,6 +14206,7 @@
     initPWA();
     hideLockScreen();
     restoreUserSessionOnBoot();
+    loadNotebookForCurrentUser();
     refreshLikesSummaryOnBoot();
 
     // 開発者端末（設定JSON読込済み）はDB同期、探検者およびJSON未読込の新規端末は公開カタログを表示

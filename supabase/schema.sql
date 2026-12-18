@@ -218,12 +218,35 @@ create table if not exists public.species_likes (
 create index if not exists idx_species_likes_species on public.species_likes (species_id);
 create index if not exists idx_species_likes_user on public.species_likes (user_id);
 
+create table if not exists public.user_diaries (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.app_users(id) on delete cascade,
+  title text not null,
+  diary_date date not null default current_date,
+  weather text not null default '',
+  location text not null default '',
+  species_id text not null default '',
+  species_name text not null default '',
+  body text not null default '',
+  photos jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_user_diaries_user_date on public.user_diaries (user_id, diary_date desc, created_at desc);
+
+drop trigger if exists trg_user_diaries_updated_at on public.user_diaries;
+create trigger trg_user_diaries_updated_at
+  before update on public.user_diaries
+  for each row execute function public.set_updated_at();
+
 alter table public.app_users enable row level security;
 alter table public.app_user_sessions enable row level security;
 alter table public.user_favorite_folders enable row level security;
 alter table public.species_likes enable row level security;
+alter table public.user_diaries enable row level security;
 
-revoke all on table public.app_users, public.app_user_sessions, public.user_favorite_folders, public.species_likes from anon, authenticated;
+revoke all on table public.app_users, public.app_user_sessions, public.user_favorite_folders, public.species_likes, public.user_diaries from anon, authenticated;
 
 notify pgrst, 'reload schema';
 

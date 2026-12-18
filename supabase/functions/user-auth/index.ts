@@ -739,6 +739,131 @@ serve(async (req) => {
       return jsonRes({ ok: true });
     }
 
+    if (action === 'list_diaries') {
+      const token = getBearerToken(req) || String(body?.token || '').trim();
+      const user = await resolveSessionUser(supabaseUrl, serviceKey, token);
+      if (!user) return jsonRes({ ok: false, error: 'ログインが必要です' }, 401);
+      const res = await sbFetch(
+        supabaseUrl,
+        serviceKey,
+        `user_diaries?user_id=eq.${encodeURIComponent(user.id)}&select=*&order=diary_date.desc,created_at.desc`
+      );
+      if (!res.ok) {
+        const errText = await res.text();
+        if (errText.includes('does not exist') || res.status === 404) {
+          return jsonRes({ ok: true, diaries: [], tableMissing: true });
+        }
+        return jsonRes({ ok: false, error: '調査日記の取得に失敗しました' }, 500);
+      }
+      const rows = await res.json();
+      const diaries = (Array.isArray(rows) ? rows : []).map((r) => ({
+        id: r.id,
+        title: r.title || '',
+        date: r.diary_date || '',
+        weather: r.weather || '',
+        location: r.location || '',
+        speciesId: r.species_id || '',
+        speciesName: r.species_name || '',
+        body: r.body || '',
+        photos: Array.isArray(r.photos) ? r.photos : [],
+        createdAt: r.created_at || '',
+        updatedAt: r.updated_at || ''
+      }));
+      return jsonRes({ ok: true, diaries });
+    }
+
+    if (action === 'save_diary') {
+      const token = getBearerToken(req) || String(body?.token || '').trim();
+      const user = await resolveSessionUser(supabaseUrl, serviceKey, token);
+      if (!user) return jsonRes({ ok: false, error: 'ログインが必要です' }, 401);
+      const d = body?.diary || body || {};
+      const title = String(d?.title || '').trim().slice(0, 120);
+      const diaryBody = String(d?.body || '').trim().slice(0, 10000);
+      if (!title && !diaryBody) {
+        return jsonRes({ ok: false, error: 'タイトルまたは調査内容を入力してください' }, 400);
+      }
+      const diaryId = String(d?.id || '').trim();
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(diaryId);
+      const payload = {
+        user_id: user.id,
+        title: title || '無題の調査記録',
+        diary_date: /^\d{4}-\d{2}-\d{2}$/.test(String(d?.date || '')) ? d.date : new Date().toISOString().slice(0, 10),
+        weather: String(d?.weather || '').trim().slice(0, 80),
+        location: String(d?.location || '').trim().slice(0, 120),
+        species_id: String(d?.speciesId || '').trim().slice(0, 120),
+        species_name: String(d?.speciesName || '').trim().slice(0, 120),
+        body: diaryBody,
+        photos: Array.isArray(d?.photos) ? d.photos.slice(0, 6) : []
+      };
+
+      let saveRes;
+      if (isUuid) {
+        saveRes = await sbFetch(
+          supabaseUrl,
+          serviceKey,
+          `user_diaries?id=eq.${encodeURIComponent(diaryId)}&user_id=eq.${encodeURIComponent(user.id)}&select=*`,
+          { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(payload) }
+        );
+      } else {
+        saveRes = await sbFetch(
+          supabaseUrl,
+          serviceKey,
+          'user_diaries?select=*',
+          { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(payload) }
+        );
+      }
+      if (!saveRes.ok) {
+        const errText = await saveRes.text();
+        if (errText.includes('does not exist') || saveRes.status === 404) {
+          return jsonRes({ ok: true, tableMissing: true, diary: null });
+        }
+        return jsonRes({ ok: false, error: '調査日記の保存に失敗しました' }, 500);
+      }
+      const rows = await saveRes.json();
+      const r = Array.isArray(rows) ? rows[0] : rows;
+      return jsonRes({
+        ok: true,
+        diary: r
+          ? {
+              id: r.id,
+              title: r.title || '',
+              date: r.diary_date || '',
+              weather: r.weather || '',
+              location: r.location || '',
+              speciesId: r.species_id || '',
+              speciesName: r.species_name || '',
+              body: r.body || '',
+              photos: Array.isArray(r.photos) ? r.photos : [],
+              createdAt: r.created_at || '',
+              updatedAt: r.updated_at || ''
+            }
+          : null
+      });
+    }
+
+    if (action === 'delete_diary') {
+      const token = getBearerToken(req) || String(body?.token || '').trim();
+      const user = await resolveSessionUser(supabaseUrl, serviceKey, token);
+      if (!user) return jsonRes({ ok: false, error: 'ログインが必要です' }, 401);
+      const diaryId = String(body?.diaryId || '').trim();
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(diaryId);
+      if (!isUuid) return jsonRes({ ok: true });
+      const delRes = await sbFetch(
+        supabaseUrl,
+        serviceKey,
+        `user_diaries?id=eq.${encodeURIComponent(diaryId)}&user_id=eq.${encodeURIComponent(user.id)}`,
+        { method: 'DELETE' }
+      );
+      if (!delRes.ok) {
+        const errText = await delRes.text();
+        if (errText.includes('does not exist') || delRes.status === 404) {
+          return jsonRes({ ok: true, tableMissing: true });
+        }
+        return jsonRes({ ok: false, error: '調査日記の削除に失敗しました' }, 500);
+      }
+      return jsonRes({ ok: true });
+    }
+
     return jsonRes({ ok: false, error: '不明なアクションです' }, 400);
   } catch (err) {
     return jsonRes({ ok: false, error: String(err instanceof Error ? err.message : err) }, 500);

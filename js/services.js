@@ -6023,6 +6023,98 @@ window.YAEYAMA_SERVICES = (function () {
     return { ok: Boolean(remote.ok) };
   }
 
+  function getLocalDiariesKey(userId) {
+    return `${getLocalAuthStoragePrefix()}diaries_${String(userId || 'guest')}`;
+  }
+
+  function loadLocalDiariesForUser(userId) {
+    try {
+      const raw = localStorage.getItem(getLocalDiariesKey(userId));
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLocalDiariesForUser(userId, list) {
+    const clean = (Array.isArray(list) ? list : [])
+      .slice()
+      .sort((a, b) => String(b?.date || '').localeCompare(String(a?.date || '')) || String(b?.createdAt || '').localeCompare(String(a?.createdAt || '')));
+    try {
+      localStorage.setItem(getLocalDiariesKey(userId), JSON.stringify(clean));
+    } catch {}
+    return clean;
+  }
+
+  async function userFetchDiaries(userId, token, settings = {}) {
+    const localList = loadLocalDiariesForUser(userId);
+    const cleanToken = String(token || '').trim();
+    if (!cleanToken || cleanToken.startsWith('local:')) {
+      return { ok: true, mode: 'local', diaries: localList };
+    }
+    const endpoint = getUserAuthEndpoint(settings);
+    if (!endpoint) return { ok: true, mode: 'local', diaries: localList };
+    const remote = await callUserAuthRemote(endpoint, { action: 'list_diaries' }, cleanToken);
+    if (remote.unavailable || remote.data?.tableMissing) {
+      return { ok: true, mode: 'local', diaries: localList };
+    }
+    if (remote.ok && Array.isArray(remote.data?.diaries)) {
+      const merged = saveLocalDiariesForUser(userId, remote.data.diaries);
+      return { ok: true, mode: 'cloud', diaries: merged };
+    }
+    return { ok: true, mode: 'local', diaries: localList };
+  }
+
+  async function userSaveDiary(userId, token, diary, settings = {}) {
+    const nowIso = new Date().toISOString();
+    const item = {
+      id: diary?.id || `diary-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: String(diary?.title || '').trim() || '無題の調査記録',
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(diary?.date || '')) ? diary.date : nowIso.slice(0, 10),
+      weather: String(diary?.weather || '').trim(),
+      location: String(diary?.location || '').trim(),
+      speciesId: String(diary?.speciesId || '').trim(),
+      speciesName: String(diary?.speciesName || '').trim(),
+      body: String(diary?.body || '').trim(),
+      photos: Array.isArray(diary?.photos) ? diary.photos.slice(0, 6) : [],
+      createdAt: diary?.createdAt || nowIso,
+      updatedAt: nowIso
+    };
+    const existing = loadLocalDiariesForUser(userId);
+    const idx = existing.findIndex((d) => d.id === item.id);
+    const nextLocal = idx >= 0 ? existing.map((d, i) => (i === idx ? item : d)) : [item, ...existing];
+    saveLocalDiariesForUser(userId, nextLocal);
+
+    const cleanToken = String(token || '').trim();
+    if (!cleanToken || cleanToken.startsWith('local:')) {
+      return { ok: true, mode: 'local', diary: item, diaries: loadLocalDiariesForUser(userId) };
+    }
+    const endpoint = getUserAuthEndpoint(settings);
+    if (!endpoint) return { ok: true, mode: 'local', diary: item, diaries: loadLocalDiariesForUser(userId) };
+    const remote = await callUserAuthRemote(endpoint, { action: 'save_diary', diary: item }, cleanToken);
+    if (remote.ok && remote.data?.diary) {
+      const saved = remote.data.diary;
+      const updated = loadLocalDiariesForUser(userId).map((d) => (d.id === item.id ? saved : d));
+      return { ok: true, mode: 'cloud', diary: saved, diaries: saveLocalDiariesForUser(userId, updated) };
+    }
+    return { ok: true, mode: 'local', diary: item, diaries: loadLocalDiariesForUser(userId) };
+  }
+
+  async function userDeleteDiary(userId, token, diaryId, settings = {}) {
+    const existing = loadLocalDiariesForUser(userId);
+    const nextLocal = saveLocalDiariesForUser(userId, existing.filter((d) => d.id !== diaryId));
+    const cleanToken = String(token || '').trim();
+    if (!cleanToken || cleanToken.startsWith('local:')) {
+      return { ok: true, mode: 'local', diaries: nextLocal };
+    }
+    const endpoint = getUserAuthEndpoint(settings);
+    if (endpoint) {
+      await callUserAuthRemote(endpoint, { action: 'delete_diary', diaryId }, cleanToken).catch(() => {});
+    }
+    return { ok: true, mode: 'cloud', diaries: nextLocal };
+  }
+
   return {
     TARGET_FOREIGN_LANGS,
     extractINaturalistForeignNames,
@@ -6079,6 +6171,9 @@ window.YAEYAMA_SERVICES = (function () {
     userToggleSpeciesLike,
     postDiscoveryComment,
     deleteDiscoveryComment,
-    decodeSpotWithCoords
+    decodeSpotWithCoords,
+    userFetchDiaries,
+    userSaveDiary,
+    userDeleteDiary
   };
 })();

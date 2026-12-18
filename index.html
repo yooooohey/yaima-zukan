@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v9.2 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v9.3 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -77,7 +77,7 @@
             </button>
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v9.2</span>
+              <span class="version-badge" data-app-version>v9.3</span>
               <button type="button" id="ui-mode-pill-btn" class="ui-mode-pill hidden" title="ログイン区分を切り替え" aria-label="ログイン区分"></button>
               <span class="admin-mode-badge admin-only" title="開発者" aria-label="開発者">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -118,147 +118,17 @@
     </header>
 
     <div class="app-workspace">
-      <!-- Left Search Panel (Desktop: sticky left sidebar / Mobile: slide-out drawer) -->
-      <div id="search-drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
-      <aside id="search-drawer" class="drawer drawer-left" role="dialog" aria-modal="true" aria-labelledby="search-drawer-title" aria-hidden="true">
-        <div class="drawer-header">
-          <h2 id="search-drawer-title" class="drawer-title" data-i18n="searchTitle">検索・絞り込み</h2>
-          <button type="button" id="close-search-drawer-btn" class="icon-btn" aria-label="検索メニューを閉じる">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-          </button>
-        </div>
-
-        <div class="search-drawer-sticky-search">
-          <form class="controls-top" role="search" autocomplete="off" onsubmit="return false;">
-            <div class="search-box">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
-              </svg>
-              <input type="search" id="search-input" name="zukan-filter-query" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="名前・学名・種類・生息場所・形・外国語名・#タグ..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" />
-              <button type="button" id="search-clear" class="search-clear hidden" aria-label="検索語をクリア">×</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="drawer-body search-drawer-body">
-          <!-- 0. お気に入りフォルダ（ログイン時のみ表示） -->
-          <div class="filter-group hidden" id="favorite-folder-filter-group">
-            <div class="filter-label-row">
-              <span class="filter-label">♥ お気に入りフォルダ</span>
-              <div class="filter-label-actions">
-                <button type="button" id="open-favorites-from-search-btn" class="inline-manage-btn" title="お気に入りフォルダを作成・編集">📁 フォルダ管理</button>
-              </div>
-            </div>
-            <div id="favorite-folder-chips" class="chip-strip"></div>
-          </div>
-
-          <!-- 1. 種類 (水生生物・昆虫・植物・動物・鳥など) -->
-          <div class="filter-group" id="search-kind-group">
-            <div class="filter-label-row">
-              <span class="filter-label"><span aria-hidden="true">🧭 </span><span data-i18n="majorKindHeading">種類</span></span>
-              <div class="filter-label-actions">
-                <button type="button" id="open-kind-thumb-picker-btn" class="inline-manage-btn admin-only" title="種類のサムネイル画像を一覧から選択">🖼 サムネイル</button>
-                <button type="button" id="open-kind-manager-from-search-btn" class="inline-manage-btn admin-only" title="種類の追加・変更・並べ替え">✎ 編集</button>
-              </div>
-            </div>
-            <div id="search-kind-chips" class="chip-strip"></div>
-            <button type="button" id="expand-kind-chips-btn" class="chip-expand-btn hidden" data-chip-expand="kind" aria-expanded="false" aria-label="種類をすべて表示">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-          </div>
-
-          <!-- 2. 生息場所 (複数登録・複数選択絞り込み可) -->
-          <div class="filter-group" id="habitat-place-group">
-            <div class="filter-label-row">
-              <span class="filter-label"><span aria-hidden="true">🌊 </span><span data-i18n="habitatPlaceHeading">生息場所</span></span>
-              <div class="filter-label-actions">
-                <button type="button" id="open-habitat-thumb-picker-btn" class="inline-manage-btn admin-only" title="生息場所のサムネイル画像を一覧から選択">🖼 サムネイル</button>
-                <button type="button" id="open-habitat-manager-from-search-btn" class="inline-manage-btn admin-only" title="生息場所の追加・変更・並べ替え">✎ 編集</button>
-              </div>
-            </div>
-            <div id="habitat-place-chips" class="chip-strip"></div>
-            <button type="button" id="expand-habitat-chips-btn" class="chip-expand-btn hidden" data-chip-expand="habitat" aria-expanded="false" aria-label="生息場所をすべて表示">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-          </div>
-
-          <!-- 3. 形 (旧: 小分類 & 陸生の中分類を移行) -->
-          <div class="filter-group" id="marine-common-category-group">
-            <div class="filter-label-row">
-              <span id="common-category-heading" class="filter-label"><span aria-hidden="true">🐟 </span><span data-i18n="marineCommonHeading">形</span></span>
-              <div class="filter-label-actions">
-                <button type="button" id="open-common-thumb-picker-btn" class="inline-manage-btn admin-only" title="形のサムネイル画像を一覧から選択">🖼 サムネイル</button>
-                <button type="button" id="open-common-cat-manager-from-search-btn" class="inline-manage-btn admin-only" title="形の追加・変更・並べ替え">✎ 編集</button>
-              </div>
-            </div>
-            <div id="common-category-chips" class="chip-strip"></div>
-            <button type="button" id="expand-common-category-chips-btn" class="chip-expand-btn hidden" data-chip-expand="commonCategory" aria-expanded="false" aria-label="形をすべて表示">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-          </div>
-
-          <!-- 4. バッジ (絶滅危惧種 / 天然記念物 / 危険種 ＋ カスタムバッジ) -->
-          <div class="filter-group" id="status-badge-filter-group">
-            <div class="filter-label-row">
-              <span class="filter-label"><span aria-hidden="true">🏅 </span>バッジ（保護・注意・特徴）</span>
-              <div class="filter-label-actions">
-                <button type="button" id="open-badge-manager-from-search-btn" class="inline-manage-btn admin-only" title="バッジの追加・変更・並べ替え">✎ 編集</button>
-              </div>
-            </div>
-            <div id="status-badge-chips" class="chip-strip"></div>
-          </div>
-
-          <!-- 5. レア度 (5段階: ★1〜★5) -->
-          <div class="filter-group" id="rarity-filter-group">
-            <div class="filter-label-row">
-              <span class="filter-label"><span aria-hidden="true">✨ </span>レア度</span>
-            </div>
-            <div id="rarity-chips" class="chip-strip"></div>
-          </div>
-
-          <!-- 6-Stage Biological Taxonomy Filter -->
-          <div class="filter-group">
-            <div class="bio-filter-header">
-              <span class="filter-label"><span aria-hidden="true">🧬 </span><span data-i18n="bioGroupHeading">生物学的グループ</span></span>
-              <button type="button" id="bio-filter-toggle" class="bio-filter-toggle" aria-expanded="false">
-                <span id="bio-filter-toggle-icon"></span>
-                <span id="bio-filter-toggle-label">界・門・綱・目・科・属</span>
-              </button>
-            </div>
-            <div id="bio-filter-grid" class="bio-filter-grid hidden"></div>
-          </div>
-
-          <!-- Tag Chips -->
-          <div class="filter-group">
-            <div class="filter-label-row">
-              <span class="filter-label"><span aria-hidden="true">🏷️ </span><span data-i18n="tagHeading">タグ絞り込み</span></span>
-            </div>
-            <div id="tag-chips" class="chip-strip"></div>
-            <button type="button" id="expand-tag-chips-btn" class="chip-expand-btn hidden" data-chip-expand="tag" aria-expanded="false" aria-label="タグをすべて表示">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-          </div>
-        </div>
-
-        <div class="drawer-footer">
-          <span id="search-drawer-count" class="results-count"></span>
-          <div style="display:flex;gap:8px;">
-            <button type="button" id="search-drawer-reset-btn" class="btn btn-sm hidden" data-i18n="reset">リセット</button>
-            <button type="button" id="search-drawer-apply-btn" class="btn btn-primary btn-sm" data-i18n="showList">一覧を見る</button>
-          </div>
-        </div>
-      </aside>
-
       <main class="app-main">
         <div class="list-sticky-header">
-          <!-- Desktop Kind Navigation (水生生物 / 昆虫 / 植物 / 動物 / 鳥) — on mobile shown at bottom -->
+          <!-- Desktop Main Tabs (図鑑 / 探検手帳 / マップ / 表彰 / プロフィール) — on mobile shown at bottom -->
           <div class="kind-tabs-wrap">
-            <div id="kind-tabs" class="kind-tabs" role="tablist" aria-label="生き物の種類"></div>
+            <div id="kind-tabs" class="kind-tabs" role="tablist" aria-label="メインメニュー"></div>
           </div>
 
-          <!-- Results Count, Active Filter Conditions, Sort & Grid Size Controls -->
+          <!-- Results Count, Active Filter Conditions, Sort & Grid Size Controls (図鑑 > 一覧表示) -->
           <div class="results-bar hidden">
             <div class="results-bar-left">
+              <button type="button" id="zukan-back-to-search-btn" class="btn btn-sm zukan-back-btn" title="検索画面に戻る">← 検索に戻る</button>
               <div id="results-count" class="results-count"></div>
               <div id="active-filter-chips" class="active-filter-chips hidden" aria-label="適用中の絞り込み条件"></div>
               <button type="button" id="reset-filters-btn" class="reset-filters-btn hidden" data-i18n="reset">リセット</button>
@@ -288,7 +158,205 @@
           </div>
         </div>
 
-        <!-- Fullscreen Discovery Map Section (余白なし・地図上に実写切替配置) -->
+        <!-- 1. 図鑑タブ（検索画面 → 一覧表示 → 詳細モーダル） -->
+        <section id="zukan-search-section" class="zukan-search-section hidden" aria-label="図鑑検索">
+          <div class="zukan-search-sticky-bar">
+            <form class="controls-top" role="search" autocomplete="off" onsubmit="return false;">
+              <div class="search-box">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                  <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+                </svg>
+                <input type="search" id="search-input" name="zukan-filter-query" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="名前・学名・種類・生息場所・形・外国語名・#タグ..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" />
+                <button type="button" id="search-clear" class="search-clear hidden" aria-label="検索語をクリア">×</button>
+              </div>
+            </form>
+            <div class="zukan-search-action-bar">
+              <span id="search-drawer-count" class="results-count"></span>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" id="search-drawer-reset-btn" class="btn btn-sm hidden" data-i18n="reset">リセット</button>
+                <button type="button" id="search-drawer-apply-btn" class="btn btn-primary btn-sm" data-i18n="showList">一覧を見る</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="zukan-search-body">
+            <!-- 0. お気に入りフォルダ（ログイン時のみ表示） -->
+            <div class="filter-group hidden" id="favorite-folder-filter-group">
+              <div class="filter-label-row">
+                <span class="filter-label">♥ お気に入りフォルダ</span>
+                <div class="filter-label-actions">
+                  <button type="button" id="open-favorites-from-search-btn" class="inline-manage-btn" title="お気に入りフォルダを作成・編集">📁 フォルダ管理</button>
+                </div>
+              </div>
+              <div id="favorite-folder-chips" class="chip-strip"></div>
+            </div>
+
+            <!-- 1. 種類 (水生生物・昆虫・植物・動物・鳥など) -->
+            <div class="filter-group" id="search-kind-group">
+              <div class="filter-label-row">
+                <span class="filter-label"><span aria-hidden="true">🧭 </span><span data-i18n="majorKindHeading">種類</span></span>
+                <div class="filter-label-actions">
+                  <button type="button" id="open-kind-thumb-picker-btn" class="inline-manage-btn admin-only" title="種類のサムネイル画像を一覧から選択">🖼 サムネイル</button>
+                  <button type="button" id="open-kind-manager-from-search-btn" class="inline-manage-btn admin-only" title="種類の追加・変更・並べ替え">✎ 編集</button>
+                </div>
+              </div>
+              <div id="search-kind-chips" class="chip-strip"></div>
+              <button type="button" id="expand-kind-chips-btn" class="chip-expand-btn hidden" data-chip-expand="kind" aria-expanded="false" aria-label="種類をすべて表示">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+            </div>
+
+            <!-- 2. 生息場所 (複数登録・複数選択絞り込み可) -->
+            <div class="filter-group" id="habitat-place-group">
+              <div class="filter-label-row">
+                <span class="filter-label"><span aria-hidden="true">🌊 </span><span data-i18n="habitatPlaceHeading">生息場所</span></span>
+                <div class="filter-label-actions">
+                  <button type="button" id="open-habitat-thumb-picker-btn" class="inline-manage-btn admin-only" title="生息場所のサムネイル画像を一覧から選択">🖼 サムネイル</button>
+                  <button type="button" id="open-habitat-manager-from-search-btn" class="inline-manage-btn admin-only" title="生息場所の追加・変更・並べ替え">✎ 編集</button>
+                </div>
+              </div>
+              <div id="habitat-place-chips" class="chip-strip"></div>
+              <button type="button" id="expand-habitat-chips-btn" class="chip-expand-btn hidden" data-chip-expand="habitat" aria-expanded="false" aria-label="生息場所をすべて表示">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+            </div>
+
+            <!-- 3. 形 (旧: 小分類 & 陸生の中分類を移行) -->
+            <div class="filter-group" id="marine-common-category-group">
+              <div class="filter-label-row">
+                <span id="common-category-heading" class="filter-label"><span aria-hidden="true">🐟 </span><span data-i18n="marineCommonHeading">形</span></span>
+                <div class="filter-label-actions">
+                  <button type="button" id="open-common-thumb-picker-btn" class="inline-manage-btn admin-only" title="形のサムネイル画像を一覧から選択">🖼 サムネイル</button>
+                  <button type="button" id="open-common-cat-manager-from-search-btn" class="inline-manage-btn admin-only" title="形の追加・変更・並べ替え">✎ 編集</button>
+                </div>
+              </div>
+              <div id="common-category-chips" class="chip-strip"></div>
+              <button type="button" id="expand-common-category-chips-btn" class="chip-expand-btn hidden" data-chip-expand="commonCategory" aria-expanded="false" aria-label="形をすべて表示">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+            </div>
+
+            <!-- 4. バッジ (絶滅危惧種 / 天然記念物 / 危険種 ＋ カスタムバッジ) -->
+            <div class="filter-group" id="status-badge-filter-group">
+              <div class="filter-label-row">
+                <span class="filter-label"><span aria-hidden="true">🏅 </span>バッジ（保護・注意・特徴）</span>
+                <div class="filter-label-actions">
+                  <button type="button" id="open-badge-manager-from-search-btn" class="inline-manage-btn admin-only" title="バッジの追加・変更・並べ替え">✎ 編集</button>
+                </div>
+              </div>
+              <div id="status-badge-chips" class="chip-strip"></div>
+            </div>
+
+            <!-- 5. レア度 (5段階: ★1〜★5) -->
+            <div class="filter-group" id="rarity-filter-group">
+              <div class="filter-label-row">
+                <span class="filter-label"><span aria-hidden="true">✨ </span>レア度</span>
+              </div>
+              <div id="rarity-chips" class="chip-strip"></div>
+            </div>
+
+            <!-- 6-Stage Biological Taxonomy Filter -->
+            <div class="filter-group">
+              <div class="bio-filter-header">
+                <span class="filter-label"><span aria-hidden="true">🧬 </span><span data-i18n="bioGroupHeading">生物学的グループ</span></span>
+                <button type="button" id="bio-filter-toggle" class="bio-filter-toggle" aria-expanded="false">
+                  <span id="bio-filter-toggle-icon"></span>
+                  <span id="bio-filter-toggle-label">界・門・綱・目・科・属</span>
+                </button>
+              </div>
+              <div id="bio-filter-grid" class="bio-filter-grid hidden"></div>
+            </div>
+
+            <!-- Tag Chips -->
+            <div class="filter-group">
+              <div class="filter-label-row">
+                <span class="filter-label"><span aria-hidden="true">🏷️ </span><span data-i18n="tagHeading">タグ絞り込み</span></span>
+              </div>
+              <div id="tag-chips" class="chip-strip"></div>
+              <button type="button" id="expand-tag-chips-btn" class="chip-expand-btn hidden" data-chip-expand="tag" aria-expanded="false" aria-label="タグをすべて表示">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Species Grid (図鑑 > 一覧表示) -->
+        <section id="species-grid" class="species-grid hidden" aria-label="生き物一覧"></section>
+
+        <!-- 2. 探検手帳タブ（会員それぞれの調査日記） -->
+        <section id="notebook-section" class="main-tab-section notebook-section hidden" aria-label="探検手帳">
+          <div id="notebook-guest-card" class="tab-guest-card hidden">
+            <div class="tab-guest-icon" aria-hidden="true">📓</div>
+            <h2 class="tab-guest-title">探検手帳（調査日記）</h2>
+            <p class="tab-guest-desc">ログインすると、自分だけの調査日記・観察メモ・写真を日付ごとに記録できます。</p>
+            <button type="button" id="notebook-login-btn" class="btn btn-primary">ログイン / 新規登録</button>
+          </div>
+          <div id="notebook-member-wrap" class="notebook-member-wrap hidden">
+            <div class="notebook-header-bar">
+              <div>
+                <h2 class="notebook-title">📓 探検手帳</h2>
+                <p class="notebook-sub" id="notebook-user-sub">調査日記を記録しよう</p>
+              </div>
+              <button type="button" id="notebook-new-toggle-btn" class="btn btn-primary btn-sm">+ 日記を書く</button>
+            </div>
+
+            <form id="notebook-form" class="notebook-form hidden" autocomplete="off">
+              <input type="hidden" id="notebook-edit-id" value="" />
+              <div class="notebook-form-grid">
+                <div class="field-stack">
+                  <label class="field-label" for="notebook-date-input">調査日</label>
+                  <input type="date" id="notebook-date-input" class="input" required />
+                </div>
+                <div class="field-stack">
+                  <label class="field-label" for="notebook-weather-input">天気・潮汐（任意）</label>
+                  <input type="text" id="notebook-weather-input" class="input" maxlength="80" placeholder="例: 晴れ / 大潮干潮" />
+                </div>
+              </div>
+              <div class="field-stack">
+                <label class="field-label" for="notebook-title-input">タイトル</label>
+                <input type="text" id="notebook-title-input" class="input" maxlength="120" required placeholder="例: 川平湾の潮間帯調査" />
+              </div>
+              <div class="notebook-form-grid">
+                <div class="field-stack">
+                  <label class="field-label" for="notebook-location-input">場所（任意）</label>
+                  <input type="text" id="notebook-location-input" class="input" maxlength="120" placeholder="例: 川平湾・米原海岸" />
+                </div>
+                <div class="field-stack">
+                  <label class="field-label" for="notebook-species-select">関連する生き物（任意）</label>
+                  <select id="notebook-species-select" class="select">
+                    <option value="">指定なし</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-stack">
+                <label class="field-label" for="notebook-body-input">調査メモ・気づき</label>
+                <textarea id="notebook-body-input" class="textarea" rows="4" required placeholder="観察した生き物の様子、行動、環境などを記録しよう..."></textarea>
+              </div>
+              <div class="field-stack">
+                <label class="field-label">写真添付（任意・最大4枚）</label>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <label class="btn btn-sm" style="margin:0;cursor:pointer;">
+                    📷 写真を追加
+                    <input type="file" id="notebook-photo-input" accept="image/*" multiple class="sr-only" />
+                  </label>
+                  <span style="font-size:0.75rem;color:var(--text-muted);">端末保存向けに自動圧縮されます</span>
+                </div>
+                <div id="notebook-photo-preview" class="notebook-photo-preview"></div>
+              </div>
+              <div style="display:flex;gap:8px;justify-content:flex-end;">
+                <button type="button" id="notebook-cancel-btn" class="btn btn-sm">キャンセル</button>
+                <button type="submit" id="notebook-save-btn" class="btn btn-primary btn-sm">日記を保存</button>
+              </div>
+            </form>
+
+            <div class="notebook-search-row">
+              <input type="search" id="notebook-search-input" class="input" placeholder="日記を検索（タイトル・場所・内容・生き物名）" />
+            </div>
+            <div id="notebook-list" class="notebook-list"></div>
+          </div>
+        </section>
+
+        <!-- 3. マップタブ（Fullscreen Discovery Map） -->
         <section id="discovery-map-section" class="discovery-map-section" aria-label="発見地点マップ">
           <div id="discovery-map-body" class="discovery-map-body">
             <div class="discovery-map-overlay-controls">
@@ -302,13 +370,146 @@
           </div>
         </section>
 
-        <!-- Species Grid (Thumbnails & Names Only — Pinch In/Out supported on mobile) -->
-        <section id="species-grid" class="species-grid hidden" aria-label="生き物一覧"></section>
+        <!-- 4. 表彰タブ（発見者ランキング + アチーブメント） -->
+        <section id="awards-section" class="main-tab-section awards-section hidden" aria-label="表彰">
+          <div class="awards-container">
+            <section id="discoverer-ranking-section" class="awards-card discoverer-ranking-section" aria-label="発見者ランキング">
+              <div class="discoverer-ranking-header">
+                <h2 class="awards-heading" style="margin:0;"><span aria-hidden="true">🏆 </span>発見者ランキング（TOP 10）</h2>
+                <span id="discoverer-ranking-sub" class="discoverer-ranking-sub"></span>
+              </div>
+              <div id="discoverer-ranking-list" class="discoverer-ranking-list"></div>
+            </section>
+
+            <section class="awards-card" aria-label="アチーブメント表彰">
+              <div class="discoverer-ranking-header">
+                <h2 class="awards-heading" style="margin:0;"><span aria-hidden="true">🏅 </span>探検家アチーブメント</h2>
+                <span id="awards-achievements-sub" class="discoverer-ranking-sub"></span>
+              </div>
+              <div id="awards-achievements-list" class="mypage-achievements-list"></div>
+            </section>
+          </div>
+        </section>
+
+        <!-- 5. プロフィールタブ（マイページ） -->
+        <section id="profile-section" class="main-tab-section profile-section hidden" aria-label="プロフィール">
+          <div id="profile-guest-card" class="tab-guest-card hidden">
+            <div class="tab-guest-icon" aria-hidden="true">👤</div>
+            <h2 class="tab-guest-title">プロフィール・マイページ</h2>
+            <p class="tab-guest-desc">ログインするとお気に入りフォルダ・いいね・発見履歴・アチーブメントを管理できます。</p>
+            <button type="button" id="profile-login-btn" class="btn btn-primary">ログイン / 新規登録</button>
+          </div>
+          <div id="profile-member-wrap" class="profile-member-wrap hidden">
+            <div class="fav-account-card">
+              <div class="mypage-account-left">
+                <img id="mypage-header-avatar" class="mypage-avatar-img hidden" src="" alt="" />
+                <span id="mypage-header-avatar-fallback" class="mypage-avatar-fallback" aria-hidden="true">👤</span>
+                <div class="fav-account-meta">
+                  <span id="fav-account-username" class="fav-account-user"></span>
+                  <span id="fav-account-email" class="fav-account-sub"></span>
+                </div>
+              </div>
+              <button type="button" id="user-logout-btn" class="btn btn-sm">ログアウト</button>
+            </div>
+            <div id="fav-account-elementary-bar" class="fav-elementary-bar hidden">
+              <span id="fav-account-grade-text" class="fav-elementary-grade"></span>
+              <button type="button" id="fav-toggle-ruby-btn" class="btn btn-sm" aria-pressed="true">🔤 ルビあり</button>
+            </div>
+
+            <div class="mypage-tabs" role="tablist" aria-label="マイページメニュー">
+              <button type="button" class="mypage-tab active" data-mypage-tab="profile" role="tab" aria-selected="true">👤 プロフィール</button>
+              <button type="button" class="mypage-tab" data-mypage-tab="favorites" role="tab" aria-selected="false">♥ お気に入り</button>
+              <button type="button" class="mypage-tab" data-mypage-tab="likes" role="tab" aria-selected="false">👍 いいね</button>
+              <button type="button" class="mypage-tab" data-mypage-tab="comments" role="tab" aria-selected="false">📍 発見</button>
+            </div>
+
+            <!-- Tab 1: プロフィール・アチーブメント・名前/パスワード/サムネイル変更 -->
+            <div id="mypage-panel-profile" class="mypage-tab-panel">
+              <div id="mypage-stats-grid" class="mypage-stats-grid"></div>
+
+              <section class="mypage-section">
+                <h3 class="mypage-section-title">🏅 アチーブメント</h3>
+                <div id="mypage-achievements-list" class="mypage-achievements-list"></div>
+              </section>
+
+              <section class="mypage-section">
+                <h3 class="mypage-section-title">✎ プロフィール・サムネイル変更</h3>
+                <form id="mypage-profile-form" class="mypage-edit-form" autocomplete="off">
+                  <div class="mypage-avatar-edit-row">
+                    <img id="mypage-edit-avatar-preview" class="mypage-avatar-img hidden" src="" alt="" />
+                    <span id="mypage-edit-avatar-fallback" class="mypage-avatar-fallback" aria-hidden="true">👤</span>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                      <label class="btn btn-sm" style="margin:0;cursor:pointer;">
+                        📷 サムネイルを変更
+                        <input type="file" id="mypage-avatar-input" accept="image/*" class="sr-only" />
+                      </label>
+                      <button type="button" id="mypage-avatar-recrop-btn" class="btn btn-sm hidden">✂️ 丸形切り抜き調整</button>
+                      <button type="button" id="mypage-avatar-clear-btn" class="btn btn-sm">初期アイコンに戻す</button>
+                    </div>
+                  </div>
+                  <div class="field-stack">
+                    <label class="field-label" for="mypage-username-input">名前（ユーザー名）</label>
+                    <input type="text" id="mypage-username-input" class="input" required maxlength="40" />
+                  </div>
+                  <div class="field-stack">
+                    <label class="field-label" for="mypage-email-input">メールアドレス（任意）</label>
+                    <input type="email" id="mypage-email-input" class="input" autocomplete="email" placeholder="例: name@example.com" />
+                  </div>
+                  <div class="field-stack">
+                    <label class="field-label" for="mypage-birthdate-input">生年月日（任意）</label>
+                    <input type="date" id="mypage-birthdate-input" class="input" autocomplete="bday" />
+                    <div id="mypage-birth-hint" class="auth-birth-hint hidden"></div>
+                  </div>
+                  <div id="mypage-profile-error" class="form-feedback error hidden" role="alert"></div>
+                  <button type="submit" id="mypage-profile-save-btn" class="btn btn-primary btn-sm" style="width:100%;">プロフィールを保存</button>
+                </form>
+              </section>
+
+              <section class="mypage-section">
+                <h3 class="mypage-section-title">🔑 パスワード変更</h3>
+                <form id="mypage-password-form" class="mypage-edit-form" autocomplete="off">
+                  <div class="field-stack">
+                    <label class="field-label" for="mypage-cur-pw">現在のパスワード</label>
+                    <input type="password" id="mypage-cur-pw" class="input" required autocomplete="current-password" />
+                  </div>
+                  <div class="field-stack">
+                    <label class="field-label" for="mypage-new-pw">新しいパスワード（4文字以上）</label>
+                    <input type="password" id="mypage-new-pw" class="input" required minlength="4" maxlength="100" autocomplete="new-password" />
+                  </div>
+                  <div class="field-stack">
+                    <label class="field-label" for="mypage-new-pw2">新しいパスワード（確認）</label>
+                    <input type="password" id="mypage-new-pw2" class="input" required minlength="4" maxlength="100" autocomplete="new-password" />
+                  </div>
+                  <button type="submit" id="mypage-pw-save-btn" class="btn btn-sm">パスワードを変更</button>
+                </form>
+              </section>
+            </div>
+
+            <!-- Tab 2: お気に入りフォルダ -->
+            <div id="mypage-panel-favorites" class="mypage-tab-panel hidden">
+              <form id="fav-create-folder-form" class="fav-create-form" autocomplete="off">
+                <input type="text" id="fav-new-folder-name" class="input" maxlength="50" required placeholder="新しいお気に入りフォルダ名（例: 川平で見たい魚）" />
+                <button type="submit" class="btn btn-primary btn-sm" style="white-space:nowrap;">+ 作成</button>
+              </form>
+              <div id="fav-folder-list" class="fav-folder-list" aria-label="お気に入りフォルダ一覧"></div>
+            </div>
+
+            <!-- Tab 3: いいねした生き物 -->
+            <div id="mypage-panel-likes" class="mypage-tab-panel hidden">
+              <div id="mypage-likes-list" class="mypage-items-list"></div>
+            </div>
+
+            <!-- Tab 4: 投稿した発見 -->
+            <div id="mypage-panel-comments" class="mypage-tab-panel hidden">
+              <div id="mypage-comments-list" class="mypage-items-list"></div>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
 
-    <!-- Mobile Fixed Bottom Navigation (水生生物 / 昆虫 / 植物 / 動物 / 鳥) -->
-    <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="生き物の種類ナビゲーション"></nav>
+    <!-- Mobile Fixed Bottom Navigation (図鑑 / 探検手帳 / マップ / 表彰 / プロフィール) -->
+    <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="メインナビゲーション"></nav>
   </div>
 
   <!-- ======================================================================
@@ -319,7 +520,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v9.2</span>
+        <span class="version-badge" data-app-version>v9.3</span>
         <span class="admin-mode-badge admin-only" title="開発者" aria-label="開発者">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -342,14 +543,6 @@
         </div>
       </section>
 
-      <!-- Discoverer Ranking Section (設定画面内に移動: TOP 10) -->
-      <section id="discoverer-ranking-section" class="settings-section discoverer-ranking-section" aria-label="発見者ランキング">
-        <div class="discoverer-ranking-header">
-          <h3 class="settings-heading" style="margin:0;"><span aria-hidden="true">🏆 </span>発見者ランキング（TOP 10）</h3>
-          <span id="discoverer-ranking-sub" class="discoverer-ranking-sub"></span>
-        </div>
-        <div id="discoverer-ranking-list" class="discoverer-ranking-list"></div>
-      </section>
 
       <!-- Developer Login Role Switcher (開発者のみ表示: 開発者 / 同定者 / 探検家 / 小学生) -->
       <section id="dev-ui-mode-section" class="settings-section hidden">
@@ -1506,124 +1699,6 @@
     </div>
   </div>
 
-  <!-- ======================================================================
-       My Page & Favorites Manager Modal (マイページ: プロフィール・お気に入り・いいね・コメント)
-       ====================================================================== -->
-  <div id="favorites-modal" class="modal-backdrop modal-backdrop-elevated hidden" role="dialog" aria-modal="true" aria-labelledby="favorites-modal-title">
-    <div class="modal-panel fav-modal-panel mypage-modal-panel">
-      <div class="modal-header">
-        <h2 id="favorites-modal-title" class="modal-title modal-title-truncate">👤 マイページ</h2>
-        <button type="button" id="close-favorites-btn" class="icon-btn" aria-label="閉じる">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div class="fav-account-card">
-          <div class="mypage-account-left">
-            <img id="mypage-header-avatar" class="mypage-avatar-img hidden" src="" alt="" />
-            <span id="mypage-header-avatar-fallback" class="mypage-avatar-fallback" aria-hidden="true">👤</span>
-            <div class="fav-account-meta">
-              <span id="fav-account-username" class="fav-account-user"></span>
-              <span id="fav-account-email" class="fav-account-sub"></span>
-            </div>
-          </div>
-          <button type="button" id="user-logout-btn" class="btn btn-sm">ログアウト</button>
-        </div>
-        <div id="fav-account-elementary-bar" class="fav-elementary-bar hidden">
-          <span id="fav-account-grade-text" class="fav-elementary-grade"></span>
-          <button type="button" id="fav-toggle-ruby-btn" class="btn btn-sm" aria-pressed="true">🔤 ルビあり</button>
-        </div>
-
-        <div class="mypage-tabs" role="tablist" aria-label="マイページメニュー">
-          <button type="button" class="mypage-tab active" data-mypage-tab="profile" role="tab" aria-selected="true">👤 プロフィール</button>
-          <button type="button" class="mypage-tab" data-mypage-tab="favorites" role="tab" aria-selected="false">♥ お気に入り</button>
-          <button type="button" class="mypage-tab" data-mypage-tab="likes" role="tab" aria-selected="false">👍 いいね</button>
-          <button type="button" class="mypage-tab" data-mypage-tab="comments" role="tab" aria-selected="false">📍 発見</button>
-        </div>
-
-        <!-- Tab 1: プロフィール・アチーブメント・名前/パスワード/サムネイル変更 -->
-        <div id="mypage-panel-profile" class="mypage-tab-panel">
-          <div id="mypage-stats-grid" class="mypage-stats-grid"></div>
-
-          <section class="mypage-section">
-            <h3 class="mypage-section-title">🏅 アチーブメント</h3>
-            <div id="mypage-achievements-list" class="mypage-achievements-list"></div>
-          </section>
-
-          <section class="mypage-section">
-            <h3 class="mypage-section-title">✎ プロフィール・サムネイル変更</h3>
-            <form id="mypage-profile-form" class="mypage-edit-form" autocomplete="off">
-              <div class="mypage-avatar-edit-row">
-                <img id="mypage-edit-avatar-preview" class="mypage-avatar-img hidden" src="" alt="" />
-                <span id="mypage-edit-avatar-fallback" class="mypage-avatar-fallback" aria-hidden="true">👤</span>
-                <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                  <label class="btn btn-sm" style="margin:0;cursor:pointer;">
-                    📷 サムネイルを変更
-                    <input type="file" id="mypage-avatar-input" accept="image/*" class="sr-only" />
-                  </label>
-                  <button type="button" id="mypage-avatar-recrop-btn" class="btn btn-sm hidden">✂️ 丸形切り抜き調整</button>
-                  <button type="button" id="mypage-avatar-clear-btn" class="btn btn-sm">初期アイコンに戻す</button>
-                </div>
-              </div>
-              <div class="field-stack">
-                <label class="field-label" for="mypage-username-input">名前（ユーザー名）</label>
-                <input type="text" id="mypage-username-input" class="input" required maxlength="40" />
-              </div>
-              <div class="field-stack">
-                <label class="field-label" for="mypage-email-input">メールアドレス（任意）</label>
-                <input type="email" id="mypage-email-input" class="input" autocomplete="email" placeholder="例: name@example.com" />
-              </div>
-              <div class="field-stack">
-                <label class="field-label" for="mypage-birthdate-input">生年月日（任意）</label>
-                <input type="date" id="mypage-birthdate-input" class="input" autocomplete="bday" />
-                <div id="mypage-birth-hint" class="auth-birth-hint hidden"></div>
-              </div>
-              <div id="mypage-profile-error" class="form-feedback error hidden" role="alert"></div>
-              <button type="submit" id="mypage-profile-save-btn" class="btn btn-primary btn-sm" style="width:100%;">プロフィールを保存</button>
-            </form>
-          </section>
-
-          <section class="mypage-section">
-            <h3 class="mypage-section-title">🔑 パスワード変更</h3>
-            <form id="mypage-password-form" class="mypage-edit-form" autocomplete="off">
-              <div class="field-stack">
-                <label class="field-label" for="mypage-cur-pw">現在のパスワード</label>
-                <input type="password" id="mypage-cur-pw" class="input" required autocomplete="current-password" />
-              </div>
-              <div class="field-stack">
-                <label class="field-label" for="mypage-new-pw">新しいパスワード（4文字以上）</label>
-                <input type="password" id="mypage-new-pw" class="input" required minlength="4" maxlength="100" autocomplete="new-password" />
-              </div>
-              <div class="field-stack">
-                <label class="field-label" for="mypage-new-pw2">新しいパスワード（確認）</label>
-                <input type="password" id="mypage-new-pw2" class="input" required minlength="4" maxlength="100" autocomplete="new-password" />
-              </div>
-              <button type="submit" id="mypage-pw-save-btn" class="btn btn-sm">パスワードを変更</button>
-            </form>
-          </section>
-        </div>
-
-        <!-- Tab 2: お気に入りフォルダ -->
-        <div id="mypage-panel-favorites" class="mypage-tab-panel hidden">
-          <form id="fav-create-folder-form" class="fav-create-form" autocomplete="off">
-            <input type="text" id="fav-new-folder-name" class="input" maxlength="50" required placeholder="新しいお気に入りフォルダ名（例: 川平で見たい魚）" />
-            <button type="submit" class="btn btn-primary btn-sm" style="white-space:nowrap;">+ 作成</button>
-          </form>
-          <div id="fav-folder-list" class="fav-folder-list" aria-label="お気に入りフォルダ一覧"></div>
-        </div>
-
-        <!-- Tab 3: いいねした生き物 -->
-        <div id="mypage-panel-likes" class="mypage-tab-panel hidden">
-          <div id="mypage-likes-list" class="mypage-items-list"></div>
-        </div>
-
-        <!-- Tab 4: 投稿したコメント・観察メモ -->
-        <div id="mypage-panel-comments" class="mypage-tab-panel hidden">
-          <div id="mypage-comments-list" class="mypage-items-list"></div>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <!-- ======================================================================
        Species -> Favorite Folder Assignment Modal (詳細画面からお気に入りフォルダへ追加)
