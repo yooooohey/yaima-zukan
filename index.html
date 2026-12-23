@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>八重山生き物図鑑 v9.3 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
+  <title>八重山生き物図鑑 v9.4 — 沖縄県八重山諸島の海洋・陸生生物フィールドガイド</title>
   <meta name="description" content="沖縄県八重山諸島の海洋生物と陸生生物を分類・観察・記録できるPWA図鑑アプリ。6段階生物学的グループ検索、AI自動入力、外国語名音声再生、Googleドライブ／Supabase連携対応。" />
   <meta name="theme-color" content="#0e7c7b" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -77,7 +77,7 @@
             </button>
             <div class="brand-title-wrap">
               <h1 class="brand-title" data-i18n="appTitle">八重山生き物図鑑</h1>
-              <span class="version-badge" data-app-version>v9.3</span>
+              <span class="version-badge" data-app-version>v9.4</span>
               <button type="button" id="ui-mode-pill-btn" class="ui-mode-pill hidden" title="ログイン区分を切り替え" aria-label="ログイン区分"></button>
               <span class="admin-mode-badge admin-only" title="開発者" aria-label="開発者">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -123,38 +123,6 @@
           <!-- Desktop Main Tabs (図鑑 / 探検手帳 / マップ / 表彰 / プロフィール) — on mobile shown at bottom -->
           <div class="kind-tabs-wrap">
             <div id="kind-tabs" class="kind-tabs" role="tablist" aria-label="メインメニュー"></div>
-          </div>
-
-          <!-- Results Count, Active Filter Conditions, Sort & Grid Size Controls (図鑑 > 一覧表示) -->
-          <div class="results-bar hidden">
-            <div class="results-bar-left">
-              <button type="button" id="zukan-back-to-search-btn" class="btn btn-sm zukan-back-btn" title="検索画面に戻る">← 検索に戻る</button>
-              <div id="results-count" class="results-count"></div>
-              <div id="active-filter-chips" class="active-filter-chips hidden" aria-label="適用中の絞り込み条件"></div>
-              <button type="button" id="reset-filters-btn" class="reset-filters-btn hidden" data-i18n="reset">リセット</button>
-            </div>
-            <div class="results-bar-right">
-              <button type="button" id="bulk-select-mode-btn" class="btn btn-sm admin-only" aria-pressed="false" title="一覧から複数選択して種類・生息場所・形・タグを一括編集">☑ 複数選択</button>
-              <select id="sort-select" class="select sort-select" aria-label="並び替え"></select>
-              <div class="grid-zoom-controls" aria-label="一覧表示の列数">
-                <button type="button" id="grid-zoom-out-btn" class="grid-zoom-btn" title="列数を減らす" aria-label="列数を減らす">−</button>
-                <span id="grid-cols-label" class="grid-cols-label">2列</span>
-                <button type="button" id="grid-zoom-in-btn" class="grid-zoom-btn" title="列数を増やす" aria-label="列数を増やす">＋</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Admin Bulk Selection Action Bar -->
-          <div id="bulk-edit-bar" class="bulk-edit-bar hidden" role="region" aria-label="複数選択の一括操作">
-            <div class="bulk-edit-bar-left">
-              <span id="bulk-edit-selected-count" class="bulk-edit-selected-count">0種選択中</span>
-              <button type="button" id="bulk-select-all-visible-btn" class="btn btn-sm">表示中を全選択</button>
-              <button type="button" id="bulk-clear-selection-btn" class="btn btn-sm">選択解除</button>
-            </div>
-            <div class="bulk-edit-bar-right">
-              <button type="button" id="open-bulk-edit-modal-btn" class="btn btn-primary btn-sm" disabled>一括編集</button>
-              <button type="button" id="exit-bulk-select-btn" class="btn btn-sm">終了</button>
-            </div>
           </div>
         </div>
 
@@ -279,9 +247,6 @@
             </div>
           </div>
         </section>
-
-        <!-- Species Grid (図鑑 > 一覧表示) -->
-        <section id="species-grid" class="species-grid hidden" aria-label="生き物一覧"></section>
 
         <!-- 2. 探検手帳タブ（会員それぞれの調査日記） -->
         <section id="notebook-section" class="main-tab-section notebook-section hidden" aria-label="探検手帳">
@@ -520,7 +485,7 @@
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:7px;">
         <h2 id="drawer-title" class="drawer-title" data-i18n="settingsTitle">設定</h2>
-        <span class="version-badge" data-app-version>v9.3</span>
+        <span class="version-badge" data-app-version>v9.4</span>
         <span class="admin-mode-badge admin-only" title="開発者" aria-label="開発者">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -865,6 +830,75 @@
   <!-- ======================================================================
        Detail Modal
        ====================================================================== -->
+  <!-- ======================================================================
+       Centered Zukan List Modal (図鑑 > 検索後「一覧を見る」→ 中央寄せ一覧モーダル)
+       ====================================================================== -->
+  <div id="zukan-list-modal" class="modal-backdrop zukan-list-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="zukan-list-modal-title">
+    <div class="modal-panel zukan-list-modal-panel">
+      <div class="modal-header zukan-list-modal-header">
+        <div class="zukan-list-modal-title-wrap">
+          <button type="button" id="zukan-back-to-search-btn" class="btn btn-sm zukan-back-btn" title="検索画面に戻る">← 検索</button>
+          <h2 id="zukan-list-modal-title" class="modal-title modal-title-truncate">生き物一覧</h2>
+        </div>
+        <button type="button" id="close-zukan-list-modal-btn" class="icon-btn" aria-label="一覧モーダルを閉じる">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="zukan-list-modal-controls">
+        <div class="results-bar">
+          <div class="results-bar-left">
+            <div id="results-count" class="results-count"></div>
+            <div id="active-filter-chips" class="active-filter-chips hidden" aria-label="適用中の絞り込み条件"></div>
+            <button type="button" id="reset-filters-btn" class="reset-filters-btn hidden" data-i18n="reset">リセット</button>
+          </div>
+          <div class="results-bar-right">
+            <button type="button" id="bulk-select-mode-btn" class="btn btn-sm admin-only" aria-pressed="false" title="一覧から複数選択して種類・生息場所・形・タグを一括編集">☑ 複数選択</button>
+            <select id="sort-select" class="select sort-select" aria-label="並び替え"></select>
+            <div class="grid-zoom-controls" aria-label="一覧表示の列数">
+              <button type="button" id="grid-zoom-out-btn" class="grid-zoom-btn" title="列数を減らす" aria-label="列数を減らす">−</button>
+              <span id="grid-cols-label" class="grid-cols-label">2列</span>
+              <button type="button" id="grid-zoom-in-btn" class="grid-zoom-btn" title="列数を増やす" aria-label="列数を増やす">＋</button>
+            </div>
+          </div>
+        </div>
+        <div id="bulk-edit-bar" class="bulk-edit-bar hidden" role="region" aria-label="複数選択の一括操作">
+          <div class="bulk-edit-bar-left">
+            <span id="bulk-edit-selected-count" class="bulk-edit-selected-count">0種選択中</span>
+            <button type="button" id="bulk-select-all-visible-btn" class="btn btn-sm">表示中を全選択</button>
+            <button type="button" id="bulk-clear-selection-btn" class="btn btn-sm">選択解除</button>
+          </div>
+          <div class="bulk-edit-bar-right">
+            <button type="button" id="open-bulk-edit-modal-btn" class="btn btn-primary btn-sm" disabled>一括編集</button>
+            <button type="button" id="exit-bulk-select-btn" class="btn btn-sm">終了</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-body zukan-list-modal-body">
+        <section id="species-grid" class="species-grid" aria-label="生き物一覧"></section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Centered Notebook Entry Detail Modal (探検手帳 > 一覧タップ → 詳細モーダル)
+       ====================================================================== -->
+  <div id="notebook-detail-modal" class="modal-backdrop notebook-detail-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="notebook-detail-modal-title">
+    <div class="modal-panel notebook-detail-panel">
+      <div class="modal-header">
+        <h2 id="notebook-detail-modal-title" class="modal-title modal-title-truncate">調査日記の詳細</h2>
+        <button type="button" id="close-notebook-detail-btn" class="icon-btn" aria-label="閉じる">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="notebook-detail-body" class="modal-body notebook-detail-body"></div>
+      <div class="modal-footer notebook-detail-footer">
+        <button type="button" id="notebook-detail-edit-btn" class="btn btn-sm">編集</button>
+        <button type="button" id="notebook-detail-delete-btn" class="btn btn-danger btn-sm">削除</button>
+        <button type="button" id="notebook-detail-close-btn" class="btn btn-primary btn-sm">閉じる</button>
+      </div>
+    </div>
+  </div>
+
   <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
     <div class="modal-panel detail-modal-panel">
       <div class="modal-header">

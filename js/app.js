@@ -1303,6 +1303,8 @@
     const roots = [
       document.getElementById('app-shell'),
       document.getElementById('settings-drawer'),
+      document.getElementById('zukan-list-modal'),
+      document.getElementById('notebook-detail-modal'),
       document.getElementById('detail-modal'),
       document.getElementById('favorites-modal'),
       document.getElementById('user-auth-modal')
@@ -2327,24 +2329,29 @@
       ? state.activeMainView
       : 'map';
     const isMap = view === 'map';
-    const isZukanSearch = view === 'zukan' && state.zukanSubView !== 'list';
+    const isZukan = view === 'zukan';
     const isZukanList = view === 'zukan' && state.zukanSubView === 'list';
 
     document.body.classList.toggle('is-map-view', isMap);
 
     const zukanSearchEl = document.getElementById('zukan-search-section');
+    const zukanListModal = document.getElementById('zukan-list-modal');
     const notebookEl = document.getElementById('notebook-section');
     const mapSection = document.getElementById('discovery-map-section');
     const awardsEl = document.getElementById('awards-section');
     const profileEl = document.getElementById('profile-section');
-    const gridEl = document.getElementById('species-grid');
-    const resultsBar = document.querySelector('.results-bar');
     const bulkBar = document.getElementById('bulk-edit-bar');
     const mapBody = document.getElementById('discovery-map-body');
 
-    if (zukanSearchEl) zukanSearchEl.classList.toggle('hidden', !isZukanSearch);
-    if (gridEl) gridEl.classList.toggle('hidden', !isZukanList);
-    if (resultsBar) resultsBar.classList.toggle('hidden', !isZukanList);
+    if (zukanSearchEl) zukanSearchEl.classList.toggle('hidden', !isZukan);
+    if (zukanListModal) {
+      zukanListModal.classList.toggle('hidden', !isZukanList);
+      if (isZukanList) {
+        document.body.style.overflow = 'hidden';
+      } else {
+        restoreBodyOverflowIfNoModal();
+      }
+    }
     if (notebookEl) notebookEl.classList.toggle('hidden', view !== 'notebook');
     if (mapSection) mapSection.classList.toggle('hidden', !isMap);
     if (awardsEl) awardsEl.classList.toggle('hidden', view !== 'awards');
@@ -3452,7 +3459,7 @@
   function closeDetailModal() {
     SERVICES.stopTts();
     document.getElementById('detail-modal').classList.add('hidden');
-    document.body.style.overflow = '';
+    restoreBodyOverflowIfNoModal();
     state.activeSpeciesId = null;
   }
 
@@ -6107,6 +6114,10 @@
 
     document.getElementById('search-menu-btn')?.addEventListener('click', openSearchDrawer);
     document.getElementById('zukan-back-to-search-btn')?.addEventListener('click', openSearchDrawer);
+    document.getElementById('close-zukan-list-modal-btn')?.addEventListener('click', openSearchDrawer);
+    document.getElementById('zukan-list-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'zukan-list-modal') openSearchDrawer();
+    });
     document.getElementById('search-drawer-apply-btn')?.addEventListener('click', closeSearchDrawer);
     document.getElementById('search-drawer-reset-btn')?.addEventListener('click', resetFilters);
     document.getElementById('search-input')?.addEventListener('keydown', (e) => {
@@ -11457,6 +11468,8 @@
 
   function restoreBodyOverflowIfNoModal() {
     const ids = [
+      'zukan-list-modal',
+      'notebook-detail-modal',
       'detail-modal',
       'editor-modal',
       'common-cat-manager-modal',
@@ -12157,7 +12170,7 @@
           ? `<span>🐾 ${escapeHtml(entry.speciesName)}</span>`
           : '';
         return `
-        <article class="notebook-entry-card">
+        <article class="notebook-entry-card" data-nb-card="${escapeHtml(entry.id)}" role="button" tabindex="0" aria-label="${escapeHtml(entry.title || '無題の調査記録')}の詳細を表示">
           <div class="notebook-entry-head">
             <div>
               <div class="notebook-entry-meta">
@@ -12173,53 +12186,137 @@
               <button type="button" class="btn btn-danger btn-sm" data-nb-del="${escapeHtml(entry.id)}">削除</button>
             </div>
           </div>
-          <p class="notebook-entry-body">${escapeHtml(entry.body || '')}</p>
+          <p class="notebook-entry-body notebook-entry-body-preview">${escapeHtml(entry.body || '')}</p>
           ${photosHtml}
         </article>`;
       })
       .join('');
 
+    listEl.querySelectorAll('[data-nb-card]').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        openNotebookDetailModal(card.dataset.nbCard);
+      });
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          if (e.target.closest('button')) return;
+          e.preventDefault();
+          openNotebookDetailModal(card.dataset.nbCard);
+        }
+      });
+    });
     listEl.querySelectorAll('[data-nb-open-sp]').forEach((btn) => {
-      btn.addEventListener('click', () => openDetailModal(btn.dataset.nbOpenSp));
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openDetailModal(btn.dataset.nbOpenSp);
+      });
     });
     listEl.querySelectorAll('[data-nb-edit]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const entry = state.notebook.entries.find((e) => e.id === btn.dataset.nbEdit);
-        if (!entry) return;
-        document.getElementById('notebook-edit-id').value = entry.id;
-        document.getElementById('notebook-date-input').value = entry.date || new Date().toISOString().slice(0, 10);
-        document.getElementById('notebook-weather-input').value = entry.weather || '';
-        document.getElementById('notebook-title-input').value = entry.title || '';
-        document.getElementById('notebook-location-input').value = entry.location || '';
-        syncNotebookSpeciesOptions();
-        document.getElementById('notebook-species-select').value = entry.speciesId || '';
-        document.getElementById('notebook-body-input').value = entry.body || '';
-        state.notebook.draftPhotos = Array.isArray(entry.photos) ? [...entry.photos] : [];
-        state.notebook.formOpen = true;
-        renderNotebookPhotoPreview();
-        renderNotebookSection();
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openNotebookEditForm(btn.dataset.nbEdit);
       });
     });
     listEl.querySelectorAll('[data-nb-del]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const id = btn.dataset.nbDel;
-        const user = state.userAuth.user;
-        if (!user || !id) return;
-        const res = await SERVICES.userDeleteDiary(user.id, state.userAuth.token, id, state.settings);
-        if (res?.ok && Array.isArray(res.diaries)) {
-          state.notebook.entries = res.diaries;
-        } else {
-          state.notebook.entries = state.notebook.entries.filter((e) => e.id !== id);
-        }
-        renderNotebookSection();
-        showToast('調査日記を削除しました');
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteNotebookEntry(btn.dataset.nbDel);
       });
     });
+  }
+
+  let activeNotebookDetailId = '';
+  function openNotebookDetailModal(entryId) {
+    const entry = state.notebook.entries.find((e) => e.id === entryId);
+    if (!entry) return;
+    activeNotebookDetailId = entry.id;
+    const modal = document.getElementById('notebook-detail-modal');
+    const titleEl = document.getElementById('notebook-detail-modal-title');
+    const bodyEl = document.getElementById('notebook-detail-body');
+    if (titleEl) titleEl.textContent = entry.title || '調査日記の詳細';
+    if (bodyEl) {
+      const speciesHtml = entry.speciesId && entry.speciesName
+        ? `<button type="button" class="inline-manage-btn" id="nb-detail-open-sp-btn" data-sp-id="${escapeHtml(entry.speciesId)}">🔍 ${escapeHtml(entry.speciesName)} の図鑑を開く</button>`
+        : entry.speciesName
+        ? `<span>🐾 ${escapeHtml(entry.speciesName)}</span>`
+        : '';
+      const photosHtml = Array.isArray(entry.photos) && entry.photos.length > 0
+        ? `<div class="notebook-detail-photos">${entry.photos.map((p) => `<img src="${escapeHtml(p)}" alt="調査写真" />`).join('')}</div>`
+        : '';
+      bodyEl.innerHTML = `
+        <div class="notebook-detail-meta">
+          <span>📅 ${escapeHtml(entry.date || '')}</span>
+          ${entry.weather ? `<span>🌤 ${escapeHtml(entry.weather)}</span>` : ''}
+          ${entry.location ? `<span>📍 ${escapeHtml(entry.location)}</span>` : ''}
+          ${speciesHtml}
+        </div>
+        <h3 class="notebook-detail-title">${escapeHtml(entry.title || '無題の調査記録')}</h3>
+        <p class="notebook-detail-text">${escapeHtml(entry.body || '')}</p>
+        ${photosHtml}
+      `;
+      bodyEl.querySelector('#nb-detail-open-sp-btn')?.addEventListener('click', (e) => {
+        const spId = e.currentTarget.dataset.spId;
+        closeNotebookDetailModal();
+        if (spId) openDetailModal(spId);
+      });
+    }
+    modal?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeNotebookDetailModal() {
+    activeNotebookDetailId = '';
+    document.getElementById('notebook-detail-modal')?.classList.add('hidden');
+    restoreBodyOverflowIfNoModal();
+  }
+
+  function openNotebookEditForm(entryId) {
+    const entry = state.notebook.entries.find((e) => e.id === entryId);
+    if (!entry) return;
+    closeNotebookDetailModal();
+    document.getElementById('notebook-edit-id').value = entry.id;
+    document.getElementById('notebook-date-input').value = entry.date || new Date().toISOString().slice(0, 10);
+    document.getElementById('notebook-weather-input').value = entry.weather || '';
+    document.getElementById('notebook-title-input').value = entry.title || '';
+    document.getElementById('notebook-location-input').value = entry.location || '';
+    syncNotebookSpeciesOptions();
+    document.getElementById('notebook-species-select').value = entry.speciesId || '';
+    document.getElementById('notebook-body-input').value = entry.body || '';
+    state.notebook.draftPhotos = Array.isArray(entry.photos) ? [...entry.photos] : [];
+    state.notebook.formOpen = true;
+    renderNotebookPhotoPreview();
+    renderNotebookSection();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function deleteNotebookEntry(id) {
+    const user = state.userAuth.user;
+    if (!user || !id) return;
+    closeNotebookDetailModal();
+    const res = await SERVICES.userDeleteDiary(user.id, state.userAuth.token, id, state.settings);
+    if (res?.ok && Array.isArray(res.diaries)) {
+      state.notebook.entries = res.diaries;
+    } else {
+      state.notebook.entries = state.notebook.entries.filter((e) => e.id !== id);
+    }
+    renderNotebookSection();
+    showToast('調査日記を削除しました');
   }
 
   function bindNotebookEvents() {
     document.getElementById('notebook-login-btn')?.addEventListener('click', () => openUserAuthModal('login'));
     document.getElementById('profile-login-btn')?.addEventListener('click', () => openUserAuthModal('login'));
+    document.getElementById('close-notebook-detail-btn')?.addEventListener('click', closeNotebookDetailModal);
+    document.getElementById('notebook-detail-close-btn')?.addEventListener('click', closeNotebookDetailModal);
+    document.getElementById('notebook-detail-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'notebook-detail-modal') closeNotebookDetailModal();
+    });
+    document.getElementById('notebook-detail-edit-btn')?.addEventListener('click', () => {
+      if (activeNotebookDetailId) openNotebookEditForm(activeNotebookDetailId);
+    });
+    document.getElementById('notebook-detail-delete-btn')?.addEventListener('click', () => {
+      if (activeNotebookDetailId) deleteNotebookEntry(activeNotebookDetailId);
+    });
 
     document.getElementById('notebook-new-toggle-btn')?.addEventListener('click', () => {
       const nextOpen = !state.notebook.formOpen;
