@@ -1000,7 +1000,7 @@ img {
 .drawer-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 300;
+  z-index: 440;
   background: var(--bg-overlay);
   opacity: 0;
   pointer-events: none;
@@ -1017,7 +1017,7 @@ img {
   top: 0;
   right: 0;
   bottom: 0;
-  z-index: 310;
+  z-index: 450;
   width: min(380px, 92vw);
   background: var(--bg-surface);
   border-left: 1px solid var(--border-hairline);
